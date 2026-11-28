@@ -1,0 +1,85 @@
+# The anyx core
+
+A small dependently typed language written in anyx syntax, in which a schema
+and its values are written the same way. `core.grammar.anyx` is its grammar.
+`TODO.md` lists what's built, in order, and what comes later.
+
+```
+DATA Colour WITH [red, green],
+FUNCTION (m: Natural) plus (n: Natural) : Natural IS ...,
+FUNCTION favourite : Colour IS red,
+```
+
+## As a config language
+
+The core makes a good config language. It's typed, so a config is checked
+against its schema before anything reads it. Its functions must terminate
+and can't do I/O, so loading a config can never hang. And anyfix names let a
+value say what its parts mean.
+
+Here's a job scheduler's config. It is `crates/anyx-core/tests/fixtures/jobs.anyx`,
+which the tests type-check.
+
+```
+DATA Weekday WITH [monday, tuesday, wednesday, thursday, friday, saturday, sunday],
+DATA Time WITH [(hour: Natural) am, (hour: Natural) pm],
+DATA Duration WITH [(n: Natural) seconds, (n: Natural) minutes, (n: Natural) hours],
+DATA Schedule WITH [
+  every (interval: Duration),
+  every (day: Weekday) at (time: Time),
+  weekdays at (time: Time),
+],
+DATA Retry WITH [
+  never retry,
+  retry (times: Natural) times waiting (first: Duration) then doubling up to (longest: Duration),
+],
+DATA Team WITH [ops, platform],
+DATA Metric WITH [error rate, latency, queue depth],
+DATA Alert WITH [
+  page (team: Team) when (metric: Metric) stays above (limit: Natural) for (duration: Duration),
+],
+RECORD Job WITH [
+  runs (schedule: Schedule),
+  .(retry: Retry) DEFAULT never retry,
+  alerts (alerts: List of (Alert)) DEFAULT alerts [],
+],
+
+FUNCTION nightly backup : Job IS {
+  runs ⁽every (sunday) at (2 am),
+  .retry 3 times waiting (30 seconds) then doubling up to (10 minutes),
+  alerts [page (ops) when (error rate) stays above 5 for (10 minutes)],
+},
+FUNCTION report : Job IS { runs ⁽weekdays at (9 am) },
+```
+
+The same `nightly backup` in YAML:
+
+```yaml
+nightly_backup:
+  schedule: { kind: weekly, day: sunday, time: "02:00" }
+  retry: { max_attempts: 3, initial_delay: 30s, multiplier: 2, max_delay: 10m }
+  alerts:
+    - { team: ops, metric: error_rate, threshold: 5, duration: 10m }
+```
+
+What the anyx version makes clear:
+
+- **A value says what its numbers mean.** `retry 3 times waiting (30
+  seconds) then doubling up to (10 minutes)` reads as one sentence. In YAML,
+  a reader has to know that `multiplier: 2` doubles the delay and that
+  `max_delay` caps it.
+- **A threshold reads as a rule.** `page (ops) when (error rate) stays above
+  5 for (10 minutes)` says "above", not "at least", and that the condition
+  must hold for the whole 10 minutes. A `threshold` field says neither.
+- **Units are constructors.** `30 seconds` and `2 am` are typed values, not
+  strings like `"30s"` that a program must parse and a writer can mistype.
+- **Each kind of schedule has its own shape.** `every (sunday) at (2 am)`
+  and `weekdays at (9 am)` are different constructors, so a weekly schedule
+  can't be missing its day. YAML needs a `kind` tag and a convention for
+  which fields go with it.
+- **Defaults stay out of the way.** `report` writes only its schedule, and
+  its type still guarantees a retry policy and a list of alerts.
+
+A field whose value is itself an anyfix call groups it with `⁽`:
+`runs ⁽every (sunday) at (2 am)`. Without it, the entry is one call,
+`runs every _ at _`, which is no field of `Job`.
