@@ -15,7 +15,7 @@ pub fn typescript(schema: &Schema) -> Result<String, Error> {
         if crate::model::is_prelude(&data.name) || data.opaque || !data.opaque_fields.is_empty() {
             continue;
         }
-        declare_type(&mut out, data);
+        declare_type(schema, &mut out, data);
     }
     out.push_str(CODEC);
     declare_descriptors(schema, &mut out);
@@ -59,26 +59,49 @@ fn wrap(item: &Ty) -> String {
     }
 }
 
-fn declare_type(out: &mut String, data: &crate::model::Data) {
+/// `doc` as a TSDoc comment after `indent`: one line when it is one line.
+fn doc_comment(doc: &str, indent: &str) -> String {
+    if !doc.contains('\n') {
+        return format!("{indent}/** {doc} */\n");
+    }
+    let mut comment = format!("{indent}/**\n");
+    for line in doc.lines() {
+        if line.is_empty() {
+            comment.push_str(&format!("{indent} *\n"));
+        } else {
+            comment.push_str(&format!("{indent} * {line}\n"));
+        }
+    }
+    comment.push_str(&format!("{indent} */\n"));
+    comment
+}
+
+fn declare_type(schema: &Schema, out: &mut String, data: &crate::model::Data) {
     let generics = if data.generics.is_empty() {
         String::new()
     } else {
         format!("<{}>", data.generics.join(", "))
     };
-    let _ = writeln!(
-        out,
-        "/** `{}`. */\nexport type {}{generics} =",
-        data.name,
-        type_name(&data.name)
-    );
+    let doc = schema
+        .doc(&data.name)
+        .map_or_else(|| format!("`{}`.", data.name), str::to_owned);
+    out.push_str(&doc_comment(&doc, ""));
+    let _ = writeln!(out, "export type {}{generics} =", type_name(&data.name));
     for constructor in &data.constructors {
+        if let Some(doc) = schema.doc(&constructor.name) {
+            out.push_str(&doc_comment(doc, "  "));
+        }
         let mut fields = if data.record {
             Vec::new()
         } else {
             vec![format!("kind: {}", quoted(&constructor.kind()))]
         };
         for (name, field_ty) in constructor.fields() {
-            fields.push(format!("{}: {}", camel_case(name), ty(field_ty)));
+            let doc = schema
+                .field_doc(&data.name, name)
+                .map(|doc| format!("/** {} */ ", doc.replace('\n', " ")))
+                .unwrap_or_default();
+            fields.push(format!("{doc}{}: {}", camel_case(name), ty(field_ty)));
         }
         let _ = writeln!(out, "  | {{ {} }}", fields.join("; "));
     }
@@ -228,11 +251,14 @@ fn declare_client(schema: &Schema, out: &mut String) -> Result<(), Error> {
                 .map(|(identifier, _)| quoted(identifier))
                 .collect();
             let _ = writeln!(parameter_names, "  {name}: [{}],", names.join(", "));
+            let doc = schema.doc(&case.constructor).map_or_else(
+                || format!("`{}` at `{}`.", function.name, case.constructor),
+                str::to_owned,
+            );
+            methods.push_str(&doc_comment(&doc, "  "));
             let _ = writeln!(
                 methods,
-                "  /** `{}` at `{}`. */\n  {name}({}): Promise<{}> {{\n    return this.call({}, [{}], {}) as Promise<{}>;\n  }}\n",
-                function.name,
-                case.constructor,
+                "  {name}({}): Promise<{}> {{\n    return this.call({}, [{}], {}) as Promise<{}>;\n  }}\n",
                 signature.join(", "),
                 ty(&case.result),
                 quoted(&function.name),

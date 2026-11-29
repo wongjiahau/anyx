@@ -84,3 +84,51 @@ fn a_schema_spread_over_files_is_generated_whole() {
         "{rust}"
     );
 }
+
+#[test]
+fn docs_are_written_into_the_code() {
+    let schema = anyx_core_generate::load(
+        "# A colour of paint.
+         DATA Colour WITH [
+           # The colour of fire.
+           # And of roses.
+           red,
+           green,
+         ],
+         # How much to paint.
+         RECORD Job WITH [
+           # Coats, one at a time.
+           coats (n: Natural),
+         ],
+         # Paints the job.
+         FUNCTION paint (job: Job) : Colour,",
+        "colours.anyx",
+    )
+    .unwrap();
+    let rust = anyx_core_generate::rust(&schema).unwrap();
+    assert!(rust.contains("/// A colour of paint.\n#[derive"), "{rust}");
+    assert!(
+        rust.contains("    /// The colour of fire.\n    /// And of roses.\n"),
+        "{rust}"
+    );
+    assert!(rust.contains("    /// Coats, one at a time.\n"), "{rust}");
+    assert!(
+        rust.contains("    /// Paints the job.\n    async fn paint("),
+        "{rust}"
+    );
+    let typescript = anyx_core_generate::typescript(&schema).unwrap();
+    assert!(
+        typescript.contains("/** A colour of paint. */\nexport type Colour ="),
+        "{typescript}"
+    );
+    assert!(
+        typescript.contains(
+            "  /**\n   * The colour of fire.\n   * And of roses.\n   */\n  | { kind: \"red\" }"
+        ),
+        "{typescript}"
+    );
+    assert!(
+        typescript.contains("/** Coats, one at a time. */ n: number"),
+        "{typescript}"
+    );
+}

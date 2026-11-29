@@ -200,9 +200,23 @@ pub struct Schema {
     pub functions: Vec<Function>,
     data_index: HashMap<String, usize>,
     constructor_index: HashMap<String, (usize, usize)>,
+    docs: lowering::Docs,
 }
 
 impl Schema {
+    /// The doc of a type, constructor or function, by the kernel's name.
+    pub fn doc(&self, name: &str) -> Option<&str> {
+        self.docs.declarations.get(name).map(String::as_str)
+    }
+
+    /// The doc of a record's field, by the record and the field's binder.
+    pub fn field_doc(&self, record: &str, binder: &str) -> Option<&str> {
+        self.docs
+            .fields
+            .get(&(record.to_owned(), binder.to_owned()))
+            .map(String::as_str)
+    }
+
     pub fn data(&self, name: &str) -> &Data {
         &self.datas[self.data_index[name]]
     }
@@ -246,6 +260,7 @@ pub(crate) fn build(
         functions: Vec::new(),
         data_index: HashMap::new(),
         constructor_index: HashMap::new(),
+        docs: lowered.docs.clone(),
     };
 
     // How each overload is written: `red` for `red : Colour`.

@@ -189,6 +189,9 @@ fn declare_type(schema: &Schema, out: &mut String, data: &crate::model::Data) {
     let serializable = data.opaque_fields.is_empty();
     let name = type_name(&data.name);
     let field = |out: &mut String, field: &str, field_ty: &Ty, public: bool| {
+        if let Some(doc) = schema.field_doc(&data.name, field) {
+            out.push_str(&doc_lines(doc, "    "));
+        }
         if serializable {
             let _ = write!(out, "    #[serde(rename = {}", quoted(&camel_case(field)));
             if let Some(module) = wire(field_ty) {
@@ -204,7 +207,12 @@ fn declare_type(schema: &Schema, out: &mut String, data: &crate::model::Data) {
             ty(schema, field_ty, Context::Definition)
         );
     };
-    let _ = writeln!(out, "/// `{}`.", data.name);
+    match schema.doc(&data.name) {
+        Some(doc) => out.push_str(&doc_lines(doc, "")),
+        None => {
+            let _ = writeln!(out, "/// `{}`.", data.name);
+        }
+    }
     if serializable {
         out.push_str("#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]\n");
     } else {
@@ -230,6 +238,9 @@ fn declare_type(schema: &Schema, out: &mut String, data: &crate::model::Data) {
     }
     let _ = writeln!(out, "pub enum {name}{generics} {{");
     for constructor in &data.constructors {
+        if let Some(doc) = schema.doc(&constructor.name) {
+            out.push_str(&doc_lines(doc, "    "));
+        }
         if serializable {
             let _ = writeln!(
                 out,
@@ -255,6 +266,19 @@ fn declare_type(schema: &Schema, out: &mut String, data: &crate::model::Data) {
     out.push_str("}\n\n");
 }
 
+/// `doc` as Rust doc comments, one `///` line per line, each after `indent`.
+fn doc_lines(doc: &str, indent: &str) -> String {
+    doc.lines()
+        .map(|line| {
+            if line.is_empty() {
+                format!("{indent}///\n")
+            } else {
+                format!("{indent}/// {line}\n")
+            }
+        })
+        .collect()
+}
+
 /// One method per served function, or per constructor of a split one.
 struct Method {
     name: String,
@@ -278,7 +302,9 @@ fn methods(schema: &Schema, function: &Function) -> Result<Vec<Method>, Error> {
             name: snake_case(&function.name),
             parameters,
             result: schema.erased_ty(function, None)?,
-            doc: format!("`{}`.", function.name),
+            doc: schema
+                .doc(&function.name)
+                .map_or_else(|| format!("`{}`.", function.name), str::to_owned),
         }]);
     };
     let only_split = schema
@@ -315,7 +341,10 @@ fn methods(schema: &Schema, function: &Function) -> Result<Vec<Method>, Error> {
             },
             parameters,
             result: case.result.clone(),
-            doc: format!("`{}` at `{}`.", function.name, case.constructor),
+            doc: schema.doc(&case.constructor).map_or_else(
+                || format!("`{}` at `{}`.", function.name, case.constructor),
+                str::to_owned,
+            ),
         });
     }
     Ok(methods)
@@ -344,10 +373,10 @@ fn declare_server(schema: &Schema, out: &mut String) -> Result<(), Error> {
                     format!("{name}: {}", ty(schema, parameter_ty, Context::Trait))
                 })
                 .collect();
+            out.push_str(&doc_lines(&method.doc, "    "));
             let _ = writeln!(
                 out,
-                "    /// {}\n    async fn {}(&self{}{}) -> {};",
-                method.doc,
+                "    async fn {}(&self{}{}) -> {};",
                 method.name,
                 if parameters.is_empty() { "" } else { ", " },
                 parameters.join(", "),

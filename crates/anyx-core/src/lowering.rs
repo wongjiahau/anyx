@@ -1,7 +1,7 @@
 //! Name resolution and lowering from the generated syntax tree.
 
 use crate::{kernel, parser};
-use anyx::Span;
+use anyx::{Span, StringLiteral};
 use std::{
     collections::{HashMap, HashSet},
     fmt,
@@ -10,6 +10,16 @@ use std::{
 #[derive(Debug, PartialEq)]
 pub struct Document {
     pub declarations: Vec<Declaration>,
+    pub docs: Docs,
+}
+
+/// What `#` docs say, for the generators to write into the code.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Docs {
+    /// By the kernel's name: a type's, a constructor's or a function's.
+    pub declarations: HashMap<String, String>,
+    /// A record's fields' docs, by the record's name and each binder.
+    pub fields: HashMap<(String, String), String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -285,7 +295,87 @@ impl<'source> Resolver<'source> {
                 members: members.iter().map(|member| (*member).to_owned()).collect(),
             });
         }
-        Ok(Document { declarations })
+        Ok(Document {
+            declarations,
+            docs: std::mem::take(&mut self.docs),
+        })
+    }
+
+    /// Keep each doc of `declaration` by what it documents, and refuse one
+    /// written where nothing reads it.
+    fn collect_docs(&mut self, declaration: &parser::Declaration) -> Result<(), LoweringError> {
+        let misplaced = |span| LoweringError {
+            span,
+            message:
+                "a doc goes before a declaration, or first in a constructor's or a field's head"
+                    .to_owned(),
+        };
+        let text = |doc: &parser::Spanned<StringLiteral>| doc.value.value.trim().to_owned();
+        let (doc, head) = match declaration {
+            parser::Declaration::Use(_) => return Ok(()),
+            parser::Declaration::Data(data) => (&data.doc, data.declared.head()),
+            parser::Declaration::Record(record) => (&record.doc, record.declared.head()),
+            parser::Declaration::Function(parser::Function {
+                doc, typed_head, ..
+            })
+            | parser::Declaration::ServedFunction(parser::ServedFunction {
+                doc, typed_head, ..
+            }) => (doc, &typed_head.head),
+        };
+        if let Some(span) = misplaced_doc(head, false) {
+            return Err(misplaced(span));
+        }
+        let name = match declaration {
+            parser::Declaration::Function(parser::Function { typed_head, .. })
+            | parser::Declaration::ServedFunction(parser::ServedFunction { typed_head, .. }) => {
+                self.declared_name(head, function_result_text(typed_head).as_deref())
+            }
+            _ => head_parts(head).0.text.into_owned(),
+        };
+        if let Some(doc) = doc {
+            self.docs.declarations.insert(name.clone(), text(doc));
+        }
+        match declaration {
+            parser::Declaration::Data(data) => {
+                for constructor in &data.constructors.value {
+                    let head = constructor_head(constructor);
+                    if let Some(span) = misplaced_doc(head, true) {
+                        return Err(misplaced(span));
+                    }
+                    if let Some(doc) = head_doc(head) {
+                        let own = self.declared_name(
+                            head,
+                            constructor_result_text(data.declared.head(), constructor).as_deref(),
+                        );
+                        self.docs.declarations.insert(own, text(doc));
+                    }
+                }
+            }
+            parser::Declaration::Record(record) => {
+                for field in &record.fields.value {
+                    let (parser::Field::Defaulted { field_shape, .. }
+                    | parser::Field::FieldShape(field_shape)) = field;
+                    let doc = match field_shape {
+                        parser::FieldShape::Unnamed { doc, .. } => doc.as_ref(),
+                        parser::FieldShape::Named(head) => {
+                            if let Some(span) = misplaced_doc(head, true) {
+                                return Err(misplaced(span));
+                            }
+                            head_doc(head)
+                        }
+                    };
+                    if let Some(doc) = doc {
+                        for slot in field_parts(field).1 {
+                            self.docs
+                                .fields
+                                .insert((name.clone(), slot.binder.name.value.clone()), text(doc));
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        Ok(())
     }
 
     fn lower_declarations(
@@ -295,6 +385,7 @@ impl<'source> Resolver<'source> {
     ) -> Result<(), LoweringError> {
         let resolver = self;
         for declaration in &document.declaration {
+            resolver.collect_docs(declaration)?;
             match declaration {
                 parser::Declaration::Use(_) => {}
                 parser::Declaration::Data(data) => {
@@ -450,6 +541,8 @@ pub(crate) fn head_parts(head: &parser::Head) -> (HeadName<'_>, Vec<&parser::Par
                     continue;
                 }
                 match arguments.next() {
+                    // A doc is no part of the name.
+                    Some(parser::HeadArgument::Doc(_)) => {}
                     Some(parser::HeadArgument::Parameter(parameter)) => {
                         parameters.push(parameter);
                         words.push("_".to_owned());
@@ -462,7 +555,7 @@ pub(crate) fn head_parts(head: &parser::Head) -> (HeadName<'_>, Vec<&parser::Par
                     None => words.push("_".to_owned()),
                 }
             }
-            let text = if optional_parts(head).is_empty() {
+            let text = if optional_parts(head).is_empty() && head_doc(head).is_none() {
                 std::borrow::Cow::Borrowed(name.text.as_str())
             } else {
                 std::borrow::Cow::Owned(words.join(" "))
@@ -501,9 +594,39 @@ pub(crate) fn optional_parts(head: &parser::Head) -> Vec<OptionalPart<'_>> {
                     nested: !optional_parts(&part.value.part).is_empty(),
                 })
             }
-            parser::HeadArgument::Parameter(_) => None,
+            parser::HeadArgument::Parameter(_) | parser::HeadArgument::Doc(_) => None,
         })
         .collect()
+}
+
+/// The doc a constructor's or a field's head starts with.
+pub(crate) fn head_doc(head: &parser::Head) -> Option<&parser::Spanned<StringLiteral>> {
+    let parser::Head::WithParameters {
+        name, arguments, ..
+    } = head
+    else {
+        return None;
+    };
+    match arguments.first() {
+        Some(parser::HeadArgument::Doc(doc)) if name.text.starts_with("_ ") => Some(doc),
+        _ => None,
+    }
+}
+
+/// Where `head` has a doc it may not: anywhere in a declaration's own head,
+/// and anywhere but first in a constructor's or a field's.
+fn misplaced_doc(head: &parser::Head, allowed: bool) -> Option<Span> {
+    let parser::Head::WithParameters { arguments, .. } = head else {
+        return None;
+    };
+    arguments
+        .iter()
+        .enumerate()
+        .find_map(|(index, argument)| match argument {
+            parser::HeadArgument::Doc(doc) if !(allowed && index == 0) => Some(doc.span),
+            parser::HeadArgument::OptionalPart(part) => misplaced_doc(&part.value.part, false),
+            _ => None,
+        })
 }
 
 /// How a call that leaves out some optional parts is written, and which
@@ -541,6 +664,7 @@ struct Resolver<'source> {
     /// Each file's path, and the files it uses.
     paths: Vec<&'source str>,
     uses: Vec<&'source [usize]>,
+    docs: Docs,
 }
 
 /// What a record entry is known by.
@@ -614,21 +738,19 @@ fn record_slots(record: &parser::Record) -> usize {
 /// slots, and where it is written.
 pub(crate) fn field_parts(
     field: &parser::Field,
-) -> (Option<&parser::CallName>, Vec<&parser::Parameter>, Span) {
+) -> (Option<HeadName<'_>>, Vec<&parser::Parameter>, Span) {
     let shape = match field {
         parser::Field::Defaulted { field_shape, .. } | parser::Field::FieldShape(field_shape) => {
             field_shape
         }
     };
     match shape {
-        parser::FieldShape::Unnamed { parameter, span } => (None, vec![parameter], *span),
+        parser::FieldShape::Unnamed {
+            parameter, span, ..
+        } => (None, vec![parameter], *span),
         parser::FieldShape::Named(head) => {
-            let name = match head {
-                parser::Head::WithParameters { name, .. } | parser::Head::Plain { name, .. } => {
-                    name
-                }
-            };
-            (Some(name), head_parts(head).1, head.span())
+            let (name, parameters) = head_parts(head);
+            (Some(name), parameters, head.span())
         }
     }
 }
@@ -647,7 +769,7 @@ fn shape_of(record: &parser::Record) -> RecordShape {
                 let (field_name, slots, _) = field_parts(field);
                 let unnamed = field_name.is_none();
                 FieldShape {
-                    name: field_name.map(|name| name.text.clone()),
+                    name: field_name.map(|name| name.text.into_owned()),
                     unnamed_type: match slots.first().map(|slot| &*slot.r#type) {
                         Some(parser::Expression::Name { name, .. }) if unnamed => {
                             Some(name.text.clone())
@@ -988,6 +1110,7 @@ impl<'source> Resolver<'source> {
                     continue;
                 }
                 match arguments.next() {
+                    Some(parser::HeadArgument::Doc(_)) => {}
                     Some(parser::HeadArgument::OptionalPart(_)) => {
                         let part = &parts[part_index];
                         if present & (1 << part_index) != 0 {
@@ -1126,7 +1249,7 @@ impl<'source> Resolver<'source> {
         };
         for field in &record.fields.value {
             let (field_name, slots, field_span) = field_parts(field);
-            let unnamed_type = match field_name {
+            let unnamed_type = match &field_name {
                 None => Some(self.unnamed_type(slots[0], &shape)?),
                 Some(field_name) if slots.is_empty() => {
                     return Err(LoweringError {
@@ -1158,7 +1281,7 @@ impl<'source> Resolver<'source> {
                 parameters.push(self.parameter(slot, 0)?);
             }
             shape.fields.push(FieldShape {
-                name: field_name.map(|name| name.text.clone()),
+                name: field_name.map(|name| name.text.into_owned()),
                 unnamed_type,
                 binders: slots
                     .iter()

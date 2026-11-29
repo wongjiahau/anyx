@@ -19,9 +19,14 @@ use ⁽ANYFIX CALL [WORD "USE", path ⁽STRING],
 
 ## `PUBLIC` before a declaration lets a file that uses this one name it.
 
+## A doc is a `#` line string, before a declaration, or first in the head
+## of a constructor or a field: `# Every file this account owns.`. The
+## generators write it into the code. `##` is a comment, which they don't.
+
 ## `DATA Natural : Type WITH [zero : Natural, ...]`. Without
 ## `:` it is a `Type`: `DATA Shape WITH [circle, square]`.
 data ⁽ANYFIX CALL [
+  doc ⁽OPTIONAL ⁽LINE STRING,
   public ⁽OPTIONAL ⁽WORD "PUBLIC",
   WORD "DATA", declared,
   WORD "WITH", constructors ⁽SQUARE BRACKET ⁽ZERO OR MORE ⁽constructor,
@@ -35,6 +40,7 @@ data ⁽ANYFIX CALL [
 ## written.
 ## Without `:` it is a `Type`.
 record ⁽ANYFIX CALL [
+  doc ⁽OPTIONAL ⁽LINE STRING,
   public ⁽OPTIONAL ⁽WORD "PUBLIC",
   WORD "RECORD", declared,
   WORD "WITH", fields ⁽SQUARE BRACKET ⁽ZERO OR MORE ⁽field,
@@ -47,7 +53,10 @@ field ⁽ONE OF [
 
 ## `.(case: Case)` is written as `.` and its value alone, `.any case`; any
 ## other field is written as its head, `between 1 and 3`.
-field shape ⁽ONE OF [unnamed ⁽ANYFIX CALL [WORD ".", parameter], named ⁽head],
+field shape ⁽ONE OF [
+  unnamed ⁽ANYFIX CALL [doc ⁽OPTIONAL ⁽LINE STRING, WORD ".", parameter],
+  named ⁽head,
+],
 
 ## `successor of (n: Natural) : Natural`. Without `:` it returns
 ## the type being declared, written as its head: `circle` in
@@ -59,6 +68,7 @@ constructor ⁽ONE OF [
 
 ## `FUNCTION (m: Natural) plus (n: Natural) : Natural IS ⁽...`.
 function ⁽ANYFIX CALL [
+  doc ⁽OPTIONAL ⁽LINE STRING,
   public ⁽OPTIONAL ⁽WORD "PUBLIC",
   WORD "FUNCTION", typed head,
   WORD "IS", body ⁽expression,
@@ -67,6 +77,7 @@ function ⁽ANYFIX CALL [
 ## `FUNCTION read (path: Path) : Document`: no body, so whatever serves
 ## the schema implements it.
 served function ⁽ANYFIX CALL [
+  doc ⁽OPTIONAL ⁽LINE STRING,
   public ⁽OPTIONAL ⁽WORD "PUBLIC",
   WORD "FUNCTION", typed head,
 ],
@@ -93,6 +104,8 @@ head ⁽ONE OF [
 ],
 
 head argument ⁽ONE OF [
+  ## A constructor's or a field's doc, its head's first slot.
+  doc ⁽LINE STRING,
   parameter,
   ## `[in (paths: List of (Text)) DEFAULT in []]`: a part a call may leave
   ## out, as in `find "x"`, which is `find "x" in []`. Only a function or a

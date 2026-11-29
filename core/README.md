@@ -31,6 +31,22 @@ share one namespace, so `red` may come from two files and still be told
 apart by type. Every file also uses the prelude, `crates/anyx-core/prelude.anyx`:
 `Boolean`, `Nothing`, `Never` and `Optional _`.
 
+## Docs
+
+A `#` line documents what follows it, and the generators write it into the
+code, as `///` in Rust and `/** */` in TypeScript. It goes before a
+declaration, or first in a constructor's or a field's head. `##` is a
+comment, which they leave out.
+
+```
+# A colour of paint.
+PUBLIC DATA Colour WITH [
+  # The colour of fire.
+  red,
+  green,
+],
+```
+
 ## As a config language
 
 The core makes a good config language. It's typed, so a config is checked

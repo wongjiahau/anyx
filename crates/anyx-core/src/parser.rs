@@ -38,6 +38,7 @@ pub struct Use {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Data {
+    pub doc: Option<Spanned<StringLiteral>>,
     pub public: Option<Span>,
     pub declared: Declared,
     pub constructors: Spanned<Vec<Constructor>>,
@@ -46,6 +47,7 @@ pub struct Data {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Record {
+    pub doc: Option<Spanned<StringLiteral>>,
     pub public: Option<Span>,
     pub declared: Declared,
     pub fields: Spanned<Vec<Field>>,
@@ -64,7 +66,11 @@ pub enum Field {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum FieldShape {
-    Unnamed { parameter: Parameter, span: Span },
+    Unnamed {
+        doc: Option<Spanned<StringLiteral>>,
+        parameter: Parameter,
+        span: Span,
+    },
     Named(Head),
 }
 
@@ -80,6 +86,7 @@ pub enum Constructor {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Function {
+    pub doc: Option<Spanned<StringLiteral>>,
     pub public: Option<Span>,
     pub typed_head: TypedHead,
     pub body: Expression,
@@ -88,6 +95,7 @@ pub struct Function {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ServedFunction {
+    pub doc: Option<Spanned<StringLiteral>>,
     pub public: Option<Span>,
     pub typed_head: TypedHead,
     pub span: Span,
@@ -128,6 +136,7 @@ pub enum Head {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum HeadArgument {
+    Doc(Spanned<StringLiteral>),
     Parameter(Parameter),
     OptionalPart(Spanned<HeadArgumentOptionalPartItem>),
 }
@@ -281,6 +290,7 @@ impl Head {
 impl HeadArgument {
     pub fn span(&self) -> Span {
         match self {
+            HeadArgument::Doc(value) => value.span,
             HeadArgument::Parameter(value) => value.span,
             HeadArgument::OptionalPart(value) => value.span,
         }
@@ -347,6 +357,7 @@ impl support::Errors for Use {
 
 impl support::Errors for Data {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
+        support::Errors::errors(&self.doc, found);
         support::Errors::errors(&self.public, found);
         support::Errors::errors(&self.declared, found);
         support::Errors::errors(&self.constructors, found);
@@ -355,6 +366,7 @@ impl support::Errors for Data {
 
 impl support::Errors for Record {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
+        support::Errors::errors(&self.doc, found);
         support::Errors::errors(&self.public, found);
         support::Errors::errors(&self.declared, found);
         support::Errors::errors(&self.fields, found);
@@ -378,7 +390,8 @@ impl support::Errors for Field {
 impl support::Errors for FieldShape {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
         match self {
-            FieldShape::Unnamed { parameter, .. } => {
+            FieldShape::Unnamed { doc, parameter, .. } => {
+                support::Errors::errors(doc, found);
                 support::Errors::errors(parameter, found);
             }
             FieldShape::Named(value) => support::Errors::errors(value, found),
@@ -400,6 +413,7 @@ impl support::Errors for Constructor {
 
 impl support::Errors for Function {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
+        support::Errors::errors(&self.doc, found);
         support::Errors::errors(&self.public, found);
         support::Errors::errors(&self.typed_head, found);
         support::Errors::errors(&self.body, found);
@@ -408,6 +422,7 @@ impl support::Errors for Function {
 
 impl support::Errors for ServedFunction {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
+        support::Errors::errors(&self.doc, found);
         support::Errors::errors(&self.public, found);
         support::Errors::errors(&self.typed_head, found);
     }
@@ -460,6 +475,7 @@ impl support::Errors for Head {
 impl support::Errors for HeadArgument {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
         match self {
+            HeadArgument::Doc(value) => support::Errors::errors(value, found),
             HeadArgument::Parameter(value) => support::Errors::errors(value, found),
             HeadArgument::OptionalPart(value) => support::Errors::errors(value, found),
         }
@@ -594,8 +610,9 @@ pub fn decode_use(node: &Node) -> Result<Use, DecodeError> {
 }
 
 pub fn decode_data(node: &Node) -> Result<Data, DecodeError> {
-    let mut parts = support::call(node, "the call `DATA _ WITH _`")?;
+    let mut parts = support::call(node, "the call `_? DATA _ WITH _`")?;
     let decoded = Data {
+        doc: parts.optional(|node| support::line_string(node, |_| true, "a `#` line string")),
         public: if parts
             .choose(&["PUBLIC"], false, true, &["the word `PUBLIC`"])?
             .is_some()
@@ -625,8 +642,9 @@ fn decode_data_constructors(node: &Node) -> Result<Spanned<Vec<Constructor>>, De
 }
 
 pub fn decode_record(node: &Node) -> Result<Record, DecodeError> {
-    let mut parts = support::call(node, "the call `RECORD _ WITH _`")?;
+    let mut parts = support::call(node, "the call `_? RECORD _ WITH _`")?;
     let decoded = Record {
+        doc: parts.optional(|node| support::line_string(node, |_| true, "a `#` line string")),
         public: if parts
             .choose(&["PUBLIC"], false, true, &["the word `PUBLIC`"])?
             .is_some()
@@ -677,8 +695,9 @@ pub fn decode_field_shape(node: &Node) -> Result<FieldShape, DecodeError> {
 }
 
 fn decode_field_shape_unnamed(node: &Node) -> Result<FieldShape, DecodeError> {
-    let mut parts = support::call(node, "the call `. _`")?;
+    let mut parts = support::call(node, "the call `_? . _`")?;
     let decoded = FieldShape::Unnamed {
+        doc: parts.optional(|node| support::line_string(node, |_| true, "a `#` line string")),
         parameter: parts.word(".")?.one(decode_parameter, "a parameter")?,
         span: node.span,
     };
@@ -703,8 +722,9 @@ fn decode_constructor_returning(node: &Node) -> Result<Constructor, DecodeError>
 }
 
 pub fn decode_function(node: &Node) -> Result<Function, DecodeError> {
-    let mut parts = support::call(node, "the call `FUNCTION _ IS _`")?;
+    let mut parts = support::call(node, "the call `_? FUNCTION _ IS _`")?;
     let decoded = Function {
+        doc: parts.optional(|node| support::line_string(node, |_| true, "a `#` line string")),
         public: if parts
             .choose(&["PUBLIC"], false, true, &["the word `PUBLIC`"])?
             .is_some()
@@ -724,8 +744,9 @@ pub fn decode_function(node: &Node) -> Result<Function, DecodeError> {
 }
 
 pub fn decode_served_function(node: &Node) -> Result<ServedFunction, DecodeError> {
-    let mut parts = support::call(node, "the call `FUNCTION _`")?;
+    let mut parts = support::call(node, "the call `_? FUNCTION _`")?;
     let decoded = ServedFunction {
+        doc: parts.optional(|node| support::line_string(node, |_| true, "a `#` line string")),
         public: if parts
             .choose(&["PUBLIC"], false, true, &["the word `PUBLIC`"])?
             .is_some()
@@ -810,8 +831,9 @@ fn decode_head_plain(node: &Node) -> Result<Head, DecodeError> {
 }
 
 pub fn decode_head_argument(node: &Node) -> Result<HeadArgument, DecodeError> {
-    decode_parameter(node)
-        .map(HeadArgument::Parameter)
+    support::line_string(node, |_| true, "a `#` line string")
+        .map(HeadArgument::Doc)
+        .or_else(|error| error.or(decode_parameter(node).map(HeadArgument::Parameter)))
         .or_else(|error| {
             error.or(decode_head_argument_optional_part(node).map(HeadArgument::OptionalPart))
         })
