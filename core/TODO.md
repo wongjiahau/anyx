@@ -468,8 +468,16 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
         yet: async recursion in Rust needs boxing.
       - The server can't see the pick, so it returns whole files and the
         pick is applied after: the reply is small, but a database still
-        reads every column. A server that fetches only what's picked would
-        need the pick as a typed argument, one method per pick.
+        reads every column.
+    - Fix, approved: a `SERVER` function's type must be concrete for every
+      argument the operations give it. The generator splits it per use: an
+      operation calling `files picking ⁽(name) then ⁽(size) then ⁽done`
+      gets a server method `files_picking_name_then_size_then_done`
+      returning exactly `Vec<Picked<String, Picked<u64, ()>>>`, so the
+      server reads only those columns and `rustc` checks what it returns.
+      A call whose argument the type depends on isn't fixed is refused.
+      Optional fields were ruled out: the server could leave out a field
+      it was asked for.
       - A `Condition` in Rust isn't per table, so Rust code could pass a
         key's condition to `rows_of_files_where`. Only the generated
         operations are checked.
