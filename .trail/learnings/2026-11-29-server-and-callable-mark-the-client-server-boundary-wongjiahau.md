@@ -50,9 +50,13 @@ src: agent
 - A `SERVER` function whose result was computed from an argument returned
   JSON, read back by `erase`, which panics on a wrong shape. Step 39 rules
   it out; Poentaro's `serve` still uses `erase` (step 36).
-- With the pick kept from the server, a database reads every column even
-  when the client picks one. Fetching less needs the pick as a typed
-  argument.
+- A `SERVER` function whose type depends on an argument no enum split
+  fixes is split per use: each operation's call, with its arguments known
+  at build time, gets a server method typed exactly, as
+  `files_picking_name_then_size_then_done`. So the server sees the pick
+  and reads only those columns. Optional fields were ruled out: the user
+  wants the generated server and client both type-safe, and the server
+  could leave out a field it was asked for.
 - The inhabitation check is conservative: an indexed family counts only if
   a constructor's indices are binders or equal closed values, so
   `Caller for (access)` with `access` unknown isn't inhabited.

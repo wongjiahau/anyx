@@ -1,11 +1,6 @@
 ## A GraphQL-like schema: a client picks a file's fields, and the reply's
-## type follows from the pick. The server only stores files; the schema
-## computes each pick, and the generator evaluates it for each operation
-## when the client is built.
-
-PUBLIC DATA File WITH [
-  file named (name: Text) of size (size: Natural) at (path: Text),
-],
+## type follows from the pick. Each pick an operation makes is its own
+## server method, typed exactly, so the server reads only what's picked.
 
 PUBLIC DATA File field WITH [name, size, path],
 
@@ -15,15 +10,6 @@ PUBLIC FUNCTION Value of (field: File field) : Type IS ⁽MATCH field WITH [
   WHEN size THEN Natural,
   WHEN path THEN Text,
 ],
-
-PUBLIC FUNCTION (file: File) field (field: File field) : Value of (field) IS
-  ⁽MATCH file WITH [
-    WHEN file named (text) of size (bytes) at (location) THEN ⁽MATCH field WITH [
-      WHEN name THEN text,
-      WHEN size THEN bytes,
-      WHEN path THEN location,
-    ],
-  ],
 
 ## Which fields to pick, in order: `(name) then ⁽(size) then ⁽done`. Not a
 ## `List`: the kernel doesn't take a `[ ]` literal apart, since it doesn't
@@ -45,20 +31,6 @@ PUBLIC FUNCTION Shape of (pick: Pick) : Type IS ⁽MATCH pick WITH [
   WHEN (field) then (rest) THEN Picked (Value of (field)) then (Shape of (rest)),
 ],
 
-PUBLIC FUNCTION (file: File) picked by (pick: Pick) : Shape of (pick) IS ⁽MATCH pick WITH [
-  WHEN done THEN nothing,
-  WHEN (field) then (rest) THEN
-    picked (Value of (field)) then (Shape of (rest))
-      is ((file) field (field)) and ((file) picked by (rest)),
-],
-
-PUBLIC FUNCTION each of (files: List of (File)) picked by (pick: Pick)
-  : List of (Shape of (pick)) IS ⁽MATCH files WITH [
-    WHEN empty list of (item) THEN empty list of (Shape of (pick)),
-    WHEN list of (item) starting (first) then (rest) THEN
-      list of (Shape of (pick)) starting ((first) picked by (pick))
-        then (each of (rest) picked by (pick)),
-  ],
-
-## What the server provides: plain files, whatever a client picks.
-PUBLIC SERVER FUNCTION stored files : List of (File),
+## The server resolves a pick. Its type depends on the pick, so each pick
+## an operation makes is a server method of its own.
+PUBLIC SERVER FUNCTION files picking (pick: Pick) : List of (Shape of (pick)),

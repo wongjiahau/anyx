@@ -168,6 +168,9 @@ pub struct Function {
     /// A `SERVER` function split on a parameter whose value its types
     /// depend on: one server method per constructor.
     pub served_cases: Option<ServedCases>,
+    /// A `SERVER` function whose types depend on arguments no constructor
+    /// split fixes: each operation's call gets its own server method.
+    pub per_use: bool,
 }
 
 pub struct ServedCases {
@@ -523,12 +526,16 @@ pub(crate) fn build(
             split,
             operation: None,
             served_cases: None,
+            per_use: false,
         };
         if function.split.is_none() && schema.callable.contains(&function.name) {
             function.operation = Some(schema.operation(&function)?);
         }
         if function.body.is_none() && function.split.is_none() {
-            function.served_cases = schema.served_cases(&function)?;
+            match schema.served_cases(&function)? {
+                Some(cases) => function.served_cases = Some(cases),
+                None => function.per_use = !schema.served_concrete(&function)?,
+            }
         }
         schema.functions.push(function);
     }
@@ -707,26 +714,23 @@ impl Schema {
         self.ty(term, &vec![Scope::Value; depth])
     }
 
-    /// A `SERVER` function's types must be concrete, if need be once split
-    /// on a parameter of data whose constructors have no fields.
-    fn served_cases(&self, function: &Function) -> Result<Option<ServedCases>, Error> {
-        let refuse = || {
-            Error::new(format!(
-                "`{}` is `SERVER`, so its type must be concrete, but it depends on an argument",
-                function.name
-            ))
-        };
-        let mut tys = Vec::new();
+    fn served_concrete(&self, function: &Function) -> Result<bool, Error> {
+        let mut tys = vec![self.erased_ty(function, None)?];
         for (position, parameter) in function.parameters.iter().enumerate() {
             if !parameter.erased {
                 tys.push(self.erased_ty(function, Some(position))?);
             }
         }
-        let result = self.erased_ty(function, None)?;
-        if tys.iter().chain([&result]).all(|ty| self.concrete(ty)) {
+        Ok(tys.iter().all(|ty| self.concrete(ty)))
+    }
+
+    /// A `SERVER` function split on a parameter of data whose constructors
+    /// have no fields, when its types are concrete once that is fixed.
+    fn served_cases(&self, function: &Function) -> Result<Option<ServedCases>, Error> {
+        if self.served_concrete(function)? {
             return Ok(None);
         }
-        for (position, parameter) in function.parameters.iter().enumerate() {
+        'positions: for (position, parameter) in function.parameters.iter().enumerate() {
             if parameter.erased {
                 continue;
             }
@@ -756,33 +760,37 @@ impl Schema {
                     name: constructor.name.clone(),
                     kind: GlobalKind::Constructor,
                 }));
-                let spell = |term: &Term, depth: usize| -> Result<Ty, Error> {
+                // `None` when not concrete once split here, so another
+                // parameter, or a split per use, may do.
+                let spell = |term: &Term, depth: usize| -> Option<Ty> {
                     let normal = self
                         .checker
                         .normalize_in(term, &environment[..depth])
-                        .map_err(|error| Error::new(error.to_string()))?;
-                    let ty = self.spell(&normal, depth).map_err(|_| refuse())?;
-                    if self.concrete(&ty) {
-                        Ok(ty)
-                    } else {
-                        Err(refuse())
-                    }
+                        .ok()?;
+                    let ty = self.spell(&normal, depth).ok()?;
+                    self.concrete(&ty).then_some(ty)
                 };
                 let mut parameters = Vec::new();
                 for (other, parameter) in function.parameters.iter().enumerate() {
                     if other != position && !parameter.erased {
-                        parameters.push((other, spell(&parameter.kernel_type, other)?));
+                        let Some(ty) = spell(&parameter.kernel_type, other) else {
+                            continue 'positions;
+                        };
+                        parameters.push((other, ty));
                     }
                 }
+                let Some(result) = spell(&function.result, function.parameters.len()) else {
+                    continue 'positions;
+                };
                 cases.push(ServedCase {
                     constructor: constructor.name.clone(),
                     parameters,
-                    result: spell(&function.result, function.parameters.len())?,
+                    result,
                 });
             }
             return Ok(Some(ServedCases { position, cases }));
         }
-        Err(refuse())
+        Ok(None)
     }
 
     /// An operation's types, which must be concrete: the client must know

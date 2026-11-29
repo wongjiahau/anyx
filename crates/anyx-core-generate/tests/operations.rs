@@ -20,7 +20,7 @@ fn load(schema: &'static str, operations: &str) -> Result<Schema, String> {
 }
 
 fn failure(schema: &'static str, operations: &str) -> String {
-    match load(schema, operations) {
+    match load(schema, operations).and_then(|schema| rust(&schema).map_err(|error| error.message)) {
         Ok(_) => panic!("these operations should fail"),
         Err(error) => error,
     }
@@ -35,31 +35,40 @@ fn a_pick_fixes_the_type_of_the_reply() {
         "{typescript}"
     );
     assert!(typescript.contains("filePaths(): Promise<Picked<string, null>[]>"));
-    // The server only stores files, typed; no client calls it.
+    // Each pick is its own server method, typed exactly, so the server
+    // reads only what's picked; no client calls it.
     let rust = rust(&schema).unwrap();
-    assert!(rust.contains("async fn stored_files(&self) -> Vec<File>;"));
-    assert!(!rust.contains("\"stored files\" =>"), "{rust}");
-    assert!(!typescript.contains("storedFiles"));
-    // The pick is evaluated when the client is built: what's left walks the
-    // files, specialized to the pick.
     assert!(
         rust.contains(
-            "fn each_of_picked_by_specialized_1(files_0: Vec<File>) -> Vec<Picked<String, Picked<u64, ()>>>"
+            "async fn files_picking_name_then_size_then_done(&self) -> Vec<Picked<String, Picked<u64, ()>>>;"
         ),
         "{rust}"
     );
-    assert!(rust.contains("each_of_picked_by_specialized_1(server.stored_files().await)"));
+    assert!(
+        rust.contains("async fn files_picking_path_then_done(&self) -> Vec<Picked<String, ()>>;")
+    );
+    assert!(rust.contains("server.files_picking_name_then_size_then_done().await"));
+    assert!(!rust.contains("Vec<Erased>"));
+    assert!(!rust.contains("\"files picking _\" =>"), "{rust}");
+    assert!(!typescript.contains("filesPicking"));
 }
 
 #[test]
-fn a_server_function_has_concrete_types() {
+fn a_server_function_has_concrete_types_for_each_use() {
+    // The pick is the client's, so no method can be typed for it.
     let error = failure(
         GRAPHQL,
         r#"USE "schema.anyx",
-           SERVER FUNCTION files picking (pick: Pick) : List of (Shape of (pick)),"#,
+           CALLABLE FUNCTION any files (pick: Pick) : Nothing IS
+             ⁽MATCH files picking (pick) WITH [
+               WHEN empty list of (item) THEN nothing,
+               WHEN list of (item) starting (first) then (rest) THEN nothing,
+             ],"#,
     );
     assert!(
-        error.contains("`files picking _` is `SERVER`, so its type must be concrete"),
+        error.contains(
+            "`files picking _` is `SERVER`, so its type must be concrete, but this call doesn't fix its `pick`"
+        ),
         "{error}"
     );
 }

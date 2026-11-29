@@ -478,6 +478,10 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
       A call whose argument the type depends on isn't fixed is refused.
       Optional fields were ruled out: the server could leave out a field
       it was asked for.
+      - Done: the GraphQL fixture's server implements
+        `files_picking_name_then_size_then_done` as `SELECT name, size`,
+        and `rustc` rejects it returning a `Picked` without `size`. A pick
+        the client sends at run time is refused when the client is built.
       - A `Condition` in Rust isn't per table, so Rust code could pass a
         key's condition to `rows_of_files_where`. Only the generated
         operations are checked.

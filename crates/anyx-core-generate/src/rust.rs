@@ -28,24 +28,29 @@ pub fn rust(schema: &Schema) -> Result<String, Error> {
         }
         declare_type(schema, &mut out, data);
     }
-    declare_server(schema, &mut out)?;
+    // Operations first: their calls decide the server methods of a
+    // `SERVER` function split per use.
+    let mut operations = Operations {
+        schema,
+        out: String::new(),
+        specialized: Vec::new(),
+        uses: Vec::new(),
+    };
+    let mut compiled = String::new();
+    for function in schema.bodied() {
+        if function.operation.is_some() {
+            operations.operation(function)?;
+        } else if function.split.is_some() || plain(schema, function)? {
+            declare_compiled(schema, &mut compiled, function)?;
+        }
+    }
+    declare_server(schema, &mut out, &operations.uses)?;
     for function in schema.served() {
         if function.split.is_some() {
             declare_dispatch(schema, &mut out, function)?;
         }
     }
-    let mut operations = Operations {
-        schema,
-        out: String::new(),
-        specialized: Vec::new(),
-    };
-    for function in schema.bodied() {
-        if function.operation.is_some() {
-            operations.operation(function)?;
-        } else if function.split.is_some() || plain(schema, function)? {
-            declare_compiled(schema, &mut out, function)?;
-        }
-    }
+    out.push_str(&compiled);
     out.push_str(&operations.out);
     declare_handle_request(schema, &mut out)?;
     Ok(out)
@@ -401,7 +406,7 @@ fn methods(schema: &Schema, function: &Function) -> Result<Vec<Method>, Error> {
     Ok(methods)
 }
 
-fn declare_server(schema: &Schema, out: &mut String) -> Result<(), Error> {
+fn declare_server(schema: &Schema, out: &mut String, uses: &[Use]) -> Result<(), Error> {
     out.push_str(
         "/// The `SERVER` functions and types, which the server implements.\n\
          #[allow(async_fn_in_trait)]\npub trait Server {\n",
@@ -417,7 +422,20 @@ fn declare_server(schema: &Schema, out: &mut String) -> Result<(), Error> {
         }
     }
     for function in schema.served() {
-        for method in methods(schema, function)? {
+        let methods = if function.per_use {
+            uses.iter()
+                .filter(|used| used.function == function.name)
+                .map(|used| Method {
+                    name: used.method.clone(),
+                    parameters: used.parameters.clone(),
+                    result: used.result.clone(),
+                    doc: used.doc.clone(),
+                })
+                .collect()
+        } else {
+            methods(schema, function)?
+        };
+        for method in methods {
             let parameters: Vec<String> = unique(&method.parameters)
                 .iter()
                 .map(|(name, parameter_ty)| {
@@ -835,6 +853,11 @@ impl Compiler<'_> {
                     .schema
                     .function(name)
                     .ok_or_else(|| format!("`{name}` computes a type, not a value"))?;
+                if function.per_use {
+                    return Err(format!(
+                        "`{name}` is `SERVER` and its type depends on its arguments, so only an operation calls it"
+                    ));
+                }
                 let mut values = Vec::new();
                 for (argument, parameter) in arguments.iter().zip(&function.parameters) {
                     if !parameter.erased {
@@ -1175,6 +1198,19 @@ struct Operations<'schema> {
     /// Each specialization: the function, its known arguments, and the
     /// generated name.
     specialized: Vec<(String, Vec<Option<Term>>, String)>,
+    /// Each call of a `SERVER` function split per use.
+    uses: Vec<Use>,
+}
+
+/// A server method for one use of a `SERVER` function: the arguments the
+/// operation fixes, and the exact types they make.
+struct Use {
+    function: String,
+    known: Vec<Option<Term>>,
+    method: String,
+    parameters: Vec<(String, Ty)>,
+    result: Ty,
+    doc: String,
 }
 
 /// The scope of a compiled kernel term: each local's Rust name, innermost
@@ -1317,6 +1353,9 @@ impl Operations<'_> {
                     "`{name}` is `SERVER`, which a recursive function can't call yet"
                 ));
             }
+            if function.per_use {
+                return self.use_served(function, arguments, locals);
+            }
             let mut method = snake_case(name);
             let mut skip = None;
             if let Some(served) = &function.served_cases {
@@ -1344,6 +1383,139 @@ impl Operations<'_> {
             return Ok(format!("server.{method}({}).await", values.join(", ")));
         }
         self.specialize(function, arguments, locals)
+    }
+
+    /// A call of a `SERVER` function split per use: the arguments known
+    /// when the client is built name the method and fix its types.
+    fn use_served(
+        &mut self,
+        function: &Function,
+        arguments: &[Term],
+        locals: &mut Locals,
+    ) -> Result<String, String> {
+        let known: Vec<Option<Term>> = arguments
+            .iter()
+            .map(|argument| (closed(argument) && !self.serves(argument)).then(|| argument.clone()))
+            .collect();
+        let mut values = Vec::new();
+        for (argument, given) in arguments.iter().zip(&known) {
+            if given.is_none() {
+                values.push(self.term(argument, locals)?);
+            }
+        }
+        let call = |method: &str| format!("server.{method}({}).await", values.join(", "));
+        if let Some(used) = self
+            .uses
+            .iter()
+            .find(|used| used.function == function.name && used.known == known)
+        {
+            return Ok(call(&used.method));
+        }
+        let refuse = |name: &str| {
+            format!(
+                "`{}` is `SERVER`, so its type must be concrete, but this call doesn't fix its `{name}`",
+                function.name
+            )
+        };
+        let checker = &self.schema.checker;
+        let mut parameters = Vec::new();
+        for (position, parameter) in function.parameters.iter().enumerate() {
+            if known[position].is_some() {
+                continue;
+            }
+            if parameter.erased {
+                return Err(refuse(&parameter.name));
+            }
+            let normal = checker
+                .normalize_in(&parameter.kernel_type, &known[..position])
+                .map_err(|error| error.to_string())?;
+            let ty = self
+                .schema
+                .spell(&normal, position)
+                .ok()
+                .filter(|ty| self.schema.concrete(ty))
+                .ok_or_else(|| refuse(&parameter.name))?;
+            parameters.push((parameter.name.clone(), ty));
+        }
+        let result = checker
+            .normalize_in(&function.result, &known)
+            .map_err(|error| error.to_string())?;
+        let result = self
+            .schema
+            .spell(&result, known.len())
+            .ok()
+            .filter(|ty| self.schema.concrete(ty))
+            .ok_or_else(|| {
+                let unknown = function
+                    .parameters
+                    .iter()
+                    .zip(&known)
+                    .find(|(_, given)| given.is_none())
+                    .map_or("arguments", |(parameter, _)| parameter.name.as_str());
+                refuse(unknown)
+            })?;
+        // The function's name, each fixed slot written as its argument:
+        // `files picking (name then size then done)`.
+        let mut slot = 0;
+        let mut words = Vec::new();
+        for word in function.name.split_whitespace() {
+            if word != "_" {
+                words.push(word.to_owned());
+                continue;
+            }
+            if let Some(given) = &known[slot] {
+                words.push(self.written(given));
+            }
+            slot += 1;
+        }
+        let method = snake_case(&words.join(" "));
+        let doc = format!(
+            "`{}` as an operation calls it: `{}`.",
+            function.name,
+            words.join(" ")
+        );
+        self.uses.push(Use {
+            function: function.name.clone(),
+            known,
+            method: method.clone(),
+            parameters,
+            result,
+            doc,
+        });
+        Ok(call(&method))
+    }
+
+    /// A closed value as written: `name then size then done`.
+    fn written(&self, term: &Term) -> String {
+        match term {
+            Term::Text(text) => text.clone(),
+            Term::Natural(number) => number.to_string(),
+            Term::Integer(number) => number.to_string(),
+            _ => {
+                let (head, arguments) = spine(term);
+                let Term::Global(kernel::Global {
+                    name,
+                    kind: GlobalKind::Constructor,
+                }) = head
+                else {
+                    return String::new();
+                };
+                let constructor = self.schema.constructor(name);
+                let mut slot = 0;
+                let mut words = Vec::new();
+                for word in constructor.written.split_whitespace() {
+                    if word != "_" {
+                        words.push(word.to_owned());
+                        continue;
+                    }
+                    if !constructor.erased(slot) {
+                        words.push(self.written(&arguments[slot]));
+                    }
+                    slot += 1;
+                }
+                words.join(" ")
+            }
+        }
     }
 
     /// A recursive call left by normalizing: a function of its unknown
