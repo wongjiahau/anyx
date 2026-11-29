@@ -1,5 +1,11 @@
 ## A GraphQL-like schema: a client picks a file's fields, and the reply's
-## type follows from the pick.
+## type follows from the pick. The server only stores files; the schema
+## computes each pick, and the generator evaluates it for each operation
+## when the client is built.
+
+PUBLIC DATA File WITH [
+  file named (name: Text) of size (size: Natural) at (path: Text),
+],
 
 PUBLIC DATA File field WITH [name, size, path],
 
@@ -10,11 +16,14 @@ PUBLIC FUNCTION Value of (field: File field) : Type IS ⁽MATCH field WITH [
   WHEN path THEN Text,
 ],
 
-## The value of one field picked, and of the fields picked after it.
-PUBLIC DATA Picked (first: Type) then (rest: Type) WITH [
-  picked (first: Type) then (rest: Type) is (value: first) and (others: rest)
-    : Picked (first) then (rest),
-],
+PUBLIC FUNCTION (file: File) field (field: File field) : Value of (field) IS
+  ⁽MATCH file WITH [
+    WHEN file named (text) of size (bytes) at (location) THEN ⁽MATCH field WITH [
+      WHEN name THEN text,
+      WHEN size THEN bytes,
+      WHEN path THEN location,
+    ],
+  ],
 
 ## Which fields to pick, in order: `(name) then ⁽(size) then ⁽done`. Not a
 ## `List`: the kernel doesn't take a `[ ]` literal apart, since it doesn't
@@ -24,12 +33,32 @@ PUBLIC DATA Pick WITH [
   (field: File field) then (rest: Pick),
 ],
 
+## The value of one field picked, and of the fields picked after it.
+PUBLIC DATA Picked (first: Type) then (rest: Type) WITH [
+  picked (first: Type) then (rest: Type) is (value: first) and (others: rest)
+    : Picked (first) then (rest),
+],
+
 ## What a pick holds for each file, in order.
 PUBLIC FUNCTION Shape of (pick: Pick) : Type IS ⁽MATCH pick WITH [
   WHEN done THEN Nothing,
   WHEN (field) then (rest) THEN Picked (Value of (field)) then (Shape of (rest)),
 ],
 
-## The server resolves any pick. A client can't call this: it calls the
-## operations built on it.
-PUBLIC SERVER FUNCTION files picking (pick: Pick) : List of (Shape of (pick)),
+PUBLIC FUNCTION (file: File) picked by (pick: Pick) : Shape of (pick) IS ⁽MATCH pick WITH [
+  WHEN done THEN nothing,
+  WHEN (field) then (rest) THEN
+    picked (Value of (field)) then (Shape of (rest))
+      is ((file) field (field)) and ((file) picked by (rest)),
+],
+
+PUBLIC FUNCTION each of (files: List of (File)) picked by (pick: Pick)
+  : List of (Shape of (pick)) IS ⁽MATCH files WITH [
+    WHEN empty list of (item) THEN empty list of (Shape of (pick)),
+    WHEN list of (item) starting (first) then (rest) THEN
+      list of (Shape of (pick)) starting ((first) picked by (pick))
+        then (each of (rest) picked by (pick)),
+  ],
+
+## What the server provides: plain files, whatever a client picks.
+PUBLIC SERVER FUNCTION stored files : List of (File),

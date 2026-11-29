@@ -1,15 +1,13 @@
 ## An SQL-like schema: an operation builds a typed query over the server's
-## tables, and only the server runs queries.
+## tables, and only the server runs queries. Every type the server sees is
+## concrete: it answers each table with its own method.
 
-PUBLIC RECORD File WITH [
-  at (path: Text),
-  owned by (owner: Text),
-  revision (revision: Natural),
+PUBLIC DATA File WITH [
+  file at (path: Text) owned by (owner: Text) at revision (revision: Natural),
 ],
 
-PUBLIC RECORD Key WITH [
-  prefix (prefix: Text),
-  owned by (owner: Text),
+PUBLIC DATA Key WITH [
+  key starting (prefix: Text) owned by (owner: Text),
 ],
 
 PUBLIC DATA Table WITH [files, keys],
@@ -20,31 +18,25 @@ PUBLIC FUNCTION Row of (table: Table) : Type IS ⁽MATCH table WITH [
   WHEN keys THEN Key,
 ],
 
-PUBLIC DATA Column of (table: Table) WITH [
-  path : Column of (files),
-  file owner : Column of (files),
-  revision : Column of (files),
-  key prefix : Column of (keys),
-  key owner : Column of (keys),
+## A table's columns, by what they hold.
+PUBLIC DATA Text column of (table: Table) WITH [
+  path : Text column of (files),
+  file owner : Text column of (files),
+  key prefix : Text column of (keys),
+  key owner : Text column of (keys),
+],
+PUBLIC DATA Number column of (table: Table) WITH [
+  revision : Number column of (files),
 ],
 
-## What a column holds.
-PUBLIC FUNCTION Value of (table: Table) at (column: Column of (table)) : Type IS
-  ⁽MATCH column WITH [
-    WHEN path THEN Text,
-    WHEN file owner THEN Text,
-    WHEN revision THEN Natural,
-    WHEN key prefix THEN Text,
-    WHEN key owner THEN Text,
-  ],
-
-## A row's `column` equals `value`, which has the column's type.
 PUBLIC DATA Condition on (table: Table) WITH [
-  on (table: Table) where (column: Column of (table)) equals (value: Value of (table) at (column))
+  on (table: Table) where (column: Text column of (table)) is (value: Text)
+    : Condition on (table),
+  on (table: Table) where (column: Number column of (table)) is at least (value: Natural)
     : Condition on (table),
 ],
 
-## The server runs a query. A client can't call this: it calls the
-## operations built on it.
+## The server runs a query, one method per table. A client can't call
+## this: it calls the operations built on it.
 PUBLIC SERVER FUNCTION rows of (table: Table) where (conditions: List of (Condition on (table)))
   : List of (Row of (table)),

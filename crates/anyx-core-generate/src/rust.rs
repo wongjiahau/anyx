@@ -34,9 +34,19 @@ pub fn rust(schema: &Schema) -> Result<String, Error> {
             declare_dispatch(schema, &mut out, function)?;
         }
     }
+    let mut operations = Operations {
+        schema,
+        out: String::new(),
+        specialized: Vec::new(),
+    };
     for function in schema.bodied() {
-        declare_compiled(schema, &mut out, function)?;
+        if function.operation.is_some() {
+            operations.operation(function)?;
+        } else if function.split.is_some() || plain(schema, function)? {
+            declare_compiled(schema, &mut out, function)?;
+        }
     }
+    out.push_str(&operations.out);
     declare_handle_request(schema, &mut out)?;
     Ok(out)
 }
@@ -305,6 +315,30 @@ struct Method {
 }
 
 fn methods(schema: &Schema, function: &Function) -> Result<Vec<Method>, Error> {
+    if let Some(served) = &function.served_cases {
+        return Ok(served
+            .cases
+            .iter()
+            .map(|case| Method {
+                name: served_case_name(function, served.position, &case.constructor),
+                parameters: case
+                    .parameters
+                    .iter()
+                    .map(|(position, parameter_ty)| {
+                        (
+                            function.parameters[*position].name.clone(),
+                            parameter_ty.clone(),
+                        )
+                    })
+                    .collect(),
+                result: case.result.clone(),
+                doc: schema.doc(&function.name).map_or_else(
+                    || format!("`{}` at `{}`.", function.name, case.constructor),
+                    str::to_owned,
+                ),
+            })
+            .collect());
+    }
     let Some(split) = &function.split else {
         let mut parameters = Vec::new();
         for (position, parameter) in function.parameters.iter().enumerate() {
@@ -403,6 +437,34 @@ fn declare_server(schema: &Schema, out: &mut String) -> Result<(), Error> {
     }
     out.push_str("}\n\n");
     Ok(())
+}
+
+/// A served case's method: the function's name with the split slot filled
+/// by the constructor, `rows_of_files_where` for `rows of _ where _`.
+fn served_case_name(function: &Function, position: usize, constructor: &str) -> String {
+    let mut slot = 0;
+    let words: Vec<&str> = function
+        .name
+        .split_whitespace()
+        .map(|word| {
+            if word != "_" {
+                return word;
+            }
+            slot += 1;
+            if slot - 1 == position {
+                constructor
+            } else {
+                word
+            }
+        })
+        .collect();
+    snake_case(
+        &words
+            .into_iter()
+            .filter(|word| *word != "_")
+            .collect::<Vec<_>>()
+            .join(" "),
+    )
 }
 
 /// Spell names as distinct identifiers.
@@ -551,6 +613,20 @@ fn declare_dispatch(schema: &Schema, out: &mut String, function: &Function) -> R
     }
     out.push_str("    }\n}\n\n");
     Ok(())
+}
+
+/// Whether a function's types are concrete, so it compiles as written. A
+/// function whose types depend on its arguments only runs specialized,
+/// within an operation.
+fn plain(schema: &Schema, function: &Function) -> Result<bool, Error> {
+    let mut tys = vec![schema.erased_ty(function, None)?];
+    for (position, parameter) in function.parameters.iter().enumerate() {
+        if parameter.erased {
+            return Ok(false);
+        }
+        tys.push(schema.erased_ty(function, Some(position))?);
+    }
+    Ok(tys.iter().all(|ty| schema.concrete(ty)))
 }
 
 fn declare_compiled(schema: &Schema, out: &mut String, function: &Function) -> Result<(), Error> {
@@ -1086,4 +1162,427 @@ async fn answer<S: Server>(server: &S, call: &serde_json::Value) -> Result<serde
 "#
     );
     Ok(())
+}
+
+/// Operations, compiled from their normalized bodies. Normalizing fixes
+/// every type a pick or a table decides, so what's left is concrete. A
+/// recursive call that normalizing leaves, such as a walk over a list the
+/// server returns, becomes a function specialized to the arguments known at
+/// build time.
+struct Operations<'schema> {
+    schema: &'schema Schema,
+    out: String,
+    /// Each specialization: the function, its known arguments, and the
+    /// generated name.
+    specialized: Vec<(String, Vec<Option<Term>>, String)>,
+}
+
+/// The scope of a compiled kernel term: each local's Rust name, innermost
+/// last, and whether the server may be called.
+struct Locals {
+    names: Vec<String>,
+    asynchronous: bool,
+    next: usize,
+}
+
+impl Locals {
+    fn fresh(&mut self, name: &str) -> String {
+        self.next += 1;
+        format!("{name}_{}", self.next)
+    }
+}
+
+impl Operations<'_> {
+    fn operation(&mut self, function: &Function) -> Result<(), Error> {
+        let failed = |error: String| Error::new(format!("`{}`: {error}", function.name));
+        let operation = function.operation.as_ref().expect("an operation");
+        let body = function
+            .kernel_body
+            .as_ref()
+            .expect("an operation has a body");
+        let depth = function.parameters.len();
+        let normal = self
+            .schema
+            .checker
+            .normalize_in(body, &vec![None; depth])
+            .map_err(|error| failed(error.to_string()))?;
+        let mut locals = Locals {
+            names: Vec::new(),
+            asynchronous: true,
+            next: 0,
+        };
+        let mut parameters = Vec::new();
+        for (position, parameter_ty) in &operation.parameters {
+            let name = local_name(*position, &function.parameters[*position].name);
+            parameters.push(format!(
+                "{name}: {}",
+                ty(self.schema, parameter_ty, Context::Compiled)
+            ));
+            locals.names.push(name);
+        }
+        let compiled = self.term(&normal, &mut locals).map_err(failed)?;
+        let doc = self
+            .schema
+            .doc(&function.name)
+            .map_or_else(|| format!("`{}`.", function.name), str::to_owned);
+        let _ = writeln!(
+            self.out,
+            "{}#[allow(unused_variables, unreachable_patterns, clippy::redundant_clone)]\n\
+             pub async fn {}<S: Server>(server: &S, {}) -> {} {{\n    {compiled}\n}}\n",
+            doc_lines(&doc, ""),
+            snake_case(&function.name),
+            parameters.join(", "),
+            ty(self.schema, &operation.result, Context::Compiled)
+        );
+        Ok(())
+    }
+
+    fn term(&mut self, term: &Term, locals: &mut Locals) -> Result<String, String> {
+        match term {
+            Term::Local(kernel::Index(index)) => locals
+                .names
+                .get(locals.names.len().wrapping_sub(1 + index))
+                .map(|name| format!("{name}.clone()"))
+                .ok_or_else(|| "a local is out of scope".to_string()),
+            Term::Text(text) => Ok(format!("{text:?}.to_string()")),
+            Term::Natural(number) => Ok(format!("{number}u64")),
+            Term::Integer(number) => Ok(format!("{number}i64")),
+            Term::List(items) => {
+                let items = items
+                    .iter()
+                    .map(|item| self.term(item, locals))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(format!("vec![{}]", items.join(", ")))
+            }
+            Term::Annotated { term, .. } => self.term(term, locals),
+            Term::Global(_) | Term::Apply { .. } => {
+                let (head, arguments) = spine(term);
+                let Term::Global(kernel::Global { name, kind }) = head else {
+                    return Err("only calls of named functions are compiled".into());
+                };
+                match kind {
+                    GlobalKind::Constructor => self.construct(name, &arguments, locals),
+                    GlobalKind::Function => self.call(name, &arguments, locals),
+                    GlobalKind::Data => Err(format!("the type `{name}` is not a value")),
+                }
+            }
+            Term::Match { subject, cases } => self.matching(subject, cases, locals),
+            _ => Err("this term has no compiled form".into()),
+        }
+    }
+
+    fn construct(
+        &mut self,
+        name: &str,
+        arguments: &[Term],
+        locals: &mut Locals,
+    ) -> Result<String, String> {
+        if name == kernel::EMPTY_LIST {
+            return Ok("Vec::new()".into());
+        }
+        if name == kernel::LIST_CELL {
+            let first = self.term(&arguments[1], locals)?;
+            let rest = self.term(&arguments[2], locals)?;
+            return Ok(format!(
+                "{{ let mut list = vec![{first}]; list.extend({rest}); list }}"
+            ));
+        }
+        let mut values = Vec::new();
+        let erased = |position: usize| match prelude_constructor(name) {
+            // The prelude's constructors take their type first.
+            Some(_) => matches!(name, "nothing of _" | "something of _ is _") && position == 0,
+            None => self.schema.constructor(name).erased(position),
+        };
+        for (position, argument) in arguments.iter().enumerate() {
+            if !erased(position) {
+                values.push(self.term(argument, locals)?);
+            }
+        }
+        Ok(construct(self.schema, name, &values))
+    }
+
+    fn call(
+        &mut self,
+        name: &str,
+        arguments: &[Term],
+        locals: &mut Locals,
+    ) -> Result<String, String> {
+        let function = self
+            .schema
+            .function(name)
+            .ok_or_else(|| format!("`{name}` computes a type, not a value"))?;
+        if function.body.is_none() {
+            if !locals.asynchronous {
+                return Err(format!(
+                    "`{name}` is `SERVER`, which a recursive function can't call yet"
+                ));
+            }
+            let mut method = snake_case(name);
+            let mut skip = None;
+            if let Some(served) = &function.served_cases {
+                let (head, _) = spine(&arguments[served.position]);
+                let Term::Global(kernel::Global {
+                    name: constructor, ..
+                }) = head
+                else {
+                    return Err(format!(
+                        "`{name}` needs its `{}` known when the client is built",
+                        function.parameters[served.position].name
+                    ));
+                };
+                method = served_case_name(function, served.position, constructor);
+                skip = Some(served.position);
+            }
+            let mut values = Vec::new();
+            for (position, (argument, parameter)) in
+                arguments.iter().zip(&function.parameters).enumerate()
+            {
+                if !parameter.erased && Some(position) != skip {
+                    values.push(self.term(argument, locals)?);
+                }
+            }
+            return Ok(format!("server.{method}({}).await", values.join(", ")));
+        }
+        self.specialize(function, arguments, locals)
+    }
+
+    /// A recursive call left by normalizing: a function of its unknown
+    /// arguments, with the known ones fixed.
+    fn specialize(
+        &mut self,
+        function: &Function,
+        arguments: &[Term],
+        locals: &mut Locals,
+    ) -> Result<String, String> {
+        let known: Vec<Option<Term>> = arguments
+            .iter()
+            .map(|argument| (closed(argument) && !self.serves(argument)).then(|| argument.clone()))
+            .collect();
+        let mut values = Vec::new();
+        for (argument, given) in arguments.iter().zip(&known) {
+            if given.is_none() {
+                values.push(self.term(argument, locals)?);
+            }
+        }
+        let call = |name: &str| format!("{name}({})", values.join(", "));
+        if let Some((_, _, name)) = self
+            .specialized
+            .iter()
+            .find(|(specialized, given, _)| *specialized == function.name && *given == known)
+        {
+            return Ok(call(name));
+        }
+        let name = format!(
+            "{}_specialized_{}",
+            snake_case(&function.name),
+            self.specialized.len() + 1
+        );
+        self.specialized
+            .push((function.name.clone(), known.clone(), name.clone()));
+        let failed = |error: String| format!("`{}`, specialized: {error}", function.name);
+        let checker = &self.schema.checker;
+        let mut parameters = Vec::new();
+        let mut scope = Locals {
+            names: Vec::new(),
+            asynchronous: false,
+            next: 0,
+        };
+        for (position, parameter) in function.parameters.iter().enumerate() {
+            let local = local_name(position, &parameter.name);
+            if known[position].is_none() {
+                if parameter.erased {
+                    return Err(failed(format!("its type `{}` isn't known", parameter.name)));
+                }
+                let normal = checker
+                    .normalize_in(&parameter.kernel_type, &known[..position])
+                    .map_err(|error| failed(error.to_string()))?;
+                let parameter_ty = self.schema.spell(&normal, position).map_err(failed)?;
+                parameters.push(format!(
+                    "{local}: {}",
+                    ty(self.schema, &parameter_ty, Context::Compiled)
+                ));
+            }
+            scope.names.push(local);
+        }
+        let result = checker
+            .normalize_in(&function.result, &known)
+            .map_err(|error| failed(error.to_string()))?;
+        let result = self.schema.spell(&result, known.len()).map_err(failed)?;
+        let body = checker
+            .normalize_in(
+                function.kernel_body.as_ref().expect("a bodied function"),
+                &known,
+            )
+            .map_err(|error| failed(error.to_string()))?;
+        let body = self.term(&body, &mut scope).map_err(failed)?;
+        let _ = writeln!(
+            self.out,
+            "/// `{}`, specialized to what an operation fixes.\n\
+             #[allow(unused_variables, unreachable_patterns, clippy::redundant_clone)]\n\
+             fn {name}({}) -> {} {{\n    {body}\n}}\n",
+            function.name,
+            parameters.join(", "),
+            ty(self.schema, &result, Context::Compiled)
+        );
+        Ok(call(&name))
+    }
+
+    /// Whether a term calls the server, and so isn't known at build time.
+    fn serves(&self, term: &Term) -> bool {
+        let (head, arguments) = spine(term);
+        let served = matches!(head, Term::Global(kernel::Global { name, kind: GlobalKind::Function })
+            if self.schema.function(name).is_some_and(|function| function.body.is_none()));
+        served
+            || arguments.iter().any(|argument| self.serves(argument))
+            || matches!(term, Term::List(items) if items.iter().any(|item| self.serves(item)))
+    }
+
+    fn matching(
+        &mut self,
+        subject: &Term,
+        cases: &[kernel::Case],
+        locals: &mut Locals,
+    ) -> Result<String, String> {
+        let compiled = self.term(subject, locals)?;
+        let lists = cases.iter().any(|case| {
+            matches!(&case.pattern, kernel::Pattern::Constructor { candidates, .. }
+                if candidates.iter().any(|candidate| candidate == kernel::EMPTY_LIST || candidate == kernel::LIST_CELL))
+        });
+        let scope = locals.names.len();
+        let mut arms = Vec::new();
+        for case in cases {
+            let pattern = if lists {
+                self.list_pattern(&case.pattern, locals)?
+            } else {
+                self.pattern(&case.pattern, false, locals)?
+            };
+            let (pattern, setup) = pattern;
+            let result = self.term(&case.result, locals)?;
+            locals.names.truncate(scope);
+            arms.push(format!("{pattern} => {{ {setup}{result} }}"));
+        }
+        arms.push("_ => unreachable!(\"the checker ruled this case out\")".into());
+        let subject = if lists {
+            format!("{compiled}.split_first()")
+        } else {
+            compiled
+        };
+        Ok(format!(
+            "match {subject} {{\n        {}\n    }}",
+            arms.join(",\n        ")
+        ))
+    }
+
+    /// A list's case, matched on `split_first`: the pattern, and the
+    /// bindings it needs owned.
+    fn list_pattern(
+        &mut self,
+        pattern: &kernel::Pattern,
+        locals: &mut Locals,
+    ) -> Result<(String, String), String> {
+        let kernel::Pattern::Constructor {
+            candidates,
+            arguments,
+            ..
+        } = pattern
+        else {
+            locals.names.push("_".into());
+            return Ok(("_".into(), String::new()));
+        };
+        // The item type is the first binder of both constructors.
+        locals.names.push("_".into());
+        if candidates
+            .iter()
+            .any(|candidate| candidate == kernel::EMPTY_LIST)
+        {
+            return Ok(("None".into(), String::new()));
+        }
+        let mut names = Vec::new();
+        for argument in &arguments[1..] {
+            if !matches!(argument, kernel::Pattern::Binding) {
+                return Err("a list's case binds its first item and the rest".into());
+            }
+            let name = locals.fresh("item");
+            locals.names.push(name.clone());
+            names.push(name);
+        }
+        let (first, rest) = (&names[0], &names[1]);
+        Ok((
+            format!("Some(({first}, {rest}))"),
+            format!("let {first} = {first}.clone(); let {rest} = {rest}.to_vec(); "),
+        ))
+    }
+
+    fn pattern(
+        &mut self,
+        pattern: &kernel::Pattern,
+        erased: bool,
+        locals: &mut Locals,
+    ) -> Result<(String, String), String> {
+        match pattern {
+            kernel::Pattern::Binding => {
+                let name = locals.fresh("value");
+                locals.names.push(name.clone());
+                Ok((if erased { "_".into() } else { name }, String::new()))
+            }
+            kernel::Pattern::Constructor {
+                name: written,
+                candidates,
+                id,
+                arguments,
+            } => {
+                let name = &match id {
+                    Some(id) => self
+                        .schema
+                        .checker
+                        .overload_choice(*id)
+                        .ok_or_else(|| format!("a pattern `{written}` wasn't checked"))?,
+                    None => candidates[0].clone(),
+                };
+                let mut fields = Vec::new();
+                let mut setup = String::new();
+                for (position, argument) in arguments.iter().enumerate() {
+                    let erased = match prelude_constructor(name) {
+                        Some(_) => {
+                            matches!(name.as_str(), "nothing of _" | "something of _ is _")
+                                && position == 0
+                        }
+                        None => self.schema.constructor(name).erased(position),
+                    };
+                    let (field, inner) = self.pattern(argument, erased, locals)?;
+                    setup.push_str(&inner);
+                    if !erased {
+                        fields.push(field);
+                    }
+                }
+                Ok((
+                    match prelude_constructor(name) {
+                        Some(spelling) => {
+                            spelling.replace("{}", fields.first().map_or("", String::as_str))
+                        }
+                        None => constructor_pattern(self.schema, name, Some(&fields)),
+                    },
+                    setup,
+                ))
+            }
+        }
+    }
+}
+
+fn closed(term: &Term) -> bool {
+    match term {
+        Term::Local(_) => false,
+        Term::Apply {
+            function,
+            arguments,
+        } => closed(function) && arguments.iter().all(closed),
+        Term::List(items) => items.iter().all(closed),
+        Term::FunctionType {
+            parameter_type,
+            result,
+        } => closed(parameter_type) && closed(result),
+        Term::Annotated { term, r#type } => closed(term) && closed(r#type),
+        Term::Function { .. } | Term::Match { .. } => false,
+        _ => true,
+    }
 }

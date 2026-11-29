@@ -456,6 +456,24 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
     - So a recursive pick can't reach the server: the server provides
       plain `stored files`, and the schema computes each pick, which the
       generator evaluates for each operation at build time.
+    - Found, running both against fake servers:
+      - The server is typed throughout: `stored_files() -> Vec<File>`,
+        `rows_of_files_where(..) -> Vec<File>`. Neither experiment's code
+        uses `erase`.
+      - Normalizing an operation's body evaluates every pick, since the
+        pick is known. What it leaves is a recursive call on what the
+        server returns, `each of (stored files) picked by (pick)`, which the
+        generator compiles as a function specialized to the pick.
+      - A specialized function is synchronous, so it can't call the server
+        yet: async recursion in Rust needs boxing.
+      - The server can't see the pick, so it returns whole files and the
+        pick is applied after: the reply is small, but a database still
+        reads every column. A server that fetches only what's picked would
+        need the pick as a typed argument, one method per pick.
+      - A `Condition` in Rust isn't per table, so Rust code could pass a
+        key's condition to `rows_of_files_where`. Only the generated
+        operations are checked.
+      - Poentaro's `serve` still compiles the old way, through `erase`.
 
 ## Later
 

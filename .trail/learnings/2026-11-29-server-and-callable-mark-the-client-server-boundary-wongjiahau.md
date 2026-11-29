@@ -27,6 +27,14 @@ src: agent
   for a fixed pick is allowed, but not one that depends on an argument.
 - The user wanted it tried in PR #99, to revert if we don't like it.
 
+- `SERVER` functions' types must be concrete too (step 39), so every type
+  is computed in anyx. The generator splits a `SERVER` function on a
+  fieldless enum its types depend on, one typed method per constructor,
+  and refuses one whose type still depends on an argument. A GraphQL pick
+  then stays in the schema: the server stores plain files, normalizing an
+  operation evaluates the pick, and a recursive walk left over is compiled
+  specialized to it.
+
 ## Tried and ruled out
 
 - Shipping client-built queries at run time, as SQL does: that needs
@@ -39,9 +47,12 @@ src: agent
 
 ## Watch out
 
-- The server's side stays untyped: a `SERVER` function whose result is
-  computed from an argument returns JSON in Rust, read back by `erase`,
-  which panics on a wrong shape (step 36).
+- A `SERVER` function whose result was computed from an argument returned
+  JSON, read back by `erase`, which panics on a wrong shape. Step 39 rules
+  it out; Poentaro's `serve` still uses `erase` (step 36).
+- With the pick kept from the server, a database reads every column even
+  when the client picks one. Fetching less needs the pick as a typed
+  argument.
 - The inhabitation check is conservative: an indexed family counts only if
   a constructor's indices are binders or equal closed values, so
   `Caller for (access)` with `access` unknown isn't inhabited.

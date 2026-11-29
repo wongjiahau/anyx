@@ -148,13 +148,13 @@ impl Constructor {
 pub struct Parameter {
     pub name: String,
     pub erased: bool,
-    kernel_type: Term,
+    pub(crate) kernel_type: Term,
 }
 
 pub struct Function {
     pub name: String,
     pub parameters: Vec<Parameter>,
-    result: Term,
+    pub(crate) result: Term,
     /// `None` for a served function.
     pub body: Option<lowering::Term>,
     /// The parameter bindings, for naming locals in the body.
@@ -163,6 +163,23 @@ pub struct Function {
     /// A `CALLABLE` function that isn't split: an operation, one client
     /// method whose types are concrete.
     pub operation: Option<Operation>,
+    /// The body as the kernel holds it, in scope of the parameters.
+    pub kernel_body: Option<Term>,
+    /// A `SERVER` function split on a parameter whose value its types
+    /// depend on: one server method per constructor.
+    pub served_cases: Option<ServedCases>,
+}
+
+pub struct ServedCases {
+    pub position: usize,
+    pub cases: Vec<ServedCase>,
+}
+
+pub struct ServedCase {
+    pub constructor: String,
+    /// The other parameters, by position, and their types.
+    pub parameters: Vec<(usize, Ty)>,
+    pub result: Ty,
 }
 
 /// An operation's parameters, by position, and result.
@@ -458,12 +475,15 @@ pub(crate) fn build(
     for (declaration, lowered) in kernel.declarations.iter().zip(&lowered.declarations) {
         let (signature, lowered_signature, body) = match (declaration, lowered) {
             (
-                kernel::Declaration::Function { signature, .. },
+                kernel::Declaration::Function {
+                    signature,
+                    body: kernel_body,
+                },
                 lowering::Declaration::Function {
                     signature: lowered_signature,
                     body,
                 },
-            ) => (signature, lowered_signature, Some(body)),
+            ) => (signature, lowered_signature, Some((body, kernel_body))),
             (
                 kernel::Declaration::Served { signature },
                 lowering::Declaration::Served {
@@ -493,7 +513,8 @@ pub(crate) fn build(
             name: signature.name.clone(),
             parameters,
             result: signature.result.clone(),
-            body: body.map(clone_term),
+            body: body.map(|(body, _)| clone_term(body)),
+            kernel_body: body.map(|(_, kernel_body)| kernel_body.clone()),
             bindings: lowered_signature
                 .parameters
                 .iter()
@@ -501,9 +522,13 @@ pub(crate) fn build(
                 .collect(),
             split,
             operation: None,
+            served_cases: None,
         };
         if function.split.is_none() && schema.callable.contains(&function.name) {
             function.operation = Some(schema.operation(&function)?);
+        }
+        if function.body.is_none() && function.split.is_none() {
+            function.served_cases = schema.served_cases(&function)?;
         }
         schema.functions.push(function);
     }
@@ -649,11 +674,122 @@ impl Schema {
             .map_err(|error| Error::new(format!("`{}`: {error}", function.name)))
     }
 
+    /// Whether no part of `ty`, nor any field of data it names, is known
+    /// only at run time.
+    pub fn concrete(&self, ty: &Ty) -> bool {
+        fn go(schema: &Schema, ty: &Ty, seen: &mut Vec<String>) -> bool {
+            match ty {
+                Ty::Erased => false,
+                Ty::List(item) | Ty::Optional(item) => go(schema, item, seen),
+                Ty::Data { name, arguments } => {
+                    if !arguments.iter().all(|argument| go(schema, argument, seen)) {
+                        return false;
+                    }
+                    if seen.contains(name) {
+                        return true;
+                    }
+                    seen.push(name.clone());
+                    schema.data(name).constructors.iter().all(|constructor| {
+                        constructor
+                            .fields()
+                            .all(|(_, field)| go(schema, field, seen))
+                    })
+                }
+                Ty::Primitive(_) | Ty::Variable(_) | Ty::Opaque(_) => true,
+            }
+        }
+        go(self, ty, &mut Vec::new())
+    }
+
+    /// Spell a normalized type in scope of `depth` value variables, which it
+    /// mustn't depend on.
+    pub fn spell(&self, term: &Term, depth: usize) -> Result<Ty, String> {
+        self.ty(term, &vec![Scope::Value; depth])
+    }
+
+    /// A `SERVER` function's types must be concrete, if need be once split
+    /// on a parameter of data whose constructors have no fields.
+    fn served_cases(&self, function: &Function) -> Result<Option<ServedCases>, Error> {
+        let refuse = || {
+            Error::new(format!(
+                "`{}` is `SERVER`, so its type must be concrete, but it depends on an argument",
+                function.name
+            ))
+        };
+        let mut tys = Vec::new();
+        for (position, parameter) in function.parameters.iter().enumerate() {
+            if !parameter.erased {
+                tys.push(self.erased_ty(function, Some(position))?);
+            }
+        }
+        let result = self.erased_ty(function, None)?;
+        if tys.iter().chain([&result]).all(|ty| self.concrete(ty)) {
+            return Ok(None);
+        }
+        for (position, parameter) in function.parameters.iter().enumerate() {
+            if parameter.erased {
+                continue;
+            }
+            let normal = self
+                .checker
+                .normalize_in(&parameter.kernel_type, &vec![None; position])
+                .map_err(|error| Error::new(error.to_string()))?;
+            let Some((name, GlobalKind::Data)) = global_name(spine(&normal).0) else {
+                continue;
+            };
+            if is_prelude(name) || self.data(name).opaque {
+                continue;
+            }
+            let data = self.data(name);
+            if data.constructors.is_empty()
+                || data
+                    .constructors
+                    .iter()
+                    .any(|constructor| !constructor.binders.is_empty())
+            {
+                continue;
+            }
+            let mut cases = Vec::new();
+            for constructor in &data.constructors {
+                let mut environment: Vec<Option<Term>> = vec![None; function.parameters.len()];
+                environment[position] = Some(Term::Global(kernel::Global {
+                    name: constructor.name.clone(),
+                    kind: GlobalKind::Constructor,
+                }));
+                let spell = |term: &Term, depth: usize| -> Result<Ty, Error> {
+                    let normal = self
+                        .checker
+                        .normalize_in(term, &environment[..depth])
+                        .map_err(|error| Error::new(error.to_string()))?;
+                    let ty = self.spell(&normal, depth).map_err(|_| refuse())?;
+                    if self.concrete(&ty) {
+                        Ok(ty)
+                    } else {
+                        Err(refuse())
+                    }
+                };
+                let mut parameters = Vec::new();
+                for (other, parameter) in function.parameters.iter().enumerate() {
+                    if other != position && !parameter.erased {
+                        parameters.push((other, spell(&parameter.kernel_type, other)?));
+                    }
+                }
+                cases.push(ServedCase {
+                    constructor: constructor.name.clone(),
+                    parameters,
+                    result: spell(&function.result, function.parameters.len())?,
+                });
+            }
+            return Ok(Some(ServedCases { position, cases }));
+        }
+        Err(refuse())
+    }
+
     /// An operation's types, which must be concrete: the client must know
     /// them without knowing the values it sends.
     fn operation(&self, function: &Function) -> Result<Operation, Error> {
         let concrete = |ty: Ty| {
-            if mentions_erased(&ty) {
+            if !self.concrete(&ty) {
                 Err(Error::new(format!(
                     "`{}` is `CALLABLE`, so its type must be concrete, but it depends on an argument",
                     function.name
