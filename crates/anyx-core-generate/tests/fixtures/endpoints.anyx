@@ -26,7 +26,7 @@ DATA Credential for (access: Access) WITH [
 ],
 
 ## The server's own record of a signed-in account.
-DATA Account WITH [],
+SERVER DATA Account,
 
 ## What a handler receives.
 DATA Caller for (access: Access) WITH [
@@ -397,9 +397,9 @@ DATA Endpoint returning (response: Type) failing with (error: Type)
 ## ---------------------------------------------------------------------------
 ## Served: the server implements these.
 
-FUNCTION account from (token: Text) : Optional (Account),
+SERVER FUNCTION account from (token: Text) : Optional (Account),
 
-FUNCTION handle (response: Type) failing with (error: Type) access (access: Access)
+SERVER FUNCTION handle (response: Type) failing with (error: Type) access (access: Access)
   effect (effect: Effect)
   at (endpoint: Endpoint returning (response) failing with (error) access (access) effect (effect))
   as (caller: Caller for (access))
@@ -408,7 +408,7 @@ FUNCTION handle (response: Type) failing with (error: Type) access (access: Acce
 ## ---------------------------------------------------------------------------
 ## The one entry point. Generated for client and server alike.
 
-FUNCTION serve (response: Type) failing with (error: Type) access (access: Access)
+CALLABLE FUNCTION serve (response: Type) failing with (error: Type) access (access: Access)
   effect (effect: Effect)
   at (endpoint: Endpoint returning (response) failing with (error) access (access) effect (effect))
   with (credential: Credential for (access))

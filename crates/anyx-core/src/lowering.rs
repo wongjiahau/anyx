@@ -11,6 +11,9 @@ use std::{
 pub struct Document {
     pub declarations: Vec<Declaration>,
     pub docs: Docs,
+    /// The `CALLABLE` functions, by the kernel's name: those a client may
+    /// call.
+    pub callable: Vec<String>,
 }
 
 /// What `#` docs say, for the generators to write into the code.
@@ -37,6 +40,11 @@ pub enum Declaration {
     },
     /// A function without a body: whatever serves the schema implements it.
     Served {
+        signature: Signature,
+    },
+    /// `SERVER DATA`: a type without constructors whose values the server
+    /// holds as it chooses.
+    ServerData {
         signature: Signature,
     },
     /// One slot of a record field's `DEFAULT`, checked as a function without
@@ -298,6 +306,7 @@ impl<'source> Resolver<'source> {
         Ok(Document {
             declarations,
             docs: std::mem::take(&mut self.docs),
+            callable: std::mem::take(&mut self.callable),
         })
     }
 
@@ -314,6 +323,7 @@ impl<'source> Resolver<'source> {
         let (doc, head) = match declaration {
             parser::Declaration::Use(_) => return Ok(()),
             parser::Declaration::Data(data) => (&data.doc, data.declared.head()),
+            parser::Declaration::ServerData(data) => (&data.doc, data.declared.head()),
             parser::Declaration::Record(record) => (&record.doc, record.declared.head()),
             parser::Declaration::Function(parser::Function {
                 doc, typed_head, ..
@@ -428,6 +438,9 @@ impl<'source> Resolver<'source> {
                     );
                     let body = resolver.term(&function.body)?;
                     resolver.locals.clear();
+                    if function.callable.is_some() {
+                        resolver.callable.push(signature.name.clone());
+                    }
                     declarations.push(Declaration::Function { signature, body });
                     declarations.extend(resolver.optional_defaults(&function.typed_head.head)?);
                 }
@@ -443,6 +456,12 @@ impl<'source> Resolver<'source> {
                     resolver.locals.clear();
                     declarations.push(Declaration::Served { signature });
                     declarations.extend(resolver.optional_defaults(&function.typed_head.head)?);
+                }
+                parser::Declaration::ServerData(data) => {
+                    let signature = resolver
+                        .declaration_signature(data.declared.head(), data.declared.result())?;
+                    resolver.locals.clear();
+                    declarations.push(Declaration::ServerData { signature });
                 }
             }
         }
@@ -665,6 +684,7 @@ struct Resolver<'source> {
     paths: Vec<&'source str>,
     uses: Vec<&'source [usize]>,
     docs: Docs,
+    callable: Vec<String>,
 }
 
 /// What a record entry is known by.
@@ -850,7 +870,9 @@ impl<'source> Resolver<'source> {
                             ));
                         }
                     }
-                    parser::Declaration::Record(_) | parser::Declaration::Use(_) => {}
+                    parser::Declaration::Record(_)
+                    | parser::Declaration::ServerData(_)
+                    | parser::Declaration::Use(_) => {}
                 }
             }
         }
@@ -876,6 +898,9 @@ impl<'source> Resolver<'source> {
                 self.public = is_public(declaration);
                 match declaration {
                     parser::Declaration::Use(_) => {}
+                    parser::Declaration::ServerData(data) => {
+                        self.register(data.declared.head(), GlobalKind::Data)?;
+                    }
                     parser::Declaration::Data(data) => {
                         self.register(data.declared.head(), GlobalKind::Data)?;
                         let (data_name, _) = head_parts(data.declared.head());
@@ -2015,6 +2040,7 @@ fn is_public(declaration: &parser::Declaration) -> bool {
     match declaration {
         parser::Declaration::Use(_) => false,
         parser::Declaration::Data(data) => data.public.is_some(),
+        parser::Declaration::ServerData(data) => data.public.is_some(),
         parser::Declaration::Record(record) => record.public.is_some(),
         parser::Declaration::Function(function) => function.public.is_some(),
         parser::Declaration::ServedFunction(function) => function.public.is_some(),

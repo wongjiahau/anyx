@@ -9,7 +9,7 @@ use anyx_core::{
 
 const DATA: &str = "
     DATA Case : Type WITH [smart case : Case, any case : Case],
-    FUNCTION find (pattern: Text)
+    SERVER FUNCTION find (pattern: Text)
         [in (paths: List of (Text)) DEFAULT in []]
         [with (case: Case) DEFAULT with (smart case)]
       : List of (Text),

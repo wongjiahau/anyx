@@ -28,6 +28,7 @@ pub enum Declaration {
     Record(Record),
     Function(Function),
     ServedFunction(ServedFunction),
+    ServerData(ServerData),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -88,6 +89,7 @@ pub enum Constructor {
 pub struct Function {
     pub doc: Option<Spanned<StringLiteral>>,
     pub public: Option<Span>,
+    pub callable: Option<Span>,
     pub typed_head: TypedHead,
     pub body: Expression,
     pub span: Span,
@@ -98,6 +100,14 @@ pub struct ServedFunction {
     pub doc: Option<Spanned<StringLiteral>>,
     pub public: Option<Span>,
     pub typed_head: TypedHead,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ServerData {
+    pub doc: Option<Spanned<StringLiteral>>,
+    pub public: Option<Span>,
+    pub declared: Declared,
     pub span: Span,
 }
 
@@ -230,6 +240,7 @@ impl Declaration {
             Declaration::Record(value) => value.span,
             Declaration::Function(value) => value.span,
             Declaration::ServedFunction(value) => value.span,
+            Declaration::ServerData(value) => value.span,
         }
     }
 }
@@ -345,6 +356,7 @@ impl support::Errors for Declaration {
             Declaration::Record(value) => support::Errors::errors(value, found),
             Declaration::Function(value) => support::Errors::errors(value, found),
             Declaration::ServedFunction(value) => support::Errors::errors(value, found),
+            Declaration::ServerData(value) => support::Errors::errors(value, found),
         }
     }
 }
@@ -415,6 +427,7 @@ impl support::Errors for Function {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
         support::Errors::errors(&self.doc, found);
         support::Errors::errors(&self.public, found);
+        support::Errors::errors(&self.callable, found);
         support::Errors::errors(&self.typed_head, found);
         support::Errors::errors(&self.body, found);
     }
@@ -425,6 +438,14 @@ impl support::Errors for ServedFunction {
         support::Errors::errors(&self.doc, found);
         support::Errors::errors(&self.public, found);
         support::Errors::errors(&self.typed_head, found);
+    }
+}
+
+impl support::Errors for ServerData {
+    fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
+        support::Errors::errors(&self.doc, found);
+        support::Errors::errors(&self.public, found);
+        support::Errors::errors(&self.declared, found);
     }
 }
 
@@ -594,6 +615,7 @@ pub fn decode_declaration(node: &Node) -> Result<Declaration, DecodeError> {
         .or_else(|error| error.or(decode_record(node).map(Declaration::Record)))
         .or_else(|error| error.or(decode_function(node).map(Declaration::Function)))
         .or_else(|error| error.or(decode_served_function(node).map(Declaration::ServedFunction)))
+        .or_else(|error| error.or(decode_server_data(node).map(Declaration::ServerData)))
 }
 
 pub fn decode_use(node: &Node) -> Result<Use, DecodeError> {
@@ -733,6 +755,14 @@ pub fn decode_function(node: &Node) -> Result<Function, DecodeError> {
         } else {
             None
         },
+        callable: if parts
+            .choose(&["CALLABLE"], false, true, &["the word `CALLABLE`"])?
+            .is_some()
+        {
+            Some(parts.word_span("CALLABLE")?)
+        } else {
+            None
+        },
         typed_head: parts
             .word("FUNCTION")?
             .one(decode_typed_head, "a typed head")?,
@@ -744,7 +774,7 @@ pub fn decode_function(node: &Node) -> Result<Function, DecodeError> {
 }
 
 pub fn decode_served_function(node: &Node) -> Result<ServedFunction, DecodeError> {
-    let mut parts = support::call(node, "the call `_? FUNCTION _`")?;
+    let mut parts = support::call(node, "the call `_? SERVER FUNCTION _`")?;
     let decoded = ServedFunction {
         doc: parts.optional(|node| support::line_string(node, |_| true, "a `#` line string")),
         public: if parts
@@ -756,8 +786,31 @@ pub fn decode_served_function(node: &Node) -> Result<ServedFunction, DecodeError
             None
         },
         typed_head: parts
+            .word("SERVER")?
             .word("FUNCTION")?
             .one(decode_typed_head, "a typed head")?,
+        span: node.span,
+    };
+    parts.finish()?;
+    Ok(decoded)
+}
+
+pub fn decode_server_data(node: &Node) -> Result<ServerData, DecodeError> {
+    let mut parts = support::call(node, "the call `_? SERVER DATA _`")?;
+    let decoded = ServerData {
+        doc: parts.optional(|node| support::line_string(node, |_| true, "a `#` line string")),
+        public: if parts
+            .choose(&["PUBLIC"], false, true, &["the word `PUBLIC`"])?
+            .is_some()
+        {
+            Some(parts.word_span("PUBLIC")?)
+        } else {
+            None
+        },
+        declared: parts
+            .word("SERVER")?
+            .word("DATA")?
+            .one(decode_declared, "a declared")?,
         span: node.span,
     };
     parts.finish()?;

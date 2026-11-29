@@ -1,5 +1,7 @@
 //! Bidirectional checking for core expressions.
 
+#[path = "boundary.rs"]
+mod boundary;
 #[path = "index_unification.rs"]
 mod index_unification;
 #[path = "match_checking.rs"]
@@ -193,6 +195,14 @@ pub enum DeclarationCheckingError {
         data: String,
     },
     ServedFunctionMustReturnAValue(String),
+    /// A `SERVER` function whose type has no evident value: it could prove
+    /// anything, as `SERVER FUNCTION oops : Never` would.
+    ServerFunctionMayBeEmpty(String),
+    /// A `CALLABLE` function's type names something `SERVER`.
+    CallableMentionsServer {
+        name: String,
+        server: String,
+    },
     /// Two overloads of `name` don't differ in a named type at any position.
     OverloadsClash {
         name: String,
@@ -229,6 +239,14 @@ impl fmt::Display for DeclarationCheckingError {
             Self::ServedFunctionMustReturnAValue(name) => write!(
                 formatter,
                 "served function `{name}` must return a value: its result must be in Type"
+            ),
+            Self::ServerFunctionMayBeEmpty(name) => write!(
+                formatter,
+                "`{name}` is `SERVER`, so its type must evidently have a value, reading each `SERVER` type as having one"
+            ),
+            Self::CallableMentionsServer { name, server } => write!(
+                formatter,
+                "`{server}` is `SERVER`, so the type of `{name}`, which is `CALLABLE`, can't mention it"
             ),
             Self::OverloadsClash {
                 name,
@@ -296,7 +314,68 @@ impl TypeChecker {
     /// Check `document` after the kernel's built-in declarations.
     pub fn check_document(self, document: &Document) -> Result<Self, DeclarationCheckingError> {
         let built_in = super::built_in_declarations();
-        self.check_declarations(built_in.iter().chain(&document.declarations))
+        let checker = self.check_declarations(built_in.iter().chain(&document.declarations))?;
+        checker.check_boundary(&built_in, document)?;
+        Ok(checker)
+    }
+
+    /// Each `SERVER` function's type is inhabited, and each `CALLABLE`
+    /// function's type mentions nothing `SERVER`, once aliases unfold.
+    fn check_boundary(
+        &self,
+        built_in: &[Declaration],
+        document: &Document,
+    ) -> Result<(), DeclarationCheckingError> {
+        let unfolded = unfold_constructor_results(built_in.iter().chain(&document.declarations));
+        let families = boundary::Families::new(unfolded.iter());
+        let normalize =
+            |term: &Term, depth: usize| self.normalize_in(term, &vec![None; depth]).ok();
+        let mut server = HashSet::new();
+        for declaration in &document.declarations {
+            match declaration {
+                Declaration::Served { signature } => {
+                    server.insert(signature.name.as_str());
+                    let depth = signature.parameter_types.len();
+                    let inhabited = normalize(&signature.result, depth).is_some_and(|result| {
+                        boundary::inhabited(&families, &normalize, &result, &mut Vec::new())
+                    });
+                    if !inhabited {
+                        return Err(DeclarationCheckingError::ServerFunctionMayBeEmpty(
+                            signature.name.clone(),
+                        ));
+                    }
+                }
+                Declaration::Primitive { signature } => {
+                    server.insert(signature.name.as_str());
+                }
+                _ => {}
+            }
+        }
+        for declaration in &document.declarations {
+            let Declaration::Function { signature, .. } = declaration else {
+                continue;
+            };
+            if !document.callable.contains(&signature.name) {
+                continue;
+            }
+            let types = signature
+                .parameter_types
+                .iter()
+                .enumerate()
+                .chain([(signature.parameter_types.len(), &signature.result)]);
+            for (depth, ty) in types {
+                if let Some(found) = normalize(ty, depth)
+                    .as_ref()
+                    .and_then(|ty| boundary::mentioned(ty, &server))
+                {
+                    return Err(DeclarationCheckingError::CallableMentionsServer {
+                        name: signature.name.clone(),
+                        server: found.to_owned(),
+                    });
+                }
+            }
+        }
+        Ok(())
     }
 
     fn check_declarations<'document>(

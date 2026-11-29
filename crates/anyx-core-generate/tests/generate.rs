@@ -51,8 +51,8 @@ fn an_overloaded_constructor_is_named_as_written() {
          DATA Light WITH [red, amber],
          FUNCTION light of (colour: Colour) : Light
            IS (MATCH colour WITH [WHEN red THEN red, WHEN green THEN amber]),
-         FUNCTION parse (text: Text) : Colour,
-         FUNCTION parse (text: Text) : Light,",
+         SERVER FUNCTION parse (text: Text) : Colour,
+         SERVER FUNCTION parse (text: Text) : Light,",
         "colours.anyx",
     )
     .unwrap();
@@ -69,9 +69,9 @@ fn an_overloaded_constructor_is_named_as_written() {
 #[test]
 fn a_schema_spread_over_files_is_generated_whole() {
     let read = |path: &str| match path {
-        "api.anyx" => {
-            Ok(r#"USE "colours.anyx", FUNCTION paint (colour: Colour) : Boolean,"#.to_owned())
-        }
+        "api.anyx" => Ok(
+            r#"USE "colours.anyx", SERVER FUNCTION paint (colour: Colour) : Boolean,"#.to_owned(),
+        ),
         "colours.anyx" => Ok("PUBLIC DATA Colour WITH [red, green],".to_owned()),
         _ => Err("no such file"),
     };
@@ -101,7 +101,7 @@ fn docs_are_written_into_the_code() {
            coats (n: Natural),
          ],
          # Paints the job.
-         FUNCTION paint (job: Job) : Colour,",
+         SERVER FUNCTION paint (job: Job) : Colour,",
         "colours.anyx",
     )
     .unwrap();

@@ -58,6 +58,13 @@ impl DeclarationCheckingError {
                         return Some(span);
                     }
                 }
+                parser::Declaration::ServerData(data) => {
+                    if let Some(span) =
+                        self.signature_span(data.declared.head(), returns_span(&data.declared))
+                    {
+                        return Some(span);
+                    }
+                }
                 parser::Declaration::Record(record) => {
                     if let Some(span) = self.record_span(record) {
                         return Some(span);
@@ -135,7 +142,10 @@ impl DeclarationCheckingError {
             Self::Signature { name, .. } => (name, head.span().to(result)),
             Self::DataMustReturnUniverse(name) => (name, result),
             Self::ConstructorMustReturnData { constructor, .. } => (constructor, result),
-            Self::ServedFunctionMustReturnAValue(name) => (name, result),
+            Self::ServedFunctionMustReturnAValue(name) | Self::ServerFunctionMayBeEmpty(name) => {
+                (name, result)
+            }
+            Self::CallableMentionsServer { name, .. } => (name, head.span().to(result)),
             Self::NonPositiveOccurrence { declaration, .. } => {
                 (declaration, head.span().to(result))
             }

@@ -275,7 +275,7 @@ fn a_large_field_that_is_not_a_uniform_parameter_is_rejected() {
 fn a_served_function_is_an_opaque_constant() {
     let document = kernel_document(
         "DATA Document : Type WITH [document of (text: Text) : Document],
-         FUNCTION read (path: Text) : Document,
+         SERVER FUNCTION read (path: Text) : Document,
          FUNCTION read twice (path: Text) : Document IS (read (path)),",
     );
     TypeChecker::default().check_document(&document).unwrap();
@@ -284,9 +284,9 @@ fn a_served_function_is_an_opaque_constant() {
 #[test]
 fn a_served_function_cannot_return_a_type() {
     for source in [
-        "FUNCTION make type : Type,",
+        "SERVER FUNCTION make type : Type,",
         "DATA Big : Kind WITH [big (code: Type) : Big],
-         FUNCTION make big : Big,",
+         SERVER FUNCTION make big : Big,",
     ] {
         assert!(matches!(
             TypeChecker::default().check_document(&kernel_document(source)),

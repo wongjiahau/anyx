@@ -253,15 +253,15 @@ DATA Request returning (response: Type) WITH [
 ],
 
 ## What fd serves.
-FUNCTION paths matching (pattern: Text) under (paths: List of (Text)) by (search: Search)
+SERVER FUNCTION paths matching (pattern: Text) under (paths: List of (Text)) by (search: Search)
   : Outcome of (List of (Text)),
-FUNCTION details matching (pattern: Text) under (paths: List of (Text)) by (search: Search)
+SERVER FUNCTION details matching (pattern: Text) under (paths: List of (Text)) by (search: Search)
   : Outcome of (List of (Details)),
-FUNCTION whether any matches (pattern: Text) under (paths: List of (Text)) by (search: Search)
+SERVER FUNCTION whether any matches (pattern: Text) under (paths: List of (Text)) by (search: Search)
   : Outcome of (Boolean),
 
 ## The entry point: the answer to a request.
-FUNCTION answer (response: Type) to (request: Request returning (response))
+CALLABLE FUNCTION answer (response: Type) to (request: Request returning (response))
   : Outcome of (response)
   IS (MATCH request WITH [
     WHEN find (pattern) in (paths) with (search)

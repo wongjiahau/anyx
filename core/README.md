@@ -47,6 +47,24 @@ PUBLIC DATA Colour WITH [
 ],
 ```
 
+## Client and server
+
+A schema says what the server provides and what a client may call. This
+is an experiment, step 38 of `TODO.md`.
+
+```
+SERVER DATA Account,
+SERVER FUNCTION account from (token: Text) : Optional (Account),
+CALLABLE FUNCTION signed in (token: Text) : Boolean IS ...,
+```
+
+- `SERVER DATA` has values but no constructors: the server chooses how to
+  hold them, and no `MATCH` takes one apart.
+- `SERVER FUNCTION` has no body: the server implements it. Its type must
+  evidently have a value, so `SERVER FUNCTION oops : Never` is an error.
+- `CALLABLE FUNCTION` is one a client may call. Its body runs on the
+  server, so it may use what is `SERVER`, but its type can't.
+
 ## As a config language
 
 The core makes a good config language. It's typed, so a config is checked

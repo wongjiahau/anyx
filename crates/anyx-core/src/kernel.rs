@@ -36,6 +36,9 @@ pub struct Global {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Document {
     pub declarations: Vec<Declaration>,
+    /// The functions a client may call, whose types can't mention what is
+    /// `SERVER`.
+    pub callable: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -52,8 +55,9 @@ pub enum Declaration {
     Served {
         signature: Signature,
     },
-    /// A built-in type with literals and no constructors, such as `Text`.
-    /// It can't be matched on, so its literals can't prove that it is empty.
+    /// A type with no constructors that can't be matched on: a built-in
+    /// one with literals, such as `Text`, or a `SERVER DATA`, whose values
+    /// only the server makes. Its values can't prove that it is empty.
     Primitive {
         signature: Signature,
     },
@@ -372,13 +376,19 @@ impl TryFrom<&lowering::Document> for Document {
                 lowering::Declaration::Served { signature } => Declaration::Served {
                     signature: scope.signature(signature)?,
                 },
+                lowering::Declaration::ServerData { signature } => Declaration::Primitive {
+                    signature: scope.signature(signature)?,
+                },
                 lowering::Declaration::Overloads { name, members } => Declaration::Overloads {
                     name: name.clone(),
                     members: members.clone(),
                 },
             });
         }
-        Ok(Self { declarations })
+        Ok(Self {
+            declarations,
+            callable: document.callable.clone(),
+        })
     }
 }
 

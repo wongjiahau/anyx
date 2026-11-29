@@ -7,8 +7,8 @@
 //! - A family's parameters become generic parameters and its indices are
 //!   dropped, because indices only constrain which values fit.
 //! - A binder of `Type` is erased: types don't exist at run time.
-//! - An empty `DATA` outside the prelude is opaque: whatever serves the
-//!   schema chooses its representation.
+//! - A `SERVER DATA` is opaque: the server chooses its representation.
+//! - A `CALLABLE` function is an entry point, which a client calls.
 //! - A function with a parameter of an indexed family is split into one
 //!   case per constructor of that family. Fixing the constructor solves the
 //!   parameters its indices mention, and a parameter whose type then fits
@@ -201,6 +201,7 @@ pub struct Schema {
     data_index: HashMap<String, usize>,
     constructor_index: HashMap<String, (usize, usize)>,
     docs: lowering::Docs,
+    callable: Vec<String>,
 }
 
 impl Schema {
@@ -243,9 +244,10 @@ impl Schema {
             .filter(|function| function.body.is_some())
     }
 
-    /// Bodied functions a client calls: those split by a parameter.
+    /// The `CALLABLE` functions: those a client calls.
     pub fn entries(&self) -> impl Iterator<Item = &Function> {
-        self.bodied().filter(|function| function.split.is_some())
+        self.bodied()
+            .filter(|function| self.callable.contains(&function.name))
     }
 }
 
@@ -261,6 +263,7 @@ pub(crate) fn build(
         data_index: HashMap::new(),
         constructor_index: HashMap::new(),
         docs: lowered.docs.clone(),
+        callable: lowered.callable.clone(),
     };
 
     // How each overload is written: `red` for `red : Colour`.
@@ -278,7 +281,35 @@ pub(crate) fn build(
 
     // The shape of each data type comes first, so field types can name any.
     let mut pending = Vec::new();
+    let (no_constructors, no_lowered) = (Vec::new(), Vec::new());
     for (declaration, lowered) in kernel.declarations.iter().zip(&lowered.declarations) {
+        if let (
+            kernel::Declaration::Primitive { signature },
+            lowering::Declaration::ServerData { .. },
+        ) = (declaration, lowered)
+        {
+            if !signature.parameter_types.is_empty() {
+                return Err(Error::new(format!(
+                    "`{}`: a `SERVER DATA` with parameters has no spelling yet",
+                    signature.name
+                )));
+            }
+            schema
+                .data_index
+                .insert(signature.name.clone(), schema.datas.len());
+            schema.datas.push(Data {
+                name: signature.name.clone(),
+                generics: Vec::new(),
+                generic_positions: Vec::new(),
+                indexed: false,
+                opaque: true,
+                record: false,
+                constructors: Vec::new(),
+                opaque_fields: Vec::new(),
+            });
+            pending.push((&no_constructors, &no_lowered, Vec::new()));
+            continue;
+        }
         let (
             kernel::Declaration::Data {
                 signature,
@@ -338,7 +369,7 @@ pub(crate) fn build(
             generics,
             generic_positions,
             indexed,
-            opaque: constructors.is_empty() && !is_prelude(&signature.name),
+            opaque: false,
             record: *record,
             constructors: Vec::new(),
             opaque_fields: Vec::new(),

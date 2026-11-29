@@ -36,7 +36,7 @@ FUNCTION successor function : ((number: Natural) -> Natural) IS (successor of _)
 
 #[test]
 fn a_function_without_a_body_is_served() {
-    let source = "DATA Natural : Type WITH [],\nFUNCTION served number : Natural";
+    let source = "DATA Natural : Type WITH [],\nSERVER FUNCTION served number : Natural";
     let parsed = parse_document(source);
     assert!(
         parsed.syntax_errors.is_empty(),

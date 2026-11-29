@@ -10,6 +10,7 @@ declaration ⁽ONE OF [
   record,
   function,
   served function,
+  server data,
 ],
 
 ## `USE "colours.anyx"`: the `PUBLIC` declarations of another file, by a
@@ -66,20 +67,31 @@ constructor ⁽ONE OF [
   head,
 ],
 
-## `FUNCTION (m: Natural) plus (n: Natural) : Natural IS ⁽...`.
+## `FUNCTION (m: Natural) plus (n: Natural) : Natural IS ⁽...`. A
+## `CALLABLE` function is one a client may call. Its body runs on the
+## server, and its type can't mention what is `SERVER`.
 function ⁽ANYFIX CALL [
   doc ⁽OPTIONAL ⁽LINE STRING,
   public ⁽OPTIONAL ⁽WORD "PUBLIC",
+  callable ⁽OPTIONAL ⁽WORD "CALLABLE",
   WORD "FUNCTION", typed head,
   WORD "IS", body ⁽expression,
 ] FORMAT [BREAK BEFORE WORD "IS"],
 
-## `FUNCTION read (path: Path) : Document`: no body, so whatever serves
-## the schema implements it.
+## `SERVER FUNCTION read (path: Path) : Document`: no body, so the server
+## implements it.
 served function ⁽ANYFIX CALL [
   doc ⁽OPTIONAL ⁽LINE STRING,
   public ⁽OPTIONAL ⁽WORD "PUBLIC",
-  WORD "FUNCTION", typed head,
+  WORD "SERVER", WORD "FUNCTION", typed head,
+],
+
+## `SERVER DATA Account`: no constructors, so the server chooses how to
+## hold its values, and no `MATCH` takes one apart.
+server data ⁽ANYFIX CALL [
+  doc ⁽OPTIONAL ⁽LINE STRING,
+  public ⁽OPTIONAL ⁽WORD "PUBLIC",
+  WORD "SERVER", WORD "DATA", declared,
 ],
 
 ## What a `DATA` or `RECORD` declares: its head, and what it is unless it is
