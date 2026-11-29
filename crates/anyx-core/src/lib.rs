@@ -1,6 +1,7 @@
 //! Syntax, name resolution and term representation for the dependently typed anyx core.
 
 mod diagnostics;
+pub mod files;
 pub mod kernel;
 pub mod lowering;
 // Regenerate from the workspace root with:

@@ -3,18 +3,10 @@
 ## An endpoint needs a bearer session unless it says `access (public)`.
 
 ## ---------------------------------------------------------------------------
-## Prelude. `Text`, `Integer`, `Natural` and `List of _` are built in.
+## Times. `Boolean`, `Nothing`, `Never` and `Optional _` are the prelude's.
 
 DATA Instant WITH [],
 DATA Duration WITH [],
-DATA Boolean WITH [true, false],
-DATA Nothing WITH [nothing],
-DATA Never WITH [],
-
-DATA Optional (item: Type) WITH [
-  nothing of (item: Type) : Optional (item),
-  something of (item: Type) is (value: item) : Optional (item),
-],
 
 ## ---------------------------------------------------------------------------
 ## Framework: who may call an endpoint, and what a call can end in.

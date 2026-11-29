@@ -11,6 +11,7 @@ use crate::model::{Argument, Primitive, Schema, Ty};
 use crate::{Error, camel_case};
 use anyx::Span;
 use anyx_core::{
+    files,
     kernel::{self, Term},
     lowering::{self, RecordField},
     parser,
@@ -19,7 +20,7 @@ use std::collections::HashMap;
 
 /// A schema read for calling the program that serves it.
 pub struct Client {
-    document: parser::Document,
+    files: files::Files,
     schema: Schema,
     records: HashMap<String, Vec<RecordField>>,
 }
@@ -46,13 +47,15 @@ pub struct Call {
 impl Client {
     /// Parse, check and read the schema. `file` names it in errors.
     pub fn load(source: &str, file: &str) -> Result<Self, Error> {
-        let schema = crate::load(source, file)?;
-        let document = parser::parse_document(source)
-            .document
-            .expect("`load` parsed the schema");
+        let files = files::single(file, source).map_err(|error| Error::new(error.message))?;
+        let schema = crate::build(&files)?;
+        let mut records = HashMap::new();
+        for source in &files.sources {
+            records.extend(lowering::record_fields(&source.syntax));
+        }
         Ok(Self {
-            records: lowering::record_fields(&document),
-            document,
+            records,
+            files,
             schema,
         })
     }
@@ -82,7 +85,7 @@ impl Client {
     pub fn call(&self, expression: &parser::Expression) -> Result<Call, CallError> {
         let span = expression.span();
         let invalid = |message: String| CallError::Invalid { span, message };
-        let lowered = lowering::lower_expression(&self.document, expression).map_err(|error| {
+        let lowered = self.files.lower_expression(expression).map_err(|error| {
             let head = match expression {
                 parser::Expression::Call { name, .. } | parser::Expression::Name { name, .. } => {
                     Some(name.text.as_str())

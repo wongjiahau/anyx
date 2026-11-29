@@ -19,4 +19,6 @@ src: agent
 ## Watch out
 - The file suffix (`.core.anyx` or `.idl.anyx`) was still undecided when this was written.
 
-In the code: core/TODO.md steps 30 and 31.
+- `lower_document` stays one file without the prelude, for tests; `files::load` is what the CLI and generators use, so a schema that declared its own `Boolean` now gets a duplicate declaration.
+
+In the code: core/TODO.md steps 30 and 31; crates/anyx-core/src/files.rs (loader), lowering.rs `hidden` (visibility), crates/anyx-core/prelude.anyx.

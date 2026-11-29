@@ -1,7 +1,7 @@
 use anyx::{Span, line_column};
 use anyx_core::{
-    kernel::{self, Term, TypeChecker},
-    lowering,
+    files,
+    kernel::Term,
     parser::{self, support},
 };
 use std::{env, fmt::Display, fs, process::ExitCode};
@@ -33,22 +33,16 @@ fn run(arguments: &[String]) -> Result<(), String> {
         }
         _ => return Err(USAGE.to_owned()),
     };
-    let source = fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
-    let syntax = decode(parser::parse_document(&source), &source, path)?;
-    let lowered = lowering::lower_document(&syntax)
-        .map_err(|error| render(&source, path, error.span, &error))?;
-    let document = kernel::Document::try_from(&lowered)
-        .map_err(|error| render(&source, path, syntax.span, error))?;
-    let checker = TypeChecker::default()
-        .check_document(&document)
-        .map_err(|error| render(&source, path, error.span(&syntax), &error))?;
+    let files =
+        files::load(path, |path: &str| fs::read_to_string(path)).map_err(|error| error.message)?;
+    let checker = files.check().map_err(|error| error.message)?.checker;
 
     if let Some((expression, expected)) = evaluation {
-        let (expected_term, expected_span) = expression_term(&syntax, expected, "--type")?;
+        let (expected_term, expected_span) = expression_term(&files, expected, "--type")?;
         checker
             .check_type(&expected_term)
             .map_err(|error| render(expected, "--type", expected_span, error))?;
-        let (term, span) = expression_term(&syntax, expression, "--evaluate")?;
+        let (term, span) = expression_term(&files, expression, "--evaluate")?;
         checker
             .check(&term, &expected_term)
             .map_err(|error| render(expression, "--evaluate", span, error))?;
@@ -60,11 +54,7 @@ fn run(arguments: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn expression_term(
-    document: &parser::Document,
-    source: &str,
-    name: &str,
-) -> Result<(Term, Span), String> {
+fn expression_term(files: &files::Files, source: &str, name: &str) -> Result<(Term, Span), String> {
     let parsed = support::parse(source, |nodes| {
         let mut expressions = support::document(nodes);
         let expression = expressions.one(parser::decode_expression, "an expression")?;
@@ -73,7 +63,8 @@ fn expression_term(
     });
     let expression = decode(parsed, source, name)?;
     let span = expression.span();
-    let lowered = lowering::lower_expression(document, &expression)
+    let lowered = files
+        .lower_expression(&expression)
         .map_err(|error| render(source, name, error.span, &error))?;
     let term = Term::try_from(&lowered).map_err(|error| render(source, name, span, error))?;
     Ok((term, span))

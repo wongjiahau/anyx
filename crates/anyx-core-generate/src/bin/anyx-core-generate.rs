@@ -9,9 +9,8 @@ fn main() -> ExitCode {
         eprintln!("Usage: anyx-core-generate SCHEMA (--rust | --typescript)");
         return ExitCode::FAILURE;
     };
-    let result = std::fs::read_to_string(path)
-        .map_err(|error| format!("{path}: {error}"))
-        .and_then(|source| anyx_core_generate::load(&source, path).map_err(|error| error.message))
+    let result = anyx_core_generate::load_files(path, |path: &str| std::fs::read_to_string(path))
+        .map_err(|error| error.message)
         .and_then(|schema| {
             match target.as_str() {
                 "--rust" => anyx_core_generate::rust(&schema),

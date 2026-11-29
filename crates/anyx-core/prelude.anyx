@@ -1,0 +1,15 @@
+## The prelude: every file names these as if it used this file. `Type`,
+## `Natural`, `Integer`, `Text` and `List of _` are built into the kernel.
+
+PUBLIC DATA Boolean WITH [true, false],
+
+## The one value of a call that answers nothing more.
+PUBLIC DATA Nothing WITH [nothing],
+
+## No values: a call that can't fail fails with `Never`.
+PUBLIC DATA Never WITH [],
+
+PUBLIC DATA Optional (item: Type) WITH [
+  nothing of (item: Type) : Optional (item),
+  something of (item: Type) is (value: item) : Optional (item),
+],

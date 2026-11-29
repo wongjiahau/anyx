@@ -5,15 +5,24 @@
 ENTRY [ZERO OR MORE ⁽declaration],
 
 declaration ⁽ONE OF [
+  use,
   data,
   record,
   function,
   served function,
 ],
 
+## `USE "colours.anyx"`: the `PUBLIC` declarations of another file, by a
+## path relative to this one. A file names only what it declares and what
+## the files it uses declare `PUBLIC`.
+use ⁽ANYFIX CALL [WORD "USE", path ⁽STRING],
+
+## `PUBLIC` before a declaration lets a file that uses this one name it.
+
 ## `DATA Natural : Type WITH [zero : Natural, ...]`. Without
 ## `:` it is a `Type`: `DATA Shape WITH [circle, square]`.
 data ⁽ANYFIX CALL [
+  public ⁽OPTIONAL ⁽WORD "PUBLIC",
   WORD "DATA", declared,
   WORD "WITH", constructors ⁽SQUARE BRACKET ⁽ZERO OR MORE ⁽constructor,
 ] FORMAT [BREAK BEFORE WORD "WITH"],
@@ -26,6 +35,7 @@ data ⁽ANYFIX CALL [
 ## written.
 ## Without `:` it is a `Type`.
 record ⁽ANYFIX CALL [
+  public ⁽OPTIONAL ⁽WORD "PUBLIC",
   WORD "RECORD", declared,
   WORD "WITH", fields ⁽SQUARE BRACKET ⁽ZERO OR MORE ⁽field,
 ] FORMAT [BREAK BEFORE WORD "WITH"],
@@ -49,13 +59,17 @@ constructor ⁽ONE OF [
 
 ## `FUNCTION (m: Natural) plus (n: Natural) : Natural IS ⁽...`.
 function ⁽ANYFIX CALL [
+  public ⁽OPTIONAL ⁽WORD "PUBLIC",
   WORD "FUNCTION", typed head,
   WORD "IS", body ⁽expression,
 ] FORMAT [BREAK BEFORE WORD "IS"],
 
 ## `FUNCTION read (path: Path) : Document`: no body, so whatever serves
 ## the schema implements it.
-served function ⁽ANYFIX CALL [WORD "FUNCTION", typed head],
+served function ⁽ANYFIX CALL [
+  public ⁽OPTIONAL ⁽WORD "PUBLIC",
+  WORD "FUNCTION", typed head,
+],
 
 ## What a `DATA` or `RECORD` declares: its head, and what it is unless it is
 ## a `Type`.

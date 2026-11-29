@@ -13,22 +13,41 @@ use anyx::Span;
 impl DeclarationCheckingError {
     /// Locate the signature, body, or first declaration in a recursive group.
     pub fn span(&self, document: &parser::Document) -> Span {
+        self.find(document).unwrap_or(document.span)
+    }
+
+    /// Locate the error in the first of `documents` that declares what
+    /// failed: the document's index and the span. The last document, the
+    /// entry, when none does.
+    pub fn locate(&self, documents: &[&parser::Document]) -> (usize, Span) {
+        documents
+            .iter()
+            .enumerate()
+            .find_map(|(index, document)| Some((index, self.find(document)?)))
+            .unwrap_or_else(|| {
+                let last = documents.len() - 1;
+                (last, documents[last].span)
+            })
+    }
+
+    fn find(&self, document: &parser::Document) -> Option<Span> {
         for declaration in &document.declaration {
             match declaration {
+                parser::Declaration::Use(_) => {}
                 parser::Declaration::Function(function) => {
                     let names = |failed: &str| declares(&function.typed_head.head, failed);
                     if matches!(self, Self::Body { name: failed, .. } if names(failed)) {
-                        return function.body.span();
+                        return Some(function.body.span());
                     }
                     if matches!(self, Self::NonTerminatingFunctions(failed) if failed.iter().any(|failed| names(failed)))
                     {
-                        return function.typed_head.head.span();
+                        return Some(function.typed_head.head.span());
                     }
                     if let Some(span) = self.signature_span(
                         &function.typed_head.head,
                         function.typed_head.result.span(),
                     ) {
-                        return span;
+                        return Some(span);
                     }
                 }
                 parser::Declaration::ServedFunction(function) => {
@@ -36,19 +55,19 @@ impl DeclarationCheckingError {
                         &function.typed_head.head,
                         function.typed_head.result.span(),
                     ) {
-                        return span;
+                        return Some(span);
                     }
                 }
                 parser::Declaration::Record(record) => {
                     if let Some(span) = self.record_span(record) {
-                        return span;
+                        return Some(span);
                     }
                 }
                 parser::Declaration::Data(data) => {
                     if let Some(span) =
                         self.signature_span(data.declared.head(), returns_span(&data.declared))
                     {
-                        return span;
+                        return Some(span);
                     }
                     for constructor in &data.constructors.value {
                         let head = constructor_head(constructor);
@@ -57,13 +76,13 @@ impl DeclarationCheckingError {
                             parser::Constructor::Head(head) => head.span(),
                         };
                         if let Some(span) = self.signature_span(head, result) {
-                            return span;
+                            return Some(span);
                         }
                     }
                 }
             }
         }
-        document.span
+        None
     }
 
     /// The record's head for its own errors and its constructor's, and a

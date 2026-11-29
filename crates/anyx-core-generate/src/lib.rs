@@ -19,11 +19,7 @@ mod names;
 mod rust;
 mod typescript;
 
-use anyx::{Span, line_column};
-use anyx_core::{
-    kernel::{self, TypeChecker},
-    lowering, parser,
-};
+use anyx_core::files;
 use std::fmt;
 
 pub use model::Schema;
@@ -53,26 +49,21 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// Parse, check and read a schema. `file` names it in errors.
+/// Parse, check and read a schema of one file. `file` names it in errors.
 pub fn load(source: &str, file: &str) -> Result<Schema, Error> {
-    let parsed = parser::parse_document(source);
-    if let Some(error) = parsed.syntax_errors.first() {
-        return Err(Error::new(error.render(source, file)));
-    }
-    let syntax = parsed
-        .document
-        .map_err(|error| Error::new(error.render(source, file)))?;
-    let lowered = lowering::lower_document(&syntax)
-        .map_err(|error| Error::new(render(source, file, error.span, &error)))?;
-    let document = kernel::Document::try_from(&lowered)
-        .map_err(|error| Error::new(render(source, file, syntax.span, error)))?;
-    let checker = TypeChecker::default()
-        .check_document(&document)
-        .map_err(|error| Error::new(render(source, file, error.span(&syntax), &error)))?;
-    model::build(checker, &document, &lowered)
+    build(&files::single(file, source).map_err(|error| Error::new(error.message))?)
 }
 
-fn render(source: &str, file: &str, span: Span, error: impl fmt::Display) -> String {
-    let position = line_column(source, span.start);
-    format!("{file}:{position}: {error}")
+/// Parse, check and read a schema whose entry is `entry`, reading each file
+/// it uses with `read`.
+pub fn load_files<E: fmt::Display>(
+    entry: &str,
+    read: impl FnMut(&str) -> Result<String, E>,
+) -> Result<Schema, Error> {
+    build(&files::load(entry, read).map_err(|error| Error::new(error.message))?)
+}
+
+pub(crate) fn build(files: &files::Files) -> Result<Schema, Error> {
+    let checked = files.check().map_err(|error| Error::new(error.message))?;
+    model::build(checked.checker, &checked.document, &checked.lowered)
 }

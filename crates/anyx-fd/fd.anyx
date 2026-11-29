@@ -3,9 +3,7 @@
 ## against each file's name, in smart case: any case, unless the pattern has
 ## an uppercase letter. Paths are relative to the shell's working directory,
 ## in the order of the walk: by name, each directory before what it holds.
-## Directories are found too.
-
-DATA Boolean WITH [true, false],
+## Directories are found too. `Boolean` is the prelude's.
 
 ## A time, as seconds since 1970-01-01 UTC.
 DATA Moment WITH [

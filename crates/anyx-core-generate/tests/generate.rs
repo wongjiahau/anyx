@@ -65,3 +65,22 @@ fn an_overloaded_constructor_is_named_as_written() {
         "\"Light\": { params: [], record: false, constructors: { \"red\": [], \"amber\": [] } },"
     ));
 }
+
+#[test]
+fn a_schema_spread_over_files_is_generated_whole() {
+    let read = |path: &str| match path {
+        "api.anyx" => {
+            Ok(r#"USE "colours.anyx", FUNCTION paint (colour: Colour) : Boolean,"#.to_owned())
+        }
+        "colours.anyx" => Ok("PUBLIC DATA Colour WITH [red, green],".to_owned()),
+        _ => Err("no such file"),
+    };
+    let schema = anyx_core_generate::load_files("api.anyx", read).unwrap();
+    let rust = anyx_core_generate::rust(&schema).unwrap();
+    assert!(rust.contains("pub enum Colour {"), "{rust}");
+    // The prelude's `Boolean` is Rust's.
+    assert!(
+        rust.contains("async fn paint(&self, colour: Colour) -> bool;"),
+        "{rust}"
+    );
+}

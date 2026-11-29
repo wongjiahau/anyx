@@ -252,9 +252,13 @@ fn a_document_that_fails_keeps_no_tool_it_brought_in() {
     let program = env!("CARGO_BIN_EXE_anyx-fd");
     let mut shell = anyx_shell::Interpreter::new();
     let problem = shell
-        .execute(&format!("USE fd FROM COMMAND {program:?},\nfd / nothing"))
+        .execute(&format!("USE fd FROM COMMAND {program:?},\nfd / nowhere"))
         .unwrap_err();
-    assert!(problem.message.contains("nothing"), "{}", problem.message);
+    assert!(
+        problem.message.contains("nothing called this"),
+        "{}",
+        problem.message
+    );
     let problem = shell.execute("fd / find \"x\"").unwrap_err();
     assert!(problem.message.contains("fd"), "{}", problem.message);
     // Bringing in the same program under the same name again is allowed.

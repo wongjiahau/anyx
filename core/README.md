@@ -10,6 +10,27 @@ FUNCTION (m: Natural) plus (n: Natural) : Natural IS ...,
 FUNCTION favourite : Colour IS red,
 ```
 
+## Files
+
+A file uses another with `USE`, by a path relative to itself, and names
+what that file declares `PUBLIC`:
+
+```
+## colours.anyx
+PUBLIC DATA Colour WITH [red, green],
+
+## main.anyx
+USE "colours.anyx",
+FUNCTION favourite : Colour IS red,
+```
+
+A file names only what it declares and what the files it uses themselves
+declare `PUBLIC`, so removing a `USE` from one file never breaks another.
+Every file loads, however deep, since checking needs them all. All names
+share one namespace, so `red` may come from two files and still be told
+apart by type. Every file also uses the prelude, `crates/anyx-core/prelude.anyx`:
+`Boolean`, `Nothing`, `Never` and `Optional _`.
+
 ## As a config language
 
 The core makes a good config language. It's typed, so a config is checked

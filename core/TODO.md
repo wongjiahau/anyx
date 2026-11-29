@@ -309,7 +309,7 @@ inference. Macros and effects come later.
       checks as any application; apartness relies on normalizing
       terminating and on different ground types sharing no values (no
       subtyping between named types).
-30. Files: `USE "relative/path"` and `PUBLIC`.
+30. Files: `USE "relative/path"` and `PUBLIC`. (done)
     - `USE "errors.core.anyx"` names another file, by a path relative to
       the file that writes it. A cycle of `USE`s is an error naming its
       files.
@@ -327,10 +327,14 @@ inference. Macros and effects come later.
     - Poentaro's `api.anyx` splits along its section headings: framework,
       records, errors, and `api` with the endpoints, served functions and
       entry point.
-31. A prelude, written in the core and loaded into every file implicitly,
+    - `files::load` reads the entry and what it uses; `lower_document`
+      still lowers one file on its own, without the prelude.
+31. A prelude, written in the core and loaded into every file implicitly, (done)
     like `Natural`: `Boolean`, `Nothing`, `Never` and `Optional (item)`.
-    - It lives in `core/prelude.core.anyx`, its declarations `PUBLIC`, and
-      the crate includes it.
+    - It is `crates/anyx-core/prelude.anyx`, inside the crate so a git
+      dependency builds, with its declarations `PUBLIC`. Redeclaring one of
+      its names is a duplicate declaration, which says the prelude declares
+      it.
     - Poentaro keeps `Instant` and `Duration`: empty placeholders whose
       meaning is the generator's mapping, not the core's.
     - Opting out, as Rust's `no_std`, comes later.

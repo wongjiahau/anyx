@@ -232,79 +232,131 @@ impl parser::Declared {
     }
 }
 
-pub fn lower_document(document: &parser::Document) -> Result<Document, LoweringError> {
-    let mut resolver = Resolver::default();
-    resolver.register_document(document)?;
+/// One file of a document spread over several, for [`lower_files`].
+pub struct File<'source> {
+    /// The path the file is known by, for errors.
+    pub path: &'source str,
+    pub document: &'source parser::Document,
+    /// The files, by index, whose `PUBLIC` declarations this one names.
+    pub uses: &'source [usize],
+}
 
-    let mut declarations = Vec::new();
-    for declaration in &document.declaration {
-        match declaration {
-            parser::Declaration::Data(data) => {
-                let signature =
-                    resolver.declaration_signature(data.declared.head(), data.declared.result())?;
-                resolver.locals.clear();
-                let mut constructors = Vec::new();
-                let mut defaults = Vec::new();
-                for constructor in &data.constructors.value {
-                    let mut signature = resolver.constructor(data.declared.head(), constructor)?;
-                    signature.name = resolver.declared_name(
-                        constructor_head(constructor),
-                        constructor_result_text(data.declared.head(), constructor).as_deref(),
-                    );
-                    constructors.push(signature);
+/// Why a document spread over several files can't be lowered, and in which.
+#[derive(Debug, PartialEq)]
+pub struct FileError {
+    pub file: usize,
+    pub error: LoweringError,
+}
+
+/// Resolve a single file on its own: every name it writes, it declares.
+pub fn lower_document(document: &parser::Document) -> Result<Document, LoweringError> {
+    lower_files(&[File {
+        path: "",
+        document,
+        uses: &[],
+    }])
+    .map_err(|error| error.error)
+}
+
+/// Resolve several files as one document. Each file names what it
+/// declares and what the files it uses declare `PUBLIC`.
+pub fn lower_files(files: &[File]) -> Result<Document, FileError> {
+    let mut resolver = Resolver::default();
+    let lowered = resolver.lower_files(files);
+    lowered.map_err(|error| FileError {
+        file: resolver.file,
+        error,
+    })
+}
+
+impl<'source> Resolver<'source> {
+    fn lower_files(&mut self, files: &[File<'source>]) -> Result<Document, LoweringError> {
+        self.register_files(files)?;
+        let mut declarations = Vec::new();
+        for (index, file) in files.iter().enumerate() {
+            self.file = index;
+            self.lower_declarations(file.document, &mut declarations)?;
+        }
+        let mut overloads: Vec<_> = self.overloads.iter().collect();
+        overloads.sort();
+        for (name, members) in overloads {
+            declarations.push(Declaration::Overloads {
+                name: (*name).to_owned(),
+                members: members.iter().map(|member| (*member).to_owned()).collect(),
+            });
+        }
+        Ok(Document { declarations })
+    }
+
+    fn lower_declarations(
+        &mut self,
+        document: &'source parser::Document,
+        declarations: &mut Vec<Declaration>,
+    ) -> Result<(), LoweringError> {
+        let resolver = self;
+        for declaration in &document.declaration {
+            match declaration {
+                parser::Declaration::Use(_) => {}
+                parser::Declaration::Data(data) => {
+                    let signature = resolver
+                        .declaration_signature(data.declared.head(), data.declared.result())?;
                     resolver.locals.clear();
-                    defaults.extend(resolver.optional_defaults(constructor_head(constructor))?);
+                    let mut constructors = Vec::new();
+                    let mut defaults = Vec::new();
+                    for constructor in &data.constructors.value {
+                        let mut signature =
+                            resolver.constructor(data.declared.head(), constructor)?;
+                        signature.name = resolver.declared_name(
+                            constructor_head(constructor),
+                            constructor_result_text(data.declared.head(), constructor).as_deref(),
+                        );
+                        constructors.push(signature);
+                        resolver.locals.clear();
+                        defaults.extend(resolver.optional_defaults(constructor_head(constructor))?);
+                    }
+                    declarations.push(Declaration::Data {
+                        signature,
+                        constructors,
+                        record: false,
+                    });
+                    declarations.extend(defaults);
                 }
-                declarations.push(Declaration::Data {
-                    signature,
-                    constructors,
-                    record: false,
-                });
-                declarations.extend(defaults);
-            }
-            parser::Declaration::Record(record) => {
-                let (data, defaults) = resolver.record(record)?;
-                declarations.push(data);
-                declarations.extend(defaults);
-            }
-            parser::Declaration::Function(function) => {
-                let mut signature = resolver.declaration_signature(
-                    &function.typed_head.head,
-                    Some(&function.typed_head.result),
-                )?;
-                signature.name = resolver.declared_name(
-                    &function.typed_head.head,
-                    function_result_text(&function.typed_head).as_deref(),
-                );
-                let body = resolver.term(&function.body)?;
-                resolver.locals.clear();
-                declarations.push(Declaration::Function { signature, body });
-                declarations.extend(resolver.optional_defaults(&function.typed_head.head)?);
-            }
-            parser::Declaration::ServedFunction(function) => {
-                let mut signature = resolver.declaration_signature(
-                    &function.typed_head.head,
-                    Some(&function.typed_head.result),
-                )?;
-                signature.name = resolver.declared_name(
-                    &function.typed_head.head,
-                    function_result_text(&function.typed_head).as_deref(),
-                );
-                resolver.locals.clear();
-                declarations.push(Declaration::Served { signature });
-                declarations.extend(resolver.optional_defaults(&function.typed_head.head)?);
+                parser::Declaration::Record(record) => {
+                    let (data, defaults) = resolver.record(record)?;
+                    declarations.push(data);
+                    declarations.extend(defaults);
+                }
+                parser::Declaration::Function(function) => {
+                    let mut signature = resolver.declaration_signature(
+                        &function.typed_head.head,
+                        Some(&function.typed_head.result),
+                    )?;
+                    signature.name = resolver.declared_name(
+                        &function.typed_head.head,
+                        function_result_text(&function.typed_head).as_deref(),
+                    );
+                    let body = resolver.term(&function.body)?;
+                    resolver.locals.clear();
+                    declarations.push(Declaration::Function { signature, body });
+                    declarations.extend(resolver.optional_defaults(&function.typed_head.head)?);
+                }
+                parser::Declaration::ServedFunction(function) => {
+                    let mut signature = resolver.declaration_signature(
+                        &function.typed_head.head,
+                        Some(&function.typed_head.result),
+                    )?;
+                    signature.name = resolver.declared_name(
+                        &function.typed_head.head,
+                        function_result_text(&function.typed_head).as_deref(),
+                    );
+                    resolver.locals.clear();
+                    declarations.push(Declaration::Served { signature });
+                    declarations.extend(resolver.optional_defaults(&function.typed_head.head)?);
+                }
             }
         }
+        Ok(())
     }
-    let mut overloads: Vec<_> = resolver.overloads.iter().collect();
-    overloads.sort();
-    for (name, members) in overloads {
-        declarations.push(Declaration::Overloads {
-            name: (*name).to_owned(),
-            members: members.iter().map(|member| (*member).to_owned()).collect(),
-        });
-    }
-    Ok(Document { declarations })
 }
 
 /// Resolve a closed expression in the namespace of a parsed document.
@@ -312,9 +364,31 @@ pub fn lower_expression(
     document: &parser::Document,
     expression: &parser::Expression,
 ) -> Result<Term, LoweringError> {
+    lower_expression_in(
+        &[File {
+            path: "",
+            document,
+            uses: &[],
+        }],
+        expression,
+    )
+    .map_err(|error| error.error)
+}
+
+/// Resolve a closed expression as the last of `files` would.
+pub fn lower_expression_in(
+    files: &[File],
+    expression: &parser::Expression,
+) -> Result<Term, FileError> {
     let mut resolver = Resolver::default();
-    resolver.register_document(document)?;
-    resolver.term(expression)
+    let lowered = resolver.register_files(files).and_then(|()| {
+        resolver.file = files.len() - 1;
+        resolver.term(expression)
+    });
+    lowered.map_err(|error| FileError {
+        file: resolver.file,
+        error,
+    })
 }
 
 /// A declared name, with every optional part written: `find _ in _ with _`.
@@ -457,6 +531,16 @@ struct Resolver<'source> {
     optional_forms: HashMap<String, OptionalForm>,
     /// The functions sharing each overloaded name, by their own names.
     overloads: HashMap<&'source str, Vec<&'source str>>,
+    /// The file being registered or lowered, by index.
+    file: usize,
+    /// Whether the declaration being registered is `PUBLIC`.
+    public: bool,
+    /// Where each declared name is declared, and whether it is `PUBLIC`.
+    /// The kernel's built-in names are declared nowhere, so seen everywhere.
+    origins: HashMap<&'source str, (usize, bool)>,
+    /// Each file's path, and the files it uses.
+    paths: Vec<&'source str>,
+    uses: Vec<&'source [usize]>,
 }
 
 /// What a record entry is known by.
@@ -582,10 +666,9 @@ fn shape_of(record: &parser::Record) -> RecordShape {
 }
 
 impl<'source> Resolver<'source> {
-    fn register_document(
-        &mut self,
-        document: &'source parser::Document,
-    ) -> Result<(), LoweringError> {
+    fn register_files(&mut self, files: &[File<'source>]) -> Result<(), LoweringError> {
+        self.paths = files.iter().map(|file| file.path).collect();
+        self.uses = files.iter().map(|file| file.uses).collect();
         // The kernel's built-in types, which it checks before the file.
         for data in kernel::BUILT_IN {
             self.globals.insert(data, GlobalKind::Data);
@@ -599,44 +682,54 @@ impl<'source> Resolver<'source> {
             self.globals.insert(constructor, GlobalKind::Constructor);
             self.constructor_data.insert(constructor, data);
         }
-        // A name two functions or constructors declare is overloaded.
+        // A name two functions or constructors declare is overloaded, in
+        // one file or in two.
         let mut members = Vec::new();
-        for declaration in &document.declaration {
-            match declaration {
-                parser::Declaration::Function(parser::Function { typed_head, .. })
-                | parser::Declaration::ServedFunction(parser::ServedFunction {
-                    typed_head, ..
-                }) => members.push((
-                    &typed_head.head,
-                    function_result_text(typed_head),
-                    GlobalKind::Function,
-                    None,
-                )),
-                parser::Declaration::Data(data) => {
-                    let data_head = data.declared.head();
-                    let mut names = HashSet::new();
-                    for constructor in &data.constructors.value {
-                        let head = constructor_head(constructor);
-                        let (name, _) = head_parts(head);
-                        if !names.insert(name.text.clone()) {
-                            return Err(LoweringError {
-                                span: name.span,
-                                message: format!(
-                                    "`{}` has two constructors called `{}`, so a pattern couldn't tell them apart",
-                                    head_parts(data_head).0.text,
-                                    name.text
-                                ),
-                            });
+        for (index, file) in files.iter().enumerate() {
+            self.file = index;
+            for declaration in &file.document.declaration {
+                let public = is_public(declaration);
+                match declaration {
+                    parser::Declaration::Function(parser::Function { typed_head, .. })
+                    | parser::Declaration::ServedFunction(parser::ServedFunction {
+                        typed_head,
+                        ..
+                    }) => members.push((
+                        &typed_head.head,
+                        function_result_text(typed_head),
+                        GlobalKind::Function,
+                        None,
+                        index,
+                        public,
+                    )),
+                    parser::Declaration::Data(data) => {
+                        let data_head = data.declared.head();
+                        let mut names = HashSet::new();
+                        for constructor in &data.constructors.value {
+                            let head = constructor_head(constructor);
+                            let (name, _) = head_parts(head);
+                            if !names.insert(name.text.clone()) {
+                                return Err(LoweringError {
+                                    span: name.span,
+                                    message: format!(
+                                        "`{}` has two constructors called `{}`, so a pattern couldn't tell them apart",
+                                        head_parts(data_head).0.text,
+                                        name.text
+                                    ),
+                                });
+                            }
+                            members.push((
+                                head,
+                                constructor_result_text(data_head, constructor),
+                                GlobalKind::Constructor,
+                                Some(head_parts(data_head).0.interned()),
+                                index,
+                                public,
+                            ));
                         }
-                        members.push((
-                            head,
-                            constructor_result_text(data_head, constructor),
-                            GlobalKind::Constructor,
-                            Some(head_parts(data_head).0.interned()),
-                        ));
                     }
+                    parser::Declaration::Record(_) | parser::Declaration::Use(_) => {}
                 }
-                parser::Declaration::Record(_) => {}
             }
         }
         let mut counts: HashMap<String, usize> = HashMap::new();
@@ -645,80 +738,129 @@ impl<'source> Resolver<'source> {
                 .entry(head_parts(head).0.text.into_owned())
                 .or_default() += 1;
         }
-        for (head, result, kind, data) in members {
+        for (head, result, kind, data, file, public) in members {
             if counts[head_parts(head).0.text.as_ref()] > 1 {
+                self.file = file;
+                self.public = public;
                 let own = self.register_overload(head, result.as_deref(), kind)?;
                 if let Some(data) = data {
                     self.constructor_data.insert(own, data);
                 }
             }
         }
-        for declaration in &document.declaration {
-            match declaration {
-                parser::Declaration::Data(data) => {
-                    self.register(data.declared.head(), GlobalKind::Data)?;
-                    let (data_name, _) = head_parts(data.declared.head());
-                    for constructor in &data.constructors.value {
-                        let head = constructor_head(constructor);
-                        let (name, _) = head_parts(head);
-                        if self.overloads.contains_key(name.text.as_ref()) {
-                            continue;
-                        }
-                        self.register(head, GlobalKind::Constructor)?;
-                        self.constructor_data
-                            .insert(name.interned(), data_name.interned());
-                    }
-                }
-                parser::Declaration::Record(record) => {
-                    self.register(record.declared.head(), GlobalKind::Data)?;
-                    for field in &record.fields.value {
-                        let (parser::Field::Defaulted { field_shape, .. }
-                        | parser::Field::FieldShape(field_shape)) = field;
-                        if let parser::FieldShape::Named(head) = field_shape
-                            && let Some(part) = optional_parts(head).first()
-                        {
-                            return Err(LoweringError {
-                                span: part.span,
-                                message: "a field has no optional parts: give it a `DEFAULT`"
-                                    .to_owned(),
-                            });
+        for (index, file) in files.iter().enumerate() {
+            self.file = index;
+            for declaration in &file.document.declaration {
+                self.public = is_public(declaration);
+                match declaration {
+                    parser::Declaration::Use(_) => {}
+                    parser::Declaration::Data(data) => {
+                        self.register(data.declared.head(), GlobalKind::Data)?;
+                        let (data_name, _) = head_parts(data.declared.head());
+                        for constructor in &data.constructors.value {
+                            let head = constructor_head(constructor);
+                            let (name, _) = head_parts(head);
+                            if self.overloads.contains_key(name.text.as_ref()) {
+                                continue;
+                            }
+                            self.register(head, GlobalKind::Constructor)?;
+                            self.constructor_data
+                                .insert(name.interned(), data_name.interned());
                         }
                     }
-                    let (name, _) = head_parts(record.declared.head());
-                    let constructor = record_constructor_name(&name.text, record_slots(record));
-                    let constructor =
-                        self.register_generated(&constructor, name.span, GlobalKind::Constructor)?;
-                    // A record is a `DATA`, so it can be an unnamed field.
-                    self.constructor_data.insert(constructor, name.interned());
-                    self.records.push(shape_of(record));
-                    for field in &record.fields.value {
-                        if let parser::Field::Defaulted { .. } = field {
-                            for parameter in field_parts(field).1 {
-                                let default =
-                                    default_name(&name.text, &parameter.binder.name.value);
-                                self.register_generated(&default, name.span, GlobalKind::Function)?;
+                    parser::Declaration::Record(record) => {
+                        self.register(record.declared.head(), GlobalKind::Data)?;
+                        for field in &record.fields.value {
+                            let (parser::Field::Defaulted { field_shape, .. }
+                            | parser::Field::FieldShape(field_shape)) = field;
+                            if let parser::FieldShape::Named(head) = field_shape
+                                && let Some(part) = optional_parts(head).first()
+                            {
+                                return Err(LoweringError {
+                                    span: part.span,
+                                    message: "a field has no optional parts: give it a `DEFAULT`"
+                                        .to_owned(),
+                                });
+                            }
+                        }
+                        let (name, _) = head_parts(record.declared.head());
+                        let constructor = record_constructor_name(&name.text, record_slots(record));
+                        let constructor = self.register_generated(
+                            &constructor,
+                            name.span,
+                            GlobalKind::Constructor,
+                        )?;
+                        // A record is a `DATA`, so it can be an unnamed field.
+                        self.constructor_data.insert(constructor, name.interned());
+                        self.records.push(shape_of(record));
+                        for field in &record.fields.value {
+                            if let parser::Field::Defaulted { .. } = field {
+                                for parameter in field_parts(field).1 {
+                                    let default =
+                                        default_name(&name.text, &parameter.binder.name.value);
+                                    self.register_generated(
+                                        &default,
+                                        name.span,
+                                        GlobalKind::Function,
+                                    )?;
+                                }
                             }
                         }
                     }
-                }
-                parser::Declaration::Function(parser::Function {
-                    typed_head: parser::TypedHead { head, .. },
-                    ..
-                })
-                | parser::Declaration::ServedFunction(parser::ServedFunction {
-                    typed_head: parser::TypedHead { head, .. },
-                    ..
-                }) => {
-                    if !self
-                        .overloads
-                        .contains_key(head_parts(head).0.text.as_ref())
-                    {
-                        self.register(head, GlobalKind::Function)?;
+                    parser::Declaration::Function(parser::Function {
+                        typed_head: parser::TypedHead { head, .. },
+                        ..
+                    })
+                    | parser::Declaration::ServedFunction(parser::ServedFunction {
+                        typed_head: parser::TypedHead { head, .. },
+                        ..
+                    }) => {
+                        if !self
+                            .overloads
+                            .contains_key(head_parts(head).0.text.as_ref())
+                        {
+                            self.register(head, GlobalKind::Function)?;
+                        }
                     }
                 }
             }
         }
         Ok(())
+    }
+
+    /// `written` is declared twice; `name` is the first's own name. When
+    /// the first is in another file, the error says which.
+    fn duplicate(&self, name: &str, written: &str, span: Span) -> LoweringError {
+        let elsewhere = self
+            .origins
+            .get(name)
+            .filter(|(file, _)| *file != self.file)
+            .map(|(file, _)| format!(", which `{}` declares", self.paths[*file]))
+            .unwrap_or_default();
+        LoweringError {
+            span,
+            message: format!("duplicate declaration of `{written}`{elsewhere}"),
+        }
+    }
+
+    /// Why the file being lowered can't name `name`, when it can't: it is
+    /// declared in a file this one doesn't use, or without `PUBLIC`.
+    fn hidden(&self, name: &str, written: &str) -> Option<String> {
+        let (file, public) = *self.origins.get(name)?;
+        let path = self.paths[file];
+        if file == self.file {
+            None
+        } else if !self.uses[self.file].contains(&file) {
+            Some(format!(
+                "`{written}` is declared in `{path}`, which this file doesn't `USE`"
+            ))
+        } else if !public {
+            Some(format!(
+                "`{written}` is declared in `{path}` without `PUBLIC`, so only that file names it"
+            ))
+        } else {
+            None
+        }
     }
 
     /// Registers one of the functions or constructors sharing an overloaded
@@ -750,12 +892,10 @@ impl<'source> Resolver<'source> {
         }
         // Two declarations with the same types are the same declaration.
         if self.globals.contains_key(own.as_str()) {
-            return Err(LoweringError {
-                span: name.span,
-                message: format!("duplicate declaration of `{}`", name.text),
-            });
+            return Err(self.duplicate(&own, &name.text, name.span));
         }
         let own = self.register_generated(&own, name.span, kind)?;
+        self.origins.insert(own, (self.file, self.public));
         self.overloads.entry(name.interned()).or_default().push(own);
         Ok(own)
     }
@@ -781,11 +921,10 @@ impl<'source> Resolver<'source> {
         if self.overloads.contains_key(name.text.as_ref())
             || self.globals.insert(name.interned(), kind).is_some()
         {
-            return Err(LoweringError {
-                span: name.span,
-                message: format!("duplicate declaration of `{}`", name.text),
-            });
+            return Err(self.duplicate(&name.text, &name.text, name.span));
         }
+        self.origins
+            .insert(name.interned(), (self.file, self.public));
         if let Some(form) = self.optional_forms.get(name.text.as_ref()) {
             return Err(LoweringError {
                 span: name.span,
@@ -1327,6 +1466,7 @@ impl<'source> Resolver<'source> {
             .records
             .iter()
             .enumerate()
+            .filter(|(_, record)| self.hidden(&record.name, &record.name).is_none())
             .filter_map(|(index, record)| self.fill(record, &keys).map(|filled| (index, filled)))
             .collect();
         if fits.is_empty() {
@@ -1489,13 +1629,19 @@ impl<'source> Resolver<'source> {
             return Ok(Term::Local(*identifier));
         }
         if let Some(kind) = self.globals.get(name.text.as_str()) {
+            if let Some(message) = self.hidden(&name.text, &name.text) {
+                return Err(LoweringError {
+                    span: name.span,
+                    message,
+                });
+            }
             return Ok(Term::Global {
                 name: name.text.clone(),
                 kind: *kind,
             });
         }
         // `red`, which two types declare: the expected type picks.
-        if let Some(candidates) = self.overload_candidates(&name.text) {
+        if let Some(candidates) = self.visible_overloads(name)? {
             return Ok(Term::Overloaded {
                 id: OverloadIdentifier::fresh(),
                 name: name.text.clone(),
@@ -1528,6 +1674,32 @@ impl<'source> Resolver<'source> {
         )
     }
 
+    /// The overloads of `name` the file being lowered can name. When it can
+    /// name none, it is told where they are.
+    fn visible_overloads(
+        &self,
+        name: &parser::CallName,
+    ) -> Result<Option<Vec<(String, GlobalKind)>>, LoweringError> {
+        let Some(candidates) = self.overload_candidates(&name.text) else {
+            return Ok(None);
+        };
+        let visible: Vec<_> = candidates
+            .iter()
+            .filter(|(own, _)| self.hidden(own, &name.text).is_none())
+            .cloned()
+            .collect();
+        if visible.is_empty() {
+            let message = self
+                .hidden(&candidates[0].0, &name.text)
+                .expect("a candidate is hidden");
+            return Err(LoweringError {
+                span: name.span,
+                message,
+            });
+        }
+        Ok(Some(visible))
+    }
+
     /// The whole function or constructor a call that leaves out optional
     /// parts names, and which of its slots the call leaves out.
     fn optional_form(&self, name: &parser::CallName) -> Option<(Term, Vec<Option<String>>)> {
@@ -1535,6 +1707,9 @@ impl<'source> Resolver<'source> {
             return None;
         }
         let form = self.optional_forms.get(&name.text)?;
+        if self.hidden(&form.full, &form.full).is_some() {
+            return None;
+        }
         Some((
             Term::Global {
                 name: form.full.clone(),
@@ -1607,7 +1782,7 @@ impl<'source> Resolver<'source> {
         name: &parser::CallName,
         arguments: &'source [parser::Expression],
     ) -> Result<Term, LoweringError> {
-        let overloaded = self.overload_candidates(&name.text);
+        let overloaded = self.visible_overloads(name)?;
         let (function, form) = match (&overloaded, self.optional_form(name)) {
             (Some(_), _) => (Term::Type, None),
             (None, Some((function, slots))) => (function, Some(slots)),
@@ -1669,9 +1844,12 @@ impl<'source> Resolver<'source> {
                 Some(members) => members
                     .iter()
                     .filter(|member| self.globals[*member] == GlobalKind::Constructor)
+                    .filter(|member| self.hidden(member, name).is_none())
                     .map(|member| (*member).to_owned())
                     .collect(),
-                None if self.globals.get(name) == Some(&GlobalKind::Constructor) => {
+                None if self.globals.get(name) == Some(&GlobalKind::Constructor)
+                    && self.hidden(name, name).is_none() =>
+                {
                     vec![name.to_owned()]
                 }
                 None => Vec::new(),
@@ -1706,6 +1884,17 @@ impl<'source> Resolver<'source> {
                 .map(|argument| self.pattern(argument, scope_start))
                 .collect::<Result<_, _>>()?,
         })
+    }
+}
+
+/// Whether a file that uses this one may name `declaration`.
+fn is_public(declaration: &parser::Declaration) -> bool {
+    match declaration {
+        parser::Declaration::Use(_) => false,
+        parser::Declaration::Data(data) => data.public.is_some(),
+        parser::Declaration::Record(record) => record.public.is_some(),
+        parser::Declaration::Function(function) => function.public.is_some(),
+        parser::Declaration::ServedFunction(function) => function.public.is_some(),
     }
 }
 
