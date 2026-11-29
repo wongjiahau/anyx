@@ -398,6 +398,37 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
     - Fix: the TypeScript client exports `type EndpointKind = "list files" |
       ...`, which those helpers take.
 
+## Experiment: a typed boundary between client and server
+
+38. `SERVER` and `CALLABLE`, location annotations, replacing steps 33 and 35.
+    An experiment, to revert if we don't like it.
+    - `SERVER DATA Account`, without `WITH`: the server chooses its
+      representation. The checker treats it as a postulated type, like a
+      built-in `Text`: it has values, and no `MATCH` takes it apart. An
+      empty `DATA` stays empty, as `Never`.
+    - `SERVER FUNCTION account from (token: Text) : Optional (Account)`,
+      without `IS`: the server implements it. A function without `IS` must
+      say `SERVER`.
+    - A `SERVER` function's type must be evidently inhabited, reading each
+      `SERVER` type as a one-value type: `Optional (Account)` has `nothing`,
+      `Never` has no value. Otherwise `SERVER FUNCTION oops : Never` proves
+      anything, as `MATCH oops WITH []` does. Lean's `opaque` asks the same.
+    - `CALLABLE FUNCTION serve ... IS ...`: a client may call it, and its
+      body runs on the server. Its type can't mention a `SERVER` type or
+      function, after aliases unfold: "`Account` is `SERVER`, so `serve`'s
+      type can't mention it". Its body may.
+    - The generator takes entry points from `CALLABLE`, not from their
+      shape; a `CALLABLE` function split by an indexed parameter still
+      becomes one method per constructor.
+    - Operation files, as GraphQL's and sqlc's: a file that `USE`s a schema
+      and declares `CALLABLE` functions, each becoming a server handler and
+      a client method. An operation's type must be concrete once
+      normalized: it can't depend on a value the client sends.
+    - Two experiments, under `anyx-core-generate/tests/fixtures/`:
+      GraphQL-like, where a selection fixes the reply's type, and SQL-like,
+      where an operation builds a typed query over `SERVER` tables, and only
+      the server runs queries.
+
 ## Later
 
 - Record projections: each field of a record without parameters gets
