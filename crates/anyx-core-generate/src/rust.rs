@@ -3,7 +3,7 @@
 //! which answers a JSON request of entry-point calls.
 
 use crate::Error;
-use crate::model::{Argument, Function, Primitive, Schema, Ty, spine};
+use crate::model::{Argument, Function, Primitive, Schema, Ty, mentions_erased, spine};
 use crate::names::{camel_case, pascal_case, quoted, snake_case, type_name};
 use anyx_core::kernel::{self, Term};
 use anyx_core::lowering::{self, BindingIdentifier, GlobalKind};
@@ -199,12 +199,17 @@ fn declare_type(schema: &Schema, out: &mut String, data: &crate::model::Data) {
             }
             out.push_str(")]\n");
         }
+        let spelled = ty(schema, field_ty, Context::Definition);
         let _ = writeln!(
             out,
             "    {}{}: {},",
             if public { "pub " } else { "" },
             snake_case(field),
-            ty(schema, field_ty, Context::Definition)
+            if recursive(&data.name, field_ty) {
+                format!("Box<{spelled}>")
+            } else {
+                spelled
+            }
         );
     };
     match schema.doc(&data.name) {
@@ -264,6 +269,18 @@ fn declare_type(schema: &Schema, out: &mut String, data: &crate::model::Data) {
         out.push_str("    },\n");
     }
     out.push_str("}\n\n");
+}
+
+/// Whether a field of `data` holds a `data` without a `Vec` between, so
+/// Rust needs a `Box` to give the type a size.
+fn recursive(data: &str, field_ty: &Ty) -> bool {
+    match field_ty {
+        Ty::Data { name, arguments } => {
+            name == data || arguments.iter().any(|argument| recursive(data, argument))
+        }
+        Ty::Optional(item) => recursive(data, item),
+        _ => false,
+    }
 }
 
 /// `doc` as Rust doc comments, one `///` line per line, each after `indent`.
@@ -352,7 +369,7 @@ fn methods(schema: &Schema, function: &Function) -> Result<Vec<Method>, Error> {
 
 fn declare_server(schema: &Schema, out: &mut String) -> Result<(), Error> {
     out.push_str(
-        "/// The served functions: a `FUNCTION` without a body is implemented here.\n\
+        "/// The `SERVER` functions and types, which the server implements.\n\
          #[allow(async_fn_in_trait)]\npub trait Server {\n",
     );
     for data in &schema.datas {
@@ -577,15 +594,6 @@ fn declare_compiled(schema: &Schema, out: &mut String, function: &Function) -> R
     Ok(())
 }
 
-fn mentions_erased(ty: &Ty) -> bool {
-    match ty {
-        Ty::Erased => true,
-        Ty::List(item) | Ty::Optional(item) => mentions_erased(item),
-        Ty::Data { arguments, .. } => arguments.iter().any(mentions_erased),
-        Ty::Primitive(_) | Ty::Variable(_) | Ty::Opaque(_) => false,
-    }
-}
-
 struct Compiler<'schema> {
     schema: &'schema Schema,
     locals: Vec<(BindingIdentifier, String)>,
@@ -718,7 +726,14 @@ impl Compiler<'_> {
                     arms.join(",\n        ")
                 ))
             }
-            _ => Err("only names, calls and MATCH are compiled".into()),
+            lowering::Term::List(items) => {
+                let items = items
+                    .iter()
+                    .map(|item| self.inner_term(item))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(format!("vec![{}]", items.join(", ")))
+            }
+            _ => Err("only names, lists, calls and MATCH are compiled".into()),
         }
     }
 
@@ -758,6 +773,17 @@ impl Compiler<'_> {
                             "{}(server{separator}{values}).await",
                             dispatch_name(function)
                         )
+                    }
+                    // A served result computed from an argument, such as
+                    // `List of (Shape of (fields))`, comes as JSON, which
+                    // `erase` reads as the type the call is in.
+                    (None, None)
+                        if self
+                            .schema
+                            .erased_ty(function, None)
+                            .is_ok_and(|result| mentions_erased(&result)) =>
+                    {
+                        format!("erase(server.{}({values}).await)", snake_case(name))
                     }
                     (None, None) => format!("server.{}({values}).await", snake_case(name)),
                     (Some(_), _) => {
@@ -828,10 +854,18 @@ fn construct(schema: &Schema, name: &str, values: &[String]) -> String {
     }
     let constructor = schema.constructor(name);
     let data = schema.data(&constructor.data);
+    // A field whose type follows from another, such as `Value of (table)
+    // at (column)`, is held as JSON.
     let fields: Vec<String> = constructor
         .fields()
         .zip(values)
-        .map(|((field, _), value)| format!("{}: {value}", snake_case(field)))
+        .map(|((field, field_ty), value)| match field_ty {
+            Ty::Erased => format!("{}: erase({value})", snake_case(field)),
+            _ if recursive(&data.name, field_ty) => {
+                format!("{}: Box::new({value})", snake_case(field))
+            }
+            _ => format!("{}: {value}", snake_case(field)),
+        })
         .collect();
     if data.constructors.len() == 1 {
         format!("{} {{ {} }}", type_name(&data.name), fields.join(", "))
@@ -871,6 +905,35 @@ fn declare_handle_request(schema: &Schema, out: &mut String) -> Result<(), Error
     let mut arms = String::new();
     let mut names = String::new();
     for function in schema.entries() {
+        if let Some(operation) = &function.operation {
+            let _ = writeln!(
+                names,
+                "        {} => Some({}.to_string()),",
+                quoted(&function.name),
+                quoted(&function.name)
+            );
+            let _ = writeln!(arms, "        {} => {{", quoted(&function.name));
+            let mut values = Vec::new();
+            for (position, parameter_ty) in &operation.parameters {
+                let parameter = &function.parameters[*position];
+                let local = local_name(*position, &parameter.name);
+                let _ = writeln!(
+                    arms,
+                    "            let {local}: {} = decode(&arguments, {})?;",
+                    ty(schema, parameter_ty, Context::Compiled),
+                    quoted(&camel_case(&parameter.name))
+                );
+                values.push(local);
+            }
+            let separator = if values.is_empty() { "" } else { ", " };
+            let _ = writeln!(
+                arms,
+                "            Ok(serde_json::to_value({}(server{separator}{}).await).expect(\"generated types serialize\"))\n        }}",
+                snake_case(&function.name),
+                values.join(", ")
+            );
+            continue;
+        }
         let split = function.split.as_ref().expect("entries are split");
         let split_name = &function.parameters[split.position].name;
         let split_local = local_name(split.position, split_name);

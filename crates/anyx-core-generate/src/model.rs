@@ -160,6 +160,15 @@ pub struct Function {
     /// The parameter bindings, for naming locals in the body.
     pub bindings: Vec<lowering::BindingIdentifier>,
     pub split: Option<Split>,
+    /// A `CALLABLE` function that isn't split: an operation, one client
+    /// method whose types are concrete.
+    pub operation: Option<Operation>,
+}
+
+/// An operation's parameters, by position, and result.
+pub struct Operation {
+    pub parameters: Vec<(usize, Ty)>,
+    pub result: Ty,
 }
 
 /// One case of a function per constructor of the parameter at `position`.
@@ -480,7 +489,7 @@ pub(crate) fn build(
         let split = schema
             .split(&parameters, &signature.result)
             .map_err(|error| Error::new(format!("`{}`: {error}", signature.name)))?;
-        schema.functions.push(Function {
+        let mut function = Function {
             name: signature.name.clone(),
             parameters,
             result: signature.result.clone(),
@@ -491,7 +500,12 @@ pub(crate) fn build(
                 .map(|parameter| parameter.binding.identifier)
                 .collect(),
             split,
-        });
+            operation: None,
+        };
+        if function.split.is_none() && schema.callable.contains(&function.name) {
+            function.operation = Some(schema.operation(&function)?);
+        }
+        schema.functions.push(function);
     }
     for data in &schema.datas {
         let mut kinds: HashMap<String, &str> = HashMap::new();
@@ -570,6 +584,11 @@ impl Schema {
             },
             Term::Global(_) | Term::Apply { .. } => {
                 let (head, arguments) = spine(term);
+                // A type computed from a value only the server knows, such
+                // as `Shape of (fields)` for a parameter `fields`.
+                if let Some((_, GlobalKind::Function)) = global_name(head) {
+                    return Ok(Ty::Erased);
+                }
                 let Some((name, GlobalKind::Data)) = global_name(head) else {
                     return Err("only data types can be spelled".into());
                 };
@@ -597,6 +616,9 @@ impl Schema {
                         .collect::<Result<_, _>>()?,
                 })
             }
+            // Stuck on a value, as `Value of (table) at (column)` is for a
+            // field `column`.
+            Term::Match { .. } => Ok(Ty::Erased),
             Term::FunctionType { .. } => Err("function types have no spelling yet".into()),
             _ => Err("this type has no spelling".into()),
         }
@@ -625,6 +647,38 @@ impl Schema {
             .collect();
         self.ty(&normal, &scope)
             .map_err(|error| Error::new(format!("`{}`: {error}", function.name)))
+    }
+
+    /// An operation's types, which must be concrete: the client must know
+    /// them without knowing the values it sends.
+    fn operation(&self, function: &Function) -> Result<Operation, Error> {
+        let concrete = |ty: Ty| {
+            if mentions_erased(&ty) {
+                Err(Error::new(format!(
+                    "`{}` is `CALLABLE`, so its type must be concrete, but it depends on an argument",
+                    function.name
+                )))
+            } else {
+                Ok(ty)
+            }
+        };
+        let mut parameters = Vec::new();
+        for (position, parameter) in function.parameters.iter().enumerate() {
+            if parameter.erased {
+                return Err(Error::new(format!(
+                    "`{}` is `CALLABLE`, so it can't take a type, `{}`",
+                    function.name, parameter.name
+                )));
+            }
+            parameters.push((
+                position,
+                concrete(self.erased_ty(function, Some(position))?)?,
+            ));
+        }
+        Ok(Operation {
+            parameters,
+            result: concrete(self.erased_ty(function, None)?)?,
+        })
     }
 
     fn split(&self, parameters: &[Parameter], result: &Term) -> Result<Option<Split>, String> {
@@ -900,5 +954,15 @@ fn clone_pattern(pattern: &lowering::Pattern) -> lowering::Pattern {
             arguments: arguments.iter().map(clone_pattern).collect(),
         },
         lowering::Pattern::Binding(binding) => lowering::Pattern::Binding(clone_binding(binding)),
+    }
+}
+
+/// Whether a type has a part known only at run time.
+pub(crate) fn mentions_erased(ty: &Ty) -> bool {
+    match ty {
+        Ty::Erased => true,
+        Ty::List(item) | Ty::Optional(item) => mentions_erased(item),
+        Ty::Data { arguments, .. } => arguments.iter().any(mentions_erased),
+        Ty::Primitive(_) | Ty::Variable(_) | Ty::Opaque(_) => false,
     }
 }

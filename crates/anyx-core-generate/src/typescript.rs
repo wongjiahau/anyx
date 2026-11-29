@@ -175,6 +175,39 @@ fn declare_client(schema: &Schema, out: &mut String) -> Result<(), Error> {
     let mut methods = String::new();
     let mut parameter_names = String::new();
     for function in schema.entries() {
+        if let Some(operation) = &function.operation {
+            let name = camel_case(&function.name);
+            let mut signature = Vec::new();
+            let mut names = Vec::new();
+            let mut arguments = Vec::new();
+            for (position, parameter_ty) in &operation.parameters {
+                let parameter = &function.parameters[*position];
+                let identifier = camel_case(&parameter.name);
+                signature.push(format!("{identifier}: {}", ty(parameter_ty)));
+                names.push(quoted(&identifier));
+                arguments.push(format!(
+                    "[{}, {identifier}, {}]",
+                    quoted(&identifier),
+                    descriptor(parameter_ty)
+                ));
+            }
+            let _ = writeln!(parameter_names, "  {name}: [{}],", names.join(", "));
+            let doc = schema
+                .doc(&function.name)
+                .map_or_else(|| format!("`{}`.", function.name), str::to_owned);
+            methods.push_str(&doc_comment(&doc, "  "));
+            let _ = writeln!(
+                methods,
+                "  {name}({}): Promise<{}> {{\n    return this.call({}, [{}], {}) as Promise<{}>;\n  }}\n",
+                signature.join(", "),
+                ty(&operation.result),
+                quoted(&function.name),
+                arguments.join(", "),
+                descriptor(&operation.result),
+                ty(&operation.result)
+            );
+            continue;
+        }
         let split = function.split.as_ref().expect("entries are split");
         for case in &split.cases {
             let mut parameters: Vec<(String, Ty)> = Vec::new();

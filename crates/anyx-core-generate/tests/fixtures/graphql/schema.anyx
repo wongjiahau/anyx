@@ -1,0 +1,35 @@
+## A GraphQL-like schema: a client picks a file's fields, and the reply's
+## type follows from the pick.
+
+PUBLIC DATA File field WITH [name, size, path],
+
+## The type of each field.
+PUBLIC FUNCTION Value of (field: File field) : Type IS ⁽MATCH field WITH [
+  WHEN name THEN Text,
+  WHEN size THEN Natural,
+  WHEN path THEN Text,
+],
+
+## The value of one field picked, and of the fields picked after it.
+PUBLIC DATA Picked (first: Type) then (rest: Type) WITH [
+  picked (first: Type) then (rest: Type) is (value: first) and (others: rest)
+    : Picked (first) then (rest),
+],
+
+## Which fields to pick, in order: `(name) then ⁽(size) then ⁽done`. Not a
+## `List`: the kernel doesn't take a `[ ]` literal apart, since it doesn't
+## say its item type.
+PUBLIC DATA Pick WITH [
+  done,
+  (field: File field) then (rest: Pick),
+],
+
+## What a pick holds for each file, in order.
+PUBLIC FUNCTION Shape of (pick: Pick) : Type IS ⁽MATCH pick WITH [
+  WHEN done THEN Nothing,
+  WHEN (field) then (rest) THEN Picked (Value of (field)) then (Shape of (rest)),
+],
+
+## The server resolves any pick. A client can't call this: it calls the
+## operations built on it.
+PUBLIC SERVER FUNCTION files picking (pick: Pick) : List of (Shape of (pick)),

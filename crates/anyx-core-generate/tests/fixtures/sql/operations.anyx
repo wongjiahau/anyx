@@ -1,0 +1,11 @@
+## The operations a client calls, fixed when the client is built, as sqlc's
+## queries are.
+USE "schema.anyx",
+
+# The files `owner` owns.
+CALLABLE FUNCTION files owned by (owner: Text) : List of (File) IS
+  rows of (files) where ([on (files) where (file owner) equals (owner)]),
+
+# The keys starting with `prefix`.
+CALLABLE FUNCTION keys with prefix (prefix: Text) : List of (Key) IS
+  rows of (keys) where ([on (keys) where (key prefix) equals (prefix)]),

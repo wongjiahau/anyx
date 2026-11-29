@@ -428,6 +428,20 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
       GraphQL-like, where a selection fixes the reply's type, and SQL-like,
       where an operation builds a typed query over `SERVER` tables, and only
       the server runs queries.
+    - Found, running both against fake servers:
+      - The boundary holds: `handle_request` routes only `CALLABLE`
+        operations, so a client can't send `rows of _ where _` itself, and
+        a wrong column or value type fails at build time.
+      - The server's side is untyped: a `SERVER` function whose result is
+        computed from an argument, `List of (Row of (table))`, returns
+        JSON in Rust, which `erase` reads, panicking on a wrong shape. As
+        step 36; a typed server needs a Rust type per index.
+      - The kernel doesn't take a `[ ]` literal apart in a `MATCH`, since it
+        doesn't say its item type, so a pick is its own `DATA`, not a
+        `List`. A literal could record its item type when checked.
+      - A pick's reply is nested `Picked _ then _` values, not named
+        fields: the core has no records computed from a type. Named fields
+        need a record per operation, generated or written.
 
 ## Later
 
