@@ -338,6 +338,19 @@ inference. Macros and effects come later.
     - Poentaro keeps `Instant` and `Duration`: empty placeholders whose
       meaning is the generator's mapping, not the core's.
     - Opting out, as Rust's `no_std`, comes later.
+32. Docs, as in the protocol: a `#` line string before a declaration, a
+    constructor or a field. `##` stays a comment.
+    - `# Every file this account owns.` before `DATA`, `RECORD` or
+      `FUNCTION`, before or after `PUBLIC`'s place: `doc ⁽OPTIONAL ⁽LINE STRING`
+      ahead of the keyword.
+    - A constructor's or a field's doc is the first slot of its head, as the
+      protocol's fields have it: `# The trash included.` then `list files`
+      is the call `_ list files`. A doc anywhere else in a head is an error.
+    - Lowering keeps them by declared name, beside the declarations; the
+      generators write them as `///` in Rust and `/** */` in TypeScript, on
+      types, variants, fields, server methods and client methods. An entry
+      point's method takes its constructor's doc.
+    - Poentaro's `##` lines on endpoints, constructors and fields become docs.
 
 ## Later
 
