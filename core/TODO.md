@@ -309,6 +309,31 @@ inference. Macros and effects come later.
       checks as any application; apartness relies on normalizing
       terminating and on different ground types sharing no values (no
       subtyping between named types).
+30. Files: `USE "relative/path"` and `PUBLIC`.
+    - `USE "errors.core.anyx"` names another file, by a path relative to
+      the file that writes it. A cycle of `USE`s is an error naming its
+      files.
+    - Loading is transitive: the checker needs every definition a `USE`d
+      file depends on, to compare types. Naming is not: a file writes only
+      its own names and the `PUBLIC` names of the files it `USE`s itself.
+      Removing a `USE` from one file then never breaks another.
+    - A declaration is private to its file unless written `PUBLIC DATA …`,
+      `PUBLIC FUNCTION …`. Writing a name that exists elsewhere but isn't
+      `PUBLIC`, or isn't `USE`d directly, says which file declares it.
+    - One flat namespace: overloads may come from different files, and a
+      true clash is a duplicate declaration. Qualified imports
+      (`USE … AS billing`) wait for a real clash.
+    - The generators take the entry file and generate everything it loads.
+    - Poentaro's `api.anyx` splits along its section headings: framework,
+      records, errors, and `api` with the endpoints, served functions and
+      entry point.
+31. A prelude, written in the core and loaded into every file implicitly,
+    like `Natural`: `Boolean`, `Nothing`, `Never` and `Optional (item)`.
+    - It lives in `core/prelude.core.anyx`, its declarations `PUBLIC`, and
+      the crate includes it.
+    - Poentaro keeps `Instant` and `Duration`: empty placeholders whose
+      meaning is the generator's mapping, not the core's.
+    - Opting out, as Rust's `no_std`, comes later.
 
 ## Later
 
