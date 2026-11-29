@@ -352,6 +352,52 @@ inference. Macros and effects come later.
       point's method takes its constructor's doc.
     - Poentaro's `##` lines on endpoints, constructors and fields become docs.
 
+## Generator problems found
+
+The generator was shaped by Poentaro's schema. These are open, worst first.
+
+33. An empty `DATA` is read two ways. The checker sees no values, as for
+    `Never`; the generator makes it opaque, a type the server chooses, as
+    for Poentaro's `DATA Account WITH []`. Together they're unsound: a body
+    holding an `Account` can `MATCH account WITH []` and so have any type,
+    though `account from` returns real accounts. Only a name check in the
+    prelude keeps `Never` from being opaque.
+    - Fix, to approve: a declared opaque type, `OPAQUE DATA Account` (or the
+      protocol's word, `INTRINSIC`). The checker treats it as abstract:
+      values exist, but there are no constructors to `MATCH` on.
+34. `Instant` and `Duration` are mapped to Rust's time types by name
+    (`anyx-core-generate/src/model.rs`, `primitive`). Any type called
+    `Duration` loses its constructors: the jobs config in `README.md`
+    declares `DATA Duration WITH [(n: Natural) seconds, ...]`.
+    - Fix: declare them `OPAQUE` in a library file that ships with anyx, and
+      map a type by the file declaring it, not by its name. The prelude's
+      `Boolean`, `Nothing`, `Never` and `Optional` likewise.
+35. Entry points are guessed by shape (`model.rs`, `split`): any bodied
+    function whose first non-erased parameter is an indexed family, with
+    indices naming earlier parameters, becomes client-callable, one method
+    per constructor. A bodied helper of that shape would be exposed by
+    accident.
+    - Fix, to approve: mark them, `ENTRY FUNCTION serve ...`; a marked
+      function without that shape is an error. Splitting stays, for how a
+      marked function becomes methods and how a served one becomes server
+      methods.
+36. The generated Rust erases what dispatch learns. `call_handle_...`
+    returns `Reply<Erased, Erased>` through `erase`, a JSON round trip that
+    `expect`s, and narrows with `unreachable!("the checker proved ...")`.
+    Sound only if the checker and generator are right; `rustc` doesn't check
+    it.
+    - Fix: a type per constructor of the split family, `SignUp`, `ListFiles`,
+      each with associated `Response` and `Error` types, and dispatch
+      generic over them. Checking a credential from the network stays at run
+      time.
+37. Nothing generated names the endpoints for code that matches requests by
+    hand. Poentaro's e2e helpers (`web/e2e/appCalls.ts`) take an endpoint as
+    `type AppMethod = string`, `'list files'`, and read arguments with
+    `Object.values`, by the wire's key order; a renamed endpoint makes such
+    a mock silently never match.
+    - Fix: the TypeScript client exports `type EndpointKind = "list files" |
+      ...`, which those helpers take.
+
 ## Later
 
 - Record projections: each field of a record without parameters gets
