@@ -443,6 +443,20 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
         fields: the core has no records computed from a type. Named fields
         need a record per operation, generated or written.
 
+39. A `SERVER` function's types must be concrete too, so every type is
+    computed in anyx and the Rust server is typed throughout, with no
+    `Erased`. Part of the experiment.
+    - The generator splits a `SERVER` function on a parameter of data
+      whose constructors have no fields, when its types depend on it:
+      `rows of (table: Table)` becomes `rows_of_files_where` returning
+      `Vec<File>` and `rows_of_keys_where` returning `Vec<Key>`.
+    - A type is concrete when no part of it, nor any field of data it
+      names, is known only at run time. Otherwise the generator refuses
+      it: "`files picking _` is `SERVER`, so its type must be concrete".
+    - So a recursive pick can't reach the server: the server provides
+      plain `stored files`, and the schema computes each pick, which the
+      generator evaluates for each operation at build time.
+
 ## Later
 
 - Record projections: each field of a record without parameters gets
