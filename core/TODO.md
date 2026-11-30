@@ -536,6 +536,29 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
       case. Type checking normalizes as before.
     - Rust: `let x = server.call(...).await;`, each exactly once. (done)
 
+43. Implicit parameters, approved: `(| name: Type |)`, written only inside
+    another parameter's type, binds a value the checker works out from that
+    argument's type at each call.
+    `serve (endpoint: (| access: Access |) (| effect: Effect |) Endpoint
+    returning (| response: Type |) failing with (| error: Type |)) with
+    (credential: (access) Credential)`, called `serve (sign in ...) with
+    (anonymous)`.
+    - `(| |)` because it is mirror-symmetric; `?` isn't. A custom bracket,
+      so no new keyword.
+    - No way to pass one explicitly: annotate the argument's type with `:`
+      instead. So the declaration is refused unless each implicit appears
+      as an argument of a data type, never inside a function call such as
+      `Shape of _`, where no call could work it out.
+    - Plan: grammar `implicit ⁽BRACKET "(|" parameter` in `expression`;
+      lowering adds implicits as parameters before the one whose type holds
+      them, and puts a placeholder at each call; the kernel solves the
+      placeholders by matching the parameter's type against the argument's
+      synthesized type, recorded by id as overloads are.
+    - Then the Poentaro rename: `(public) (writing) Endpoint returning ...`,
+      `(authenticated) Caller`, `write (content) to file (id) at revision
+      (revision)`, and the rest of the list in the conversation of
+      2026-11-30.
+
 ## Later
 
 - Record projections: each field of a record without parameters gets
