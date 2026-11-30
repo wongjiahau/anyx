@@ -65,6 +65,9 @@ pub enum CheckingError {
     },
     /// One call of `name`, checked twice, picked two overloads.
     OverloadPickedTwice(String),
+    /// A call's implicit arguments couldn't be worked out from the type of
+    /// the argument after them.
+    ImplicitNotFound,
     Evaluation(EvaluationError),
 }
 
@@ -155,6 +158,10 @@ impl fmt::Display for CheckingError {
                     .collect::<Vec<_>>()
                     .join(" or "),
                 records.first().map_or("Type", String::as_str)
+            ),
+            Self::ImplicitNotFound => write!(
+                formatter,
+                "this call's implicit arguments can't be worked out from the type of the argument after them; write that argument's type with an ascription, as in `(x : T)`"
             ),
             Self::OverloadPickedTwice(name) => write!(
                 formatter,
@@ -921,6 +928,18 @@ impl Scope<'_> {
             return self.check_match(subject, cases, &expected);
         }
 
+        // An implicit argument is the value its call worked out.
+        if let Term::Implicit { id } = term {
+            let solved = self
+                .definitions
+                .3
+                .borrow()
+                .get(id)
+                .cloned()
+                .ok_or(CheckingError::ImplicitNotFound)?;
+            return self.check_value(&solved, &expected);
+        }
+
         // `3` is an `Integer` where one is expected.
         if let Term::Natural(_) = term
             && is_global(&expected, super::INTEGER)
@@ -984,6 +1003,58 @@ impl Scope<'_> {
         }
     }
 
+    /// Work out a run of implicit arguments, the start of `arguments`, by
+    /// matching the type of the parameter after them against the type of
+    /// its argument, and record each by its id.
+    fn solve_implicits(
+        &self,
+        function_type: &Value,
+        arguments: &[Term],
+    ) -> Result<(), CheckingError> {
+        let count = arguments
+            .iter()
+            .take_while(|argument| matches!(argument, Term::Implicit { .. }))
+            .count();
+        let explicit = arguments
+            .get(count)
+            .ok_or(CheckingError::ImplicitNotFound)?;
+        let depth = self.refinements.len();
+        let mut function_type = function_type.clone();
+        for position in 0..count {
+            let Value::FunctionType { result, .. } = function_type else {
+                return Err(CheckingError::ExpectedFunctionType);
+            };
+            function_type = self
+                .definitions
+                .instantiate(&result, super::evaluation::fresh_local(depth + position))?;
+        }
+        let Value::FunctionType { parameter_type, .. } = function_type else {
+            return Err(CheckingError::ExpectedFunctionType);
+        };
+        let pattern = self.definitions.read_back(&parameter_type, depth + count)?;
+        let actual = self
+            .synthesize_value(explicit)
+            .map_err(|_| CheckingError::ImplicitNotFound)?;
+        let actual = self.definitions.read_back(&actual, depth)?;
+        let actual = super::implicit::shift(&actual, isize::try_from(count).unwrap_or(0), 0)
+            .ok_or(CheckingError::ImplicitNotFound)?;
+        let solved = super::implicit::solve(&pattern, &actual, count)
+            .ok_or(CheckingError::ImplicitNotFound)?;
+        for (argument, value) in arguments.iter().zip(solved) {
+            let Term::Implicit { id } = argument else {
+                continue;
+            };
+            // Found in the scope past the implicits; it can't mention them.
+            let value = value
+                .and_then(|value| {
+                    super::implicit::shift(&value, -isize::try_from(count).unwrap_or(0), 0)
+                })
+                .ok_or(CheckingError::ImplicitNotFound)?;
+            self.definitions.3.borrow_mut().insert(*id, value);
+        }
+        Ok(())
+    }
+
     fn synthesize_value(&self, term: &Term) -> Result<Value, CheckingError> {
         match term {
             Term::Type => Ok(Value::Kind),
@@ -1024,7 +1095,15 @@ impl Scope<'_> {
                 arguments,
             } => {
                 let mut function_type = self.synthesize_value(function)?;
-                for argument in arguments {
+                for (position, argument) in arguments.iter().enumerate() {
+                    // Implicit arguments start here: work out each from the
+                    // type of the argument after them.
+                    if matches!(argument, Term::Implicit { .. })
+                        && (position == 0
+                            || !matches!(arguments[position - 1], Term::Implicit { .. }))
+                    {
+                        self.solve_implicits(&function_type, &arguments[position..])?;
+                    }
                     let Value::FunctionType {
                         parameter_type,
                         result,
@@ -1062,6 +1141,16 @@ impl Scope<'_> {
                 let expected = self.definitions.evaluate(r#type, &self.environment)?;
                 self.check_value(term, &expected)?;
                 Ok(expected)
+            }
+            Term::Implicit { id } => {
+                let solved = self
+                    .definitions
+                    .3
+                    .borrow()
+                    .get(id)
+                    .cloned()
+                    .ok_or(CheckingError::ImplicitNotFound)?;
+                self.synthesize_value(&solved)
             }
             Term::Natural(_) => Ok(primitive_type(super::NATURAL)),
             Term::Integer(_) => Ok(primitive_type(super::INTEGER)),

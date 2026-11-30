@@ -292,6 +292,7 @@ fn all_children<'term>(term: &'term Term, mut visit: impl FnMut(&'term Term) -> 
         | Term::Kind
         | Term::Local(_)
         | Term::Global(_)
+        | Term::Implicit { .. }
         | Term::Natural(_)
         | Term::Integer(_)
         | Term::Text(_) => true,

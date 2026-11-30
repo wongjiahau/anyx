@@ -145,6 +145,11 @@ pub enum Term {
         id: OverloadIdentifier,
         alternatives: Vec<(Term, Term)>,
     },
+    /// An argument the call doesn't write: the callee's `(| name: Type |)`,
+    /// which the checker works out from a later argument's type.
+    Implicit {
+        id: OverloadIdentifier,
+    },
     /// `(red : Colour)`: `term`, checked against `type`.
     Annotated {
         term: Box<Term>,
@@ -685,6 +690,12 @@ struct Resolver<'source> {
     uses: Vec<&'source [usize]>,
     docs: Docs,
     callable: Vec<String>,
+    /// For each function or constructor with implicit parameters, whether
+    /// each of its parameters is one, by its whole name.
+    implicits: HashMap<String, Vec<bool>>,
+    /// The implicit parameters found so far in the type of the declaration
+    /// parameter being lowered; `None` where none may be declared.
+    implicit_scope: Option<Vec<Parameter>>,
 }
 
 /// What a record entry is known by.
@@ -1066,8 +1077,19 @@ impl<'source> Resolver<'source> {
         head: &'source parser::Head,
         kind: GlobalKind,
     ) -> Result<(), LoweringError> {
-        let (name, _) = head_parts(head);
+        let (name, parameters) = head_parts(head);
         check_binder_name(&name.text, name.span)?;
+        let mut positions = Vec::new();
+        for parameter in &parameters {
+            positions.extend(std::iter::repeat_n(
+                true,
+                count_implicits(&parameter.r#type),
+            ));
+            positions.push(false);
+        }
+        if positions.contains(&true) {
+            self.implicits.insert(name.text.to_string(), positions);
+        }
         if self.overloads.contains_key(name.text.as_ref())
             || self.globals.insert(name.interned(), kind).is_some()
         {
@@ -1707,7 +1729,12 @@ impl<'source> Resolver<'source> {
         let (name, parameters) = head_parts(head);
         let mut lowered_parameters = Vec::new();
         for parameter in parameters {
-            lowered_parameters.push(self.parameter(parameter, 0)?);
+            // Implicit parameters found in its type come before it.
+            let outer = self.implicit_scope.replace(Vec::new());
+            let lowered = self.parameter(parameter, 0);
+            let implicits = std::mem::replace(&mut self.implicit_scope, outer).unwrap_or_default();
+            lowered_parameters.extend(implicits);
+            lowered_parameters.push(lowered?);
         }
         Ok(Signature {
             name: name.text.to_string(),
@@ -1899,6 +1926,9 @@ impl<'source> Resolver<'source> {
                     message: "a hole must be a direct argument of a call".to_owned(),
                 });
             }
+            parser::Expression::Implicit(parameter) => {
+                return Err(implicit_misplaced(parameter.span));
+            }
             parser::Expression::Number(number) => {
                 let too_large = || LoweringError {
                     span: number.span,
@@ -1942,8 +1972,32 @@ impl<'source> Resolver<'source> {
         let function = Box::new(function);
         let mut parameters = Vec::new();
         let mut lowered_arguments = Vec::new();
+        let data = matches!(
+            *function,
+            Term::Global {
+                kind: GlobalKind::Data,
+                ..
+            }
+        );
         for argument in arguments {
             lowered_arguments.push(match argument {
+                // `(| access: Access |)`: an index of a data type in a
+                // declaration parameter's type, so a call can work it out.
+                parser::Expression::Implicit(parameter) => {
+                    if !data || self.implicit_scope.is_none() {
+                        return Err(implicit_misplaced(parameter.span));
+                    }
+                    let outer = self.implicit_scope.take();
+                    let lowered = self.parameter(&parameter.value, 0);
+                    self.implicit_scope = outer;
+                    let lowered = lowered?;
+                    let reference = Term::Local(lowered.binding.identifier);
+                    self.implicit_scope
+                        .as_mut()
+                        .expect("in a declaration parameter's type")
+                        .push(lowered);
+                    reference
+                }
                 parser::Expression::Hole(_) => {
                     let parameter = self.new_binding(None);
                     let reference = Term::Local(parameter.identifier);
@@ -1955,6 +2009,38 @@ impl<'source> Resolver<'source> {
         }
         if let Some(slots) = form {
             lowered_arguments = fill_optional_slots(&slots, lowered_arguments);
+        }
+        // The callee's implicit parameters, which the checker works out.
+        let callee = match (&*function, &overloaded) {
+            (Term::Global { name, .. }, None) => Some(name.as_str()),
+            _ => None,
+        };
+        if let Some(positions) = callee.and_then(|callee| self.implicits.get(callee)) {
+            let mut written = lowered_arguments.into_iter();
+            lowered_arguments = positions
+                .iter()
+                .filter_map(|implicit| {
+                    if *implicit {
+                        Some(Term::Implicit {
+                            id: OverloadIdentifier::fresh(),
+                        })
+                    } else {
+                        written.next()
+                    }
+                })
+                .collect();
+        } else if let Some(candidates) = &overloaded
+            && candidates
+                .iter()
+                .any(|(candidate, _)| self.implicits.contains_key(candidate))
+        {
+            return Err(LoweringError {
+                span: name.span,
+                message: format!(
+                    "`{}` is overloaded, so it can't have implicit parameters",
+                    name.text
+                ),
+            });
         }
         let mut term = match overloaded {
             Some(candidates) => Term::Overloaded {
@@ -2131,6 +2217,29 @@ fn check_binder_name(name: &str, span: Span) -> Result<(), LoweringError> {
 
 /// The arguments a call writes, with a call of its `DEFAULT` in each slot it
 /// leaves out.
+fn implicit_misplaced(span: Span) -> LoweringError {
+    LoweringError {
+        span,
+        message: "an implicit parameter `(| name: Type |)` goes only in a slot of a data type, in the type of a declaration's parameter, so a call can work it out".to_owned(),
+    }
+}
+
+/// How many implicit parameters `(| name: Type |)` an expression declares.
+fn count_implicits(expression: &parser::Expression) -> usize {
+    match expression {
+        parser::Expression::Implicit(_) => 1,
+        parser::Expression::Call { arguments, .. } => arguments.iter().map(count_implicits).sum(),
+        parser::Expression::FunctionType {
+            parameter, result, ..
+        } => count_implicits(&parameter.r#type) + count_implicits(result),
+        parser::Expression::Ascription { value, r#type, .. } => {
+            count_implicits(value) + count_implicits(r#type)
+        }
+        parser::Expression::List(items) => items.value.iter().map(count_implicits).sum(),
+        _ => 0,
+    }
+}
+
 fn fill_optional_slots(slots: &[Option<String>], written: Vec<Term>) -> Vec<Term> {
     let mut written = written.into_iter();
     slots

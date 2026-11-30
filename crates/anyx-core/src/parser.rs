@@ -198,6 +198,7 @@ pub enum Expression {
         arguments: Vec<Node>,
         span: Span,
     },
+    Implicit(Spanned<Parameter>),
     Hole(Span),
     Number(Spanned<String>),
     Text(Spanned<StringLiteral>),
@@ -317,6 +318,7 @@ impl Expression {
             | Expression::Call { span, .. }
             | Expression::Name { span, .. }
             | Expression::Hole(span) => *span,
+            Expression::Implicit(value) => value.span,
             Expression::Number(value) => value.span,
             Expression::Text(value) => value.span,
             Expression::List(value) => value.span,
@@ -552,6 +554,7 @@ impl support::Errors for Expression {
                 support::Errors::errors(name, found);
                 support::Errors::errors(arguments, found);
             }
+            Expression::Implicit(value) => support::Errors::errors(value, found),
             Expression::Hole(value) => support::Errors::errors(value, found),
             Expression::Number(value) => support::Errors::errors(value, found),
             Expression::Text(value) => support::Errors::errors(value, found),
@@ -955,6 +958,7 @@ pub fn decode_expression(node: &Node) -> Result<Expression, DecodeError> {
         .or_else(|error| error.or(decode_expression_ascription(node)))
         .or_else(|error| error.or(decode_expression_call(node)))
         .or_else(|error| error.or(decode_expression_name(node)))
+        .or_else(|error| error.or(decode_expression_implicit(node).map(Expression::Implicit)))
         .or_else(|error| error.or(support::underscore(node).map(Expression::Hole)))
         .or_else(|error| {
             error.or(support::float(
@@ -1066,6 +1070,16 @@ fn decode_expression_name(node: &Node) -> Result<Expression, DecodeError> {
     Ok(Expression::Name {
         name,
         arguments: arguments.to_vec(),
+        span: node.span,
+    })
+}
+
+fn decode_expression_implicit(node: &Node) -> Result<Spanned<Parameter>, DecodeError> {
+    let mut elements = support::custom_bracket(node, "(|", "the closing `|)`")?;
+    let value = elements.one(decode_parameter, "a parameter")?;
+    elements.finish()?;
+    Ok(Spanned {
+        value,
         span: node.span,
     })
 }

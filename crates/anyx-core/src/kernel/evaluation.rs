@@ -62,6 +62,9 @@ pub(super) struct Definitions(
     /// When set, each complete call of a `SERVER` function is bound once,
     /// as it is evaluated.
     pub std::cell::RefCell<Option<Effects>>,
+    /// The value checking worked out for each implicit argument, in the
+    /// scope of its call.
+    pub std::cell::RefCell<HashMap<OverloadIdentifier, Term>>,
 );
 
 /// The `SERVER` functions, by their parameter counts, and the calls each
@@ -158,6 +161,15 @@ impl Definitions {
                     .collect::<Result<_, _>>()?,
             ),
             Term::Annotated { term, .. } => self.evaluate(term, environment)?,
+            Term::Implicit { id } => {
+                let solved = self
+                    .3
+                    .borrow()
+                    .get(id)
+                    .cloned()
+                    .ok_or(EvaluationError::UnresolvedOverload)?;
+                self.evaluate(&solved, environment)?
+            }
             Term::Alternatives { id, alternatives } => {
                 let chosen = self
                     .1

@@ -1068,6 +1068,7 @@ fn clone_term(term: &lowering::Term) -> lowering::Term {
             arguments: arguments.iter().map(clone_term).collect(),
         },
         T::List(elements) => T::List(elements.iter().map(clone_term).collect()),
+        T::Implicit { id } => T::Implicit { id: *id },
         T::Natural(number) => T::Natural(*number),
         T::Integer(number) => T::Integer(*number),
         T::Text(text) => T::Text(text.clone()),

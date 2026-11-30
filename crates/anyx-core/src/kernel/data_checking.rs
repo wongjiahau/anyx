@@ -77,6 +77,7 @@ pub(super) fn unfold_constructor_results<'document>(
             .collect(),
         Default::default(),
         Default::default(),
+        Default::default(),
     );
 
     declarations
@@ -305,6 +306,7 @@ fn visit_global_references<'term>(
         Term::Type
         | Term::Kind
         | Term::Local(_)
+        | Term::Implicit { .. }
         | Term::Natural(_)
         | Term::Integer(_)
         | Term::Text(_) => {}
@@ -448,6 +450,7 @@ fn visit_occurrences(
         | Term::Kind
         | Term::Local(_)
         | Term::Global(_)
+        | Term::Implicit { .. }
         | Term::Natural(_)
         | Term::Integer(_)
         | Term::Text(_) => {}

@@ -180,6 +180,7 @@ fn mentions_local(term: &Term, index: Index) -> bool {
         Term::Type
         | Term::Kind
         | Term::Global(_)
+        | Term::Implicit { .. }
         | Term::Natural(_)
         | Term::Integer(_)
         | Term::Text(_) => false,

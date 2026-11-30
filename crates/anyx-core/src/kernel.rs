@@ -16,6 +16,7 @@ pub fn parameter_binders(
     data_checking::parameter_binders(signature, constructors)
 }
 mod evaluation;
+mod implicit;
 mod termination;
 pub use evaluation::{EvaluationError, convertible, evaluate, normalize, read_back};
 
@@ -116,6 +117,12 @@ pub enum Term {
     Alternatives {
         id: OverloadIdentifier,
         alternatives: Vec<(Term, Term)>,
+    },
+    /// An argument a call doesn't write, `(| name: Type |)` in the callee's
+    /// signature. Checking the call works it out from a later argument's
+    /// type and records it by `id`.
+    Implicit {
+        id: OverloadIdentifier,
     },
     /// `(red : Colour)`: `term`, checked against `type`, which is then its
     /// type. It evaluates to `term`.
@@ -499,6 +506,7 @@ impl Scope {
                 term: Box::new(self.term(term)?),
                 r#type: Box::new(self.term(r#type)?),
             },
+            lowering::Term::Implicit { id } => Term::Implicit { id: *id },
             lowering::Term::Natural(number) => Term::Natural(*number),
             lowering::Term::Integer(number) => Term::Integer(*number),
             lowering::Term::Text(text) => Term::Text(text.clone()),

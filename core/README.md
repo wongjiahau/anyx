@@ -49,6 +49,21 @@ PUBLIC DATA Colour WITH [
 ],
 ```
 
+## Implicit parameters
+
+`(| name: Type |)`, in a slot of a data type in a parameter's type, declares
+a parameter that a call doesn't write. The checker works it out from that
+argument's type.
+
+```
+FUNCTION serve (endpoint: (| access: Access |) Endpoint returning (| response: Type |))
+  with (credential: (access) Credential) : Optional (response) IS ...,
+FUNCTION a : Optional (Text) IS serve (sign in) with (anonymous),
+```
+
+An argument with no type of its own, such as `[]`, says it with an
+ascription: `count ([] : List of (Text))`.
+
 ## Client and server
 
 A schema says what the server provides and what a client may call. This

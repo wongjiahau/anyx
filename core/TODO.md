@@ -554,6 +554,7 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
       them, and puts a placeholder at each call; the kernel solves the
       placeholders by matching the parameter's type against the argument's
       synthesized type, recorded by id as overloads are.
+    - Built: the grammar, lowering, and the kernel's matching. (done)
     - Then the Poentaro rename: `(public) (writing) Endpoint returning ...`,
       `(authenticated) Caller`, `write (content) to file (id) at revision
       (revision)`, and the rest of the list in the conversation of
