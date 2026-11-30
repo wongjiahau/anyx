@@ -524,6 +524,18 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
       is `type Account: Clone`, since a compiled body may use a value
       twice. (done)
 
+42. A `SERVER` call runs once, where it is evaluated. The kernel is pure,
+    so normalizing an entry for the generator could copy a `SERVER` call (a
+    helper using its argument twice) or drop one (an argument never used),
+    which is wrong for a call that writes.
+    - Normalizing for the generator binds each `SERVER` call, when all its
+      arguments are given, to a fresh local, in evaluation order: call by
+      value, arguments left to right, a `MATCH`'s subject before its case.
+      It reads back as `MATCH call WITH [WHEN x THEN rest]`, a `let`, so the
+      kernel's terms don't change. A call in a case is bound inside that
+      case. Type checking normalizes as before.
+    - Rust: `let x = server.call(...).await;`, each exactly once.
+
 ## Later
 
 - Record projections: each field of a record without parameters gets
