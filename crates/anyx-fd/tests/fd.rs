@@ -151,13 +151,10 @@ fn details_and_any_match() {
     let details = answer(directory.path(), r#"details of "lib""#);
     assert!(
         details
-            .starts_with(r#"answered [{ path "src/lib.rs", .file, size 14 bytes, modified at ("#),
+            .starts_with(r#"answered [{ path "src/lib.rs", .file, size 14 bytes, modified at { milliseconds since epoch "#),
         "{details}"
     );
-    assert!(
-        details.ends_with(" seconds since the epoch) }]"),
-        "{details}"
-    );
+    assert!(details.ends_with(" } }]"), "{details}");
     assert_eq!(
         answer(directory.path(), r#"any match of "main""#),
         "answered (true)"

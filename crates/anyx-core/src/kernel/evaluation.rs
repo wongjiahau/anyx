@@ -162,6 +162,20 @@ impl Definitions {
         global: &Global,
         arguments: Vec<Value>,
     ) -> Result<Value, EvaluationError> {
+        // Arithmetic on two literals; with an unknown argument it waits.
+        if global.kind == GlobalKind::Function
+            && let [Value::Natural(m), Value::Natural(n)] = arguments.as_slice()
+            && super::ARITHMETIC.contains(&global.name.as_str())
+        {
+            let result = if global.name == super::PLUS {
+                m.checked_add(*n)
+            } else {
+                m.checked_mul(*n)
+            };
+            return result
+                .map(Value::Natural)
+                .ok_or(EvaluationError::NaturalOverflow);
+        }
         if global.kind == GlobalKind::Function
             && let Some(definition) = self.0.get(&global.name)
         {

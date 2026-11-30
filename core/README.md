@@ -29,7 +29,9 @@ declare `PUBLIC`, so removing a `USE` from one file never breaks another.
 Every file loads, however deep, since checking needs them all. All names
 share one namespace, so `red` may come from two files and still be told
 apart by type. Every file also uses the prelude, `crates/anyx-core/prelude.anyx`:
-`Boolean`, `Nothing`, `Never` and `Optional _`.
+`Boolean`, `Nothing`, `Never`, `Optional _`, `Instant` and `Duration`, with
+`30 seconds` and `1 hours 30 minutes` for durations. `_ + _` and `_ * _` on
+`Natural` are built into the kernel.
 
 ## Docs
 
@@ -78,7 +80,6 @@ which the tests type-check.
 ```
 DATA Weekday WITH [monday, tuesday, wednesday, thursday, friday, saturday, sunday],
 DATA Time WITH [(hour: Natural) am, (hour: Natural) pm],
-DATA Duration WITH [(n: Natural) seconds, (n: Natural) minutes, (n: Natural) hours],
 DATA Schedule WITH [
   every (interval: Duration),
   every (day: Weekday) at (time: Time),
@@ -126,8 +127,9 @@ What the anyx version makes clear:
 - **A threshold reads as a rule.** `page (ops) when (error rate) stays above
   5 for (10 minutes)` says "above", not "at least", and that the condition
   must hold for the whole 10 minutes. A `threshold` field says neither.
-- **Units are constructors.** `30 seconds` and `2 am` are typed values, not
+- **Units are typed.** `30 seconds` and `2 am` are typed values, not
   strings like `"30s"` that a program must parse and a writer can mistype.
+  `Duration` is the prelude's: `30 seconds` is `30000 milliseconds`.
 - **Each kind of schedule has its own shape.** `every (sunday) at (2 am)`
   and `weekdays at (9 am)` are different constructors, so a weekly schedule
   can't be missing its day. YAML needs a `kind` tag and a convention for

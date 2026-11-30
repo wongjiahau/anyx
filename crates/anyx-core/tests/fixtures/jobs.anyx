@@ -2,7 +2,6 @@
 
 DATA Weekday WITH [monday, tuesday, wednesday, thursday, friday, saturday, sunday],
 DATA Time WITH [(hour: Natural) am, (hour: Natural) pm],
-DATA Duration WITH [(n: Natural) seconds, (n: Natural) minutes, (n: Natural) hours],
 DATA Schedule WITH [
   every (interval: Duration),
   every (day: Weekday) at (time: Time),

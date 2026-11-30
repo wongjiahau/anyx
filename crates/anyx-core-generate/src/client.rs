@@ -219,6 +219,8 @@ impl Client {
                         }
                     }
                     "something of _ is _" => self.encode(&arguments[1])?,
+                    // The prelude's time types travel as their milliseconds.
+                    "duration _" | "instant _" => self.encode(&arguments[0])?,
                     kernel::LIST_CELL => {
                         let mut items = vec![self.encode(&arguments[1])?];
                         match self.encode(&arguments[2])? {
@@ -271,13 +273,13 @@ impl Client {
                 (Primitive::Text, Json::String(text)) => {
                     serde_json::to_string(text).expect("a string serializes")
                 }
-                (
-                    Primitive::Integer
-                    | Primitive::Natural
-                    | Primitive::Instant
-                    | Primitive::Duration,
-                    Json::Number(number),
-                ) => number.to_string(),
+                (Primitive::Integer | Primitive::Natural, Json::Number(number)) => {
+                    number.to_string()
+                }
+                (Primitive::Duration, Json::Number(number)) => format!("{number} milliseconds"),
+                (Primitive::Instant, Json::Number(number)) => {
+                    format!("{{ milliseconds since epoch {number} }}")
+                }
                 (Primitive::Boolean, Json::Bool(boolean)) => boolean.to_string(),
                 (Primitive::Nothing, Json::Null) => "nothing".to_owned(),
                 _ => return Err(unexpected()),

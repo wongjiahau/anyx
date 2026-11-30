@@ -815,6 +815,9 @@ impl<'source> Resolver<'source> {
         for data in kernel::BUILT_IN {
             self.globals.insert(data, GlobalKind::Data);
         }
+        for function in kernel::ARITHMETIC {
+            self.globals.insert(function, GlobalKind::Function);
+        }
         for (constructor, data) in [
             (kernel::ZERO, kernel::NATURAL),
             (kernel::SUCCESSOR, kernel::NATURAL),

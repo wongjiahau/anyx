@@ -14,10 +14,10 @@ use ignore::overrides::OverrideBuilder;
 include!(concat!(env!("OUT_DIR"), "/protocol.rs"));
 
 use protocol::{
-    Age, Case as CaseChoice, Details, End, FdError, FileKind, FileSystems, GitRepository, Group,
-    HiddenFiles, IgnoreFiles, LeastDepth, LeastSize, Limit, Links, MatchedDirectories, Moment,
-    MostDepth, MostSize, Oldness, Outcome, ParentIgnores, Recency, Start, Subject,
-    Syntax as SyntaxChoice, User, VersionControlIgnores,
+    Case as CaseChoice, Details, End, FdError, FileKind, FileSystems, GitRepository, Group,
+    HiddenFiles, IgnoreFiles, LeastDepth, LeastSize, Limit, Links, MatchedDirectories, MostDepth,
+    MostSize, Oldness, Outcome, ParentIgnores, Recency, Start, Subject, Syntax as SyntaxChoice,
+    User, VersionControlIgnores,
 };
 
 /// The schema, as written.
@@ -95,34 +95,6 @@ fn outcome<T>(result: Result<T, FdError>) -> Outcome<T> {
         Ok(result) => Outcome::Answered { result },
         Err(error) => Outcome::Failed { error },
     }
-}
-
-fn age(age: &Age) -> Duration {
-    let (count, seconds) = match age {
-        Age::Seconds { count } => (*count, 1),
-        Age::Minutes { count } => (*count, 60),
-        Age::Hours { count } => (*count, 60 * 60),
-        Age::Days { count } => (*count, 24 * 60 * 60),
-        Age::Weeks { count } => (*count, 7 * 24 * 60 * 60),
-    };
-    Duration::from_secs(count.saturating_mul(seconds))
-}
-
-fn moment(moment: &Moment) -> SystemTime {
-    let Moment { seconds } = moment;
-    if *seconds >= 0 {
-        UNIX_EPOCH + Duration::from_secs(seconds.unsigned_abs())
-    } else {
-        UNIX_EPOCH - Duration::from_secs(seconds.unsigned_abs())
-    }
-}
-
-fn seconds_since_the_epoch(time: SystemTime) -> Moment {
-    let seconds = match time.duration_since(UNIX_EPOCH) {
-        Ok(after) => i64::try_from(after.as_secs()).unwrap_or(i64::MAX),
-        Err(before) => -i64::try_from(before.duration().as_secs()).unwrap_or(i64::MAX),
-    };
-    Moment { seconds }
 }
 
 enum Syntax {
@@ -271,7 +243,7 @@ impl Search {
         directory: &Path,
     ) -> Result<Self, FdError> {
         let now = SystemTime::now();
-        let ago = |age_ago: &Age| now.checked_sub(age(age_ago)).unwrap_or(UNIX_EPOCH);
+        let ago = |age: &Duration| now.checked_sub(*age).unwrap_or(UNIX_EPOCH);
         let depth = |depth: u64| usize::try_from(depth).unwrap_or(usize::MAX);
         // Both bounds of a side must hold, so the later lower bound and the
         // earlier upper bound win.
@@ -281,7 +253,7 @@ impl Search {
                 Recency::ChangedAnyTime => None,
             },
             match &search.start {
-                Start::ChangedSince { time } => Some(moment(time)),
+                Start::ChangedSince { time } => Some(*time),
                 Start::SinceTheBeginning => None,
             },
         ]
@@ -290,7 +262,7 @@ impl Search {
         .max();
         let changed_before = [
             match &search.end {
-                End::ChangedBefore { time } => Some(moment(time)),
+                End::ChangedBefore { time } => Some(*time),
                 End::UntilNow => None,
             },
             match &search.oldness {
@@ -644,11 +616,9 @@ impl Found {
             path: self.path.clone(),
             kind: kind.written(),
             size: metadata.as_ref().map_or(0, std::fs::Metadata::len),
-            modified: seconds_since_the_epoch(
-                metadata
-                    .and_then(|metadata| metadata.modified().ok())
-                    .unwrap_or(UNIX_EPOCH),
-            ),
+            modified: metadata
+                .and_then(|metadata| metadata.modified().ok())
+                .unwrap_or(UNIX_EPOCH),
         }
     }
 }

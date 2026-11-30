@@ -5,8 +5,6 @@
 ## ---------------------------------------------------------------------------
 ## Times. `Boolean`, `Nothing`, `Never` and `Optional _` are the prelude's.
 
-DATA Instant WITH [],
-DATA Duration WITH [],
 
 ## ---------------------------------------------------------------------------
 ## Framework: who may call an endpoint, and what a call can end in.

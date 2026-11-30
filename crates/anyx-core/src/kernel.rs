@@ -213,7 +213,15 @@ pub fn built_in_declarations() -> Vec<Declaration> {
             result: Term::Type,
         },
     };
-    vec![
+    let natural = || Term::Global(data(NATURAL));
+    let arithmetic = ARITHMETIC.map(|name| Declaration::Served {
+        signature: Signature {
+            name: name.to_owned(),
+            parameter_types: vec![natural(), natural()],
+            result: natural(),
+        },
+    });
+    let mut declarations = vec![
         primitive(TEXT),
         primitive(INTEGER),
         natural_declaration(),
@@ -243,9 +251,15 @@ pub fn built_in_declarations() -> Vec<Declaration> {
                 },
             ],
         },
-    ]
+    ];
+    declarations.extend(arithmetic);
+    declarations
 }
 pub const ZERO: &str = "zero";
+/// `m + n` and `m * n` on `Natural`, computed when both are literals.
+pub const PLUS: &str = "_ + _";
+pub const TIMES: &str = "_ * _";
+pub const ARITHMETIC: [&str; 2] = [PLUS, TIMES];
 pub const SUCCESSOR: &str = "successor of _";
 
 /// `DATA Natural : Type WITH [zero : Natural, successor of

@@ -84,7 +84,7 @@ pub mod wire {
         }
     }
 
-    fn from_millis(millis: i64) -> SystemTime {
+    pub fn from_millis(millis: i64) -> SystemTime {
         if millis >= 0 {
             UNIX_EPOCH + Duration::from_millis(millis as u64)
         } else {
@@ -678,7 +678,7 @@ fn declare_compiled(schema: &Schema, out: &mut String, function: &Function) -> R
     let _ = writeln!(
         out,
         "/// `{}`, as written in the schema.\n\
-         #[allow(unused_variables, unreachable_patterns, unreachable_code)]\n\
+         #[allow(unused_variables, unreachable_patterns, unreachable_code, unused_parens)]\n\
          pub async fn {}<S: Server>(server: &S, {}) -> {} {{\n    {body}\n}}\n",
         function.name,
         snake_case(&function.name),
@@ -820,6 +820,9 @@ impl Compiler<'_> {
                     arms.join(",\n        ")
                 ))
             }
+            lowering::Term::Natural(number) => Ok(format!("{number}u64")),
+            lowering::Term::Integer(number) => Ok(format!("{number}i64")),
+            lowering::Term::Text(text) => Ok(format!("{text:?}.to_string()")),
             lowering::Term::List(items) => {
                 let items = items
                     .iter()
@@ -849,6 +852,11 @@ impl Compiler<'_> {
                 Ok(construct(self.schema, name, &values))
             }
             GlobalKind::Function => {
+                if let Some(operator) = arithmetic(name) {
+                    let left = self.inner_term(&arguments[0])?;
+                    let right = self.inner_term(&arguments[1])?;
+                    return Ok(format!("({left} {operator} {right})"));
+                }
                 let function = self
                     .schema
                     .function(name)
@@ -935,6 +943,15 @@ impl Compiler<'_> {
     }
 }
 
+/// The kernel's built-in arithmetic, as a Rust operator.
+fn arithmetic(name: &str) -> Option<&'static str> {
+    match name {
+        kernel::PLUS => Some("+"),
+        kernel::TIMES => Some("*"),
+        _ => None,
+    }
+}
+
 /// How the prelude's constructors are spelled in Rust.
 fn prelude_constructor(name: &str) -> Option<&'static str> {
     Some(match name {
@@ -943,6 +960,9 @@ fn prelude_constructor(name: &str) -> Option<&'static str> {
         "true" => "true",
         "false" => "false",
         "nothing" => "()",
+        // The prelude's time types are Rust's.
+        "duration _" => "::std::time::Duration::from_millis({})",
+        "instant _" => "wire::from_millis({})",
         _ => return None,
     })
 }
@@ -1263,7 +1283,7 @@ impl Operations<'_> {
             .map_or_else(|| format!("`{}`.", function.name), str::to_owned);
         let _ = writeln!(
             self.out,
-            "{}#[allow(unused_variables, unreachable_patterns, clippy::redundant_clone)]\n\
+            "{}#[allow(unused_variables, unreachable_patterns, unused_parens, clippy::redundant_clone)]\n\
              pub async fn {}<S: Server>(server: &S, {}) -> {} {{\n    {compiled}\n}}\n",
             doc_lines(&doc, ""),
             snake_case(&function.name),
@@ -1343,6 +1363,11 @@ impl Operations<'_> {
         arguments: &[Term],
         locals: &mut Locals,
     ) -> Result<String, String> {
+        if let Some(operator) = arithmetic(name) {
+            let left = self.term(&arguments[0], locals)?;
+            let right = self.term(&arguments[1], locals)?;
+            return Ok(format!("({left} {operator} {right})"));
+        }
         let function = self
             .schema
             .function(name)
@@ -1590,7 +1615,7 @@ impl Operations<'_> {
         let _ = writeln!(
             self.out,
             "/// `{}`, specialized to what an operation fixes.\n\
-             #[allow(unused_variables, unreachable_patterns, clippy::redundant_clone)]\n\
+             #[allow(unused_variables, unreachable_patterns, unused_parens, clippy::redundant_clone)]\n\
              fn {name}({}) -> {} {{\n    {body}\n}}\n",
             function.name,
             parameters.join(", "),

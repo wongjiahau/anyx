@@ -2,27 +2,40 @@
 //! writes only its schedule gets the defaults.
 
 use anyx_core::{
-    kernel::{Document, TypeChecker},
-    lowering::lower_document,
-    parser::parse_document,
+    files,
+    kernel::{Global, Term},
+    lowering::GlobalKind,
 };
 
 const JOBS: &str = include_str!("fixtures/jobs.anyx");
 
 #[test]
 fn the_readme_config_checks() {
-    let parsed = parse_document(JOBS);
-    assert!(
-        parsed.syntax_errors.is_empty(),
-        "{:?}",
-        parsed.syntax_errors
-    );
-    let document = parsed
-        .document
-        .map_err(|error| error.render(JOBS, "jobs.anyx"))
+    files::single("jobs.anyx", JOBS)
+        .and_then(|files| files.check().map(|_| ()))
+        .map_err(|error| error.message)
         .unwrap();
-    let lowered = lower_document(&document).unwrap();
-    TypeChecker::default()
-        .check_document(&Document::try_from(&lowered).unwrap())
-        .unwrap();
+}
+
+#[test]
+fn a_duration_is_its_milliseconds() {
+    let files = files::single(
+        "time.anyx",
+        "FUNCTION a : Duration IS 1 hours 30 seconds,
+         FUNCTION b : Duration IS 3630000 milliseconds,
+         FUNCTION c : Natural IS (2 * 3₎ + 4),",
+    )
+    .unwrap();
+    let checked = files.check().map_err(|error| error.message).unwrap();
+    let normal = |name: &str| {
+        checked
+            .checker
+            .normalize(&Term::Global(Global {
+                name: name.into(),
+                kind: GlobalKind::Function,
+            }))
+            .unwrap()
+    };
+    assert_eq!(normal("a"), normal("b"));
+    assert_eq!(normal("c"), Term::Natural(10));
 }

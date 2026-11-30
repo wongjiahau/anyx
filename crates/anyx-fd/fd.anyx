@@ -3,21 +3,8 @@
 ## against each file's name, in smart case: any case, unless the pattern has
 ## an uppercase letter. Paths are relative to the shell's working directory,
 ## in the order of the walk: by name, each directory before what it holds.
-## Directories are found too. `Boolean` is the prelude's.
-
-## A time, as seconds since 1970-01-01 UTC.
-DATA Moment WITH [
-  (seconds: Integer) seconds since the epoch,
-],
-
-## A span of time, for `changed within (2 hours)`.
-DATA Age WITH [
-  (count: Natural) seconds,
-  (count: Natural) minutes,
-  (count: Natural) hours,
-  (count: Natural) days,
-  (count: Natural) weeks,
-],
+## Directories are found too. `Boolean`, `Instant` and `Duration` are the
+## prelude's: `changed within (2 hours)`.
 
 ## What a file is, for `only [file, directory]`.
 DATA File kind WITH [
@@ -134,22 +121,22 @@ DATA Most size WITH [
 
 DATA Recency WITH [
   changed any time,
-  changed within (age: Age),
+  changed within (age: Duration),
 ],
 
 DATA Start WITH [
   since the beginning,
-  changed since (time: Moment),
+  changed since (time: Instant),
 ],
 
 DATA End WITH [
   until now,
-  changed before (time: Moment),
+  changed before (time: Instant),
 ],
 
 DATA Oldness WITH [
   any age,
-  changed more than (age: Age) ago,
+  changed more than (age: Duration) ago,
 ],
 
 DATA User WITH [
@@ -214,7 +201,7 @@ RECORD Details WITH [
   path (path: Text),
   .(kind: File kind),
   size (size: Natural) bytes,
-  modified at (modified: Moment),
+  modified at (modified: Instant),
 ],
 
 DATA Fd error WITH [
