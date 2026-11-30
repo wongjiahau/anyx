@@ -31,10 +31,9 @@ DATA Character WITH [
 ## Equality. The core has no built-in one, so `_ is _` on `Natural` counts
 ## down both sides.
 
-FUNCTION (a: Boolean) and (b: Boolean) : Boolean IS ⁽MATCH a WITH [
-  WHEN true THEN b,
-  WHEN false THEN false,
-],
+FUNCTION (a: Boolean) and (b: Boolean) : Boolean IS ⁽IF a THEN b ELSE false,
+
+FUNCTION not (a: Boolean) : Boolean IS ⁽IF a THEN false ELSE true,
 
 FUNCTION (a: Natural) is (b: Natural) : Boolean IS ⁽MATCH a WITH [
   WHEN zero THEN ⁽MATCH b WITH [
@@ -143,13 +142,8 @@ FUNCTION (characters: List of (Character)) reversed : List of (Character) IS
   (characters) put back onto (empty list of (Character)),
 
 FUNCTION (character: Character) mirrored : Character IS ⁽MATCH character WITH [
-  WHEN symbol (code) THEN ⁽MATCH (code) is 60 WITH [
-    WHEN true THEN symbol 62,
-    WHEN false THEN ⁽MATCH (code) is 62 WITH [
-      WHEN true THEN symbol 60,
-      WHEN false THEN character,
-    ],
-  ],
+  WHEN symbol (code) THEN
+    ⁽IF (code) is 60 THEN symbol 62 ELSE ⁽IF (code) is 62 THEN symbol 60 ELSE character,
   WHEN other THEN character,
 ],
 
@@ -228,13 +222,10 @@ FUNCTION in symbols (backwards: List of (Character)) after space (spaced: Boolea
   at (character: Character) : Step IS ⁽MATCH character WITH [
     WHEN symbol (code) THEN
       emitting (no tokens) then (in symbols ((character) onto (backwards)) after space (spaced)),
-    WHEN closing (bracket) THEN ⁽MATCH spaced WITH [
-      WHEN true THEN
-        emitting (just (closing (custom (bracket) with ((backwards) mirrored))))
-        then (between tokens after space (false)),
-      WHEN false THEN
-        (just (word ((backwards) reversed))) before (start at (character) after space (false)),
-    ],
+    WHEN closing (bracket) THEN ⁽IF spaced
+      THEN emitting (just (closing (custom (bracket) with ((backwards) mirrored))))
+        then (between tokens after space (false))
+      ELSE (just (word ((backwards) reversed))) before (start at (character) after space (false)),
     WHEN other THEN (just (word ((backwards) reversed))) before (start at (character) after space (false)),
   ],
 
@@ -242,17 +233,14 @@ FUNCTION after opening (bracket: Bracket) with (backwards: List of (Character))
   at (character: Character) : Step IS ⁽MATCH character WITH [
     WHEN symbol (code) THEN
       emitting (no tokens) then (after opening (bracket) with ((character) onto (backwards))),
-    WHEN space THEN ⁽MATCH (backwards) is empty WITH [
-      WHEN true THEN emitting (just (opening (plain (bracket)))) then (between tokens after space (true)),
-      WHEN false THEN
-        emitting (just (opening (custom (bracket) with ((backwards) reversed))))
+    WHEN space THEN ⁽IF (backwards) is empty
+      THEN emitting (just (opening (plain (bracket)))) then (between tokens after space (true))
+      ELSE emitting (just (opening (custom (bracket) with ((backwards) reversed))))
         then (between tokens after space (true)),
-    ],
     ## No whitespace after the symbols: a plain bracket, then a symbol word.
-    WHEN other THEN (just (opening (plain (bracket)))) before ⁽MATCH (backwards) is empty WITH [
-      WHEN true THEN start at (character) after space (false),
-      WHEN false THEN in symbols (backwards) after space (false) at (character),
-    ],
+    WHEN other THEN (just (opening (plain (bracket)))) before ⁽IF (backwards) is empty
+      THEN start at (character) after space (false)
+      ELSE in symbols (backwards) after space (false) at (character),
   ],
 
 FUNCTION (state: Lexing) at (character: Character) : Step IS ⁽MATCH state WITH [
@@ -272,10 +260,8 @@ FUNCTION finishing (state: Lexing) : List of (Token) IS ⁽MATCH state WITH [
   WHEN in number (backwards) THEN just (number ((backwards) reversed)),
   WHEN in symbols (backwards) after space (spaced) THEN just (word ((backwards) reversed)),
   WHEN after opening (bracket) with (backwards) THEN
-    (just (opening (plain (bracket)))) followed by ⁽MATCH (backwards) is empty WITH [
-      WHEN true THEN no tokens,
-      WHEN false THEN just (word ((backwards) reversed)),
-    ],
+    (just (opening (plain (bracket)))) followed by
+      ⁽IF (backwards) is empty THEN no tokens ELSE just (word ((backwards) reversed)),
 ],
 
 FUNCTION tokens of (characters: List of (Character)) in (state: Lexing) : List of (Token) IS
@@ -326,10 +312,8 @@ DATA Parsed expressions WITH [(expressions: Expressions) leaving (rest: List of 
 FUNCTION (kind: Group kind) is open in (open: List of (Group kind)) : Boolean IS
   ⁽MATCH open WITH [
     WHEN empty list of (item) THEN false,
-    WHEN list of (item) starting (outer) then (rest) THEN ⁽MATCH (kind) is (outer) WITH [
-      WHEN true THEN true,
-      WHEN false THEN (kind) is open in (rest),
-    ],
+    WHEN list of (item) starting (outer) then (rest) THEN
+      ⁽IF (kind) is (outer) THEN true ELSE (kind) is open in (rest),
   ],
 
 FUNCTION (open: List of (Group kind)) is empty : Boolean IS ⁽MATCH open WITH [
@@ -355,10 +339,9 @@ FUNCTION run (fuel: Natural) of (tokens: List of (Token)) inside (open: List of 
         WHEN opening (kind) THEN ⁽MATCH group (less) of (kind) in (rest) inside (open) WITH [
           WHEN (group) leaving (after) THEN (group) ahead of (run (less) of (after) inside (open)),
         ],
-        WHEN closing (kind) THEN ⁽MATCH (open) is empty WITH [
-          WHEN true THEN (stray (token)) ahead of (run (less) of (rest) inside (open)),
-          WHEN false THEN (no items) leaving (tokens),
-        ],
+        WHEN closing (kind) THEN ⁽IF (open) is empty
+          THEN (stray (token)) ahead of (run (less) of (rest) inside (open))
+          ELSE (no items) leaving (tokens),
         WHEN other THEN (no items) leaving (tokens),
       ],
     ],
@@ -377,13 +360,12 @@ FUNCTION group (fuel: Natural) of (kind: Group kind) in (tokens: List of (Token)
       ⁽MATCH sequence (less) of (tokens) inside (list of (Group kind) starting (kind) then (open)) WITH [
         WHEN (elements) leaving (after) THEN ⁽MATCH after WITH [
           WHEN list of (item) starting (token) then (rest) THEN ⁽MATCH token WITH [
-            WHEN closing (found) THEN ⁽MATCH (found) is (kind) WITH [
-              WHEN true THEN ((kind) group holding (elements) closed by (token)) leaving (rest),
-              WHEN false THEN ⁽MATCH (found) is open in (open) WITH [
-                WHEN true THEN (unclosed (kind) group holding (elements)) leaving (after),
-                WHEN false THEN ((kind) group holding (elements) closed by (token)) leaving (rest),
-              ],
-            ],
+            ## A closer of a bracket open further out leaves this one
+            ## unclosed; any other closes it, even a mismatched one.
+            WHEN closing (found) THEN
+              ⁽IF ((found) is open in (open)) and (not ((found) is (kind)))
+              THEN (unclosed (kind) group holding (elements)) leaving (after)
+              ELSE ((kind) group holding (elements) closed by (token)) leaving (rest),
             WHEN other THEN (unclosed (kind) group holding (elements)) leaving (after),
           ],
           WHEN empty list of (item) THEN (unclosed (kind) group holding (elements)) leaving (after),
@@ -438,10 +420,9 @@ FUNCTION sequence (fuel: Natural) of (tokens: List of (Token)) inside (open: Lis
       WHEN empty list of (item) THEN (no expressions) leaving (tokens),
       WHEN list of (item) starting (token) then (rest) THEN ⁽MATCH token WITH [
         WHEN comma THEN (run (no items)) and then (sequence (less) of (rest) inside (open)),
-        WHEN closing (kind) THEN ⁽MATCH (open) is empty WITH [
-          WHEN true THEN element (less) of (tokens) inside (open),
-          WHEN false THEN (no expressions) leaving (tokens),
-        ],
+        WHEN closing (kind) THEN ⁽IF (open) is empty
+          THEN element (less) of (tokens) inside (open)
+          ELSE (no expressions) leaving (tokens),
         WHEN other THEN element (less) of (tokens) inside (open),
       ],
     ],

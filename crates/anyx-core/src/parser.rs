@@ -9,11 +9,19 @@ static REGEX_1: std::sync::LazyLock<regex::Regex> =
     std::sync::LazyLock::new(|| regex::Regex::new("_").expect("the generator checked it"));
 
 static REGEX_2: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new("(?:^| )[A-Z][A-Z0-9]*(?: |$)").expect("the generator checked it")
+});
+
+static REGEX_3: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
     regex::Regex::new("^(?:[^ :-][^ ]*|-|-[^ >][^ ]*|->[^ ]+|:[^ ]+)(?: (?:[^ :-][^ ]*|-|-[^ >][^ ]*|->[^ ]+|:[^ ]+))*$").expect("the generator checked it")
 });
 
-static REGEX_3: std::sync::LazyLock<regex::Regex> =
+static REGEX_4: std::sync::LazyLock<regex::Regex> =
     std::sync::LazyLock::new(|| regex::Regex::new("^[^_]+$").expect("the generator checked it"));
+
+static REGEX_5: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new("^(?:_|[^MU ][^ ]*|M|M[^A ][^ ]*|U|U[^N ][^ ]*|MA|MA[^T ][^ ]*|UN|UN[^Q ][^ ]*|MAT|MAT[^C ][^ ]*|UNQ|UNQ[^U ][^ ]*|MATC|MATC[^H ][^ ]*|UNQU|UNQU[^O ][^ ]*|MATCH[^ ]+|UNQUO|UNQUO[^T ][^ ]*|UNQUOT|UNQUOT[^E ][^ ]*|UNQUOTE[^ ]+)(?: |$)").expect("the generator checked it")
+});
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Document {
@@ -29,6 +37,7 @@ pub enum Declaration {
     Function(Function),
     ServedFunction(ServedFunction),
     ServerData(ServerData),
+    Macro(Macro),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -112,6 +121,28 @@ pub struct ServerData {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct Macro {
+    pub doc: Option<Spanned<StringLiteral>>,
+    pub public: Option<Span>,
+    pub head: MacroHead,
+    pub template: Quote,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct MacroHead {
+    pub name: CallName,
+    pub arguments: Vec<Binder>,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Quote {
+    pub expression: Expression,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum Declared {
     TypedHead(TypedHead),
     Head(Head),
@@ -188,6 +219,15 @@ pub enum Expression {
         r#type: Box<Expression>,
         span: Span,
     },
+    Unquote {
+        binder: Binder,
+        span: Span,
+    },
+    MacroUse {
+        name: CallName,
+        arguments: Vec<Expression>,
+        span: Span,
+    },
     Call {
         name: CallName,
         arguments: Vec<Expression>,
@@ -242,6 +282,7 @@ impl Declaration {
             Declaration::Function(value) => value.span,
             Declaration::ServedFunction(value) => value.span,
             Declaration::ServerData(value) => value.span,
+            Declaration::Macro(value) => value.span,
         }
     }
 }
@@ -315,6 +356,8 @@ impl Expression {
             Expression::FunctionType { span, .. }
             | Expression::Match { span, .. }
             | Expression::Ascription { span, .. }
+            | Expression::Unquote { span, .. }
+            | Expression::MacroUse { span, .. }
             | Expression::Call { span, .. }
             | Expression::Name { span, .. }
             | Expression::Hole(span) => *span,
@@ -359,6 +402,7 @@ impl support::Errors for Declaration {
             Declaration::Function(value) => support::Errors::errors(value, found),
             Declaration::ServedFunction(value) => support::Errors::errors(value, found),
             Declaration::ServerData(value) => support::Errors::errors(value, found),
+            Declaration::Macro(value) => support::Errors::errors(value, found),
         }
     }
 }
@@ -448,6 +492,28 @@ impl support::Errors for ServerData {
         support::Errors::errors(&self.doc, found);
         support::Errors::errors(&self.public, found);
         support::Errors::errors(&self.declared, found);
+    }
+}
+
+impl support::Errors for Macro {
+    fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
+        support::Errors::errors(&self.doc, found);
+        support::Errors::errors(&self.public, found);
+        support::Errors::errors(&self.head, found);
+        support::Errors::errors(&self.template, found);
+    }
+}
+
+impl support::Errors for MacroHead {
+    fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
+        support::Errors::errors(&self.name, found);
+        support::Errors::errors(&self.arguments, found);
+    }
+}
+
+impl support::Errors for Quote {
+    fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
+        support::Errors::errors(&self.expression, found);
     }
 }
 
@@ -542,6 +608,15 @@ impl support::Errors for Expression {
                 support::Errors::errors(value, found);
                 support::Errors::errors(r#type, found);
             }
+            Expression::Unquote { binder, .. } => {
+                support::Errors::errors(binder, found);
+            }
+            Expression::MacroUse {
+                name, arguments, ..
+            } => {
+                support::Errors::errors(name, found);
+                support::Errors::errors(arguments, found);
+            }
             Expression::Call {
                 name, arguments, ..
             } => {
@@ -619,6 +694,7 @@ pub fn decode_declaration(node: &Node) -> Result<Declaration, DecodeError> {
         .or_else(|error| error.or(decode_function(node).map(Declaration::Function)))
         .or_else(|error| error.or(decode_served_function(node).map(Declaration::ServedFunction)))
         .or_else(|error| error.or(decode_server_data(node).map(Declaration::ServerData)))
+        .or_else(|error| error.or(decode_macro(node).map(Declaration::Macro)))
 }
 
 pub fn decode_use(node: &Node) -> Result<Use, DecodeError> {
@@ -820,6 +896,56 @@ pub fn decode_server_data(node: &Node) -> Result<ServerData, DecodeError> {
     Ok(decoded)
 }
 
+pub fn decode_macro(node: &Node) -> Result<Macro, DecodeError> {
+    let mut parts = support::call(node, "the call `_? MACRO _ IS _`")?;
+    let decoded = Macro {
+        doc: parts.optional(|node| support::line_string(node, |_| true, "a `#` line string")),
+        public: if parts
+            .choose(&["PUBLIC"], false, true, &["the word `PUBLIC`"])?
+            .is_some()
+        {
+            Some(parts.word_span("PUBLIC")?)
+        } else {
+            None
+        },
+        head: parts
+            .word("MACRO")?
+            .one(decode_macro_head, "a macro head")?,
+        template: parts.word("IS")?.one(decode_quote, "a quote")?,
+        span: node.span,
+    };
+    parts.finish()?;
+    Ok(decoded)
+}
+
+pub fn decode_macro_head(node: &Node) -> Result<MacroHead, DecodeError> {
+    let (name, arguments) = support::any_call(
+        node,
+        |name| REGEX_1.is_match(name) && REGEX_2.is_match(name),
+        "a call whose name matches the regex `_` and matches the regex `(?:^| )[A-Z][A-Z0-9]*(?: |$)`",
+    )?;
+    let mut arguments = support::arguments(node, arguments);
+    let decoded = MacroHead {
+        name,
+        arguments: arguments.one_or_more(decode_binder, "a binder")?,
+        span: node.span,
+    };
+    arguments.finish()?;
+    Ok(decoded)
+}
+
+pub fn decode_quote(node: &Node) -> Result<Quote, DecodeError> {
+    let mut parts = support::call(node, "the call `QUOTE _`")?;
+    let decoded = Quote {
+        expression: parts
+            .word("QUOTE")?
+            .one(decode_expression, "an expression")?,
+        span: node.span,
+    };
+    parts.finish()?;
+    Ok(decoded)
+}
+
 pub fn decode_declared(node: &Node) -> Result<Declared, DecodeError> {
     decode_typed_head(node)
         .map(Declared::TypedHead)
@@ -855,7 +981,7 @@ fn decode_head_with_parameters(node: &Node) -> Result<Head, DecodeError> {
         |name| {
             !name.split(' ').any(anyx::is_keyword)
                 && REGEX_1.is_match(name)
-                && REGEX_2.is_match(name)
+                && REGEX_3.is_match(name)
         },
         "a call whose name has no keyword, matches the regex `_` and matches the regex `^(?:[^ :-][^ ]*|-|-[^ >][^ ]*|->[^ ]+|:[^ ]+)(?: (?:[^ :-][^ ]*|-|-[^ >][^ ]*|->[^ ]+|:[^ ]+))*$`",
     )?;
@@ -874,7 +1000,7 @@ fn decode_head_plain(node: &Node) -> Result<Head, DecodeError> {
         node,
         |name| {
             !name.split(' ').any(anyx::is_keyword)
-                && REGEX_3.is_match(name)
+                && REGEX_4.is_match(name)
                 && !name.split(' ').any(|word| word == "_")
         },
         "a call whose name has no keyword, matches the regex `^[^_]+$` and has no `_`",
@@ -956,6 +1082,8 @@ pub fn decode_expression(node: &Node) -> Result<Expression, DecodeError> {
     decode_expression_function_type(node)
         .or_else(|error| error.or(decode_expression_match(node)))
         .or_else(|error| error.or(decode_expression_ascription(node)))
+        .or_else(|error| error.or(decode_expression_unquote(node)))
+        .or_else(|error| error.or(decode_expression_macro_use(node)))
         .or_else(|error| error.or(decode_expression_call(node)))
         .or_else(|error| error.or(decode_expression_name(node)))
         .or_else(|error| error.or(decode_expression_implicit(node).map(Expression::Implicit)))
@@ -1037,13 +1165,39 @@ fn decode_expression_ascription(node: &Node) -> Result<Expression, DecodeError> 
     Ok(decoded)
 }
 
+fn decode_expression_unquote(node: &Node) -> Result<Expression, DecodeError> {
+    let mut parts = support::call(node, "the call `UNQUOTE _`")?;
+    let decoded = Expression::Unquote {
+        binder: parts.word("UNQUOTE")?.one(decode_binder, "a binder")?,
+        span: node.span,
+    };
+    parts.finish()?;
+    Ok(decoded)
+}
+
+fn decode_expression_macro_use(node: &Node) -> Result<Expression, DecodeError> {
+    let (name, arguments) = support::any_call(
+        node,
+        |name| REGEX_1.is_match(name) && REGEX_2.is_match(name) && REGEX_5.is_match(name),
+        "a call whose name matches the regex `_`, matches the regex `(?:^| )[A-Z][A-Z0-9]*(?: |$)` and matches the regex `^(?:_|[^MU ][^ ]*|M|M[^A ][^ ]*|U|U[^N ][^ ]*|MA|MA[^T ][^ ]*|UN|UN[^Q ][^ ]*|MAT|MAT[^C ][^ ]*|UNQ|UNQ[^U ][^ ]*|MATC|MATC[^H ][^ ]*|UNQU|UNQU[^O ][^ ]*|MATCH[^ ]+|UNQUO|UNQUO[^T ][^ ]*|UNQUOT|UNQUOT[^E ][^ ]*|UNQUOTE[^ ]+)(?: |$)`",
+    )?;
+    let mut arguments = support::arguments(node, arguments);
+    let decoded = Expression::MacroUse {
+        name,
+        arguments: arguments.one_or_more(decode_expression, "an expression")?,
+        span: node.span,
+    };
+    arguments.finish()?;
+    Ok(decoded)
+}
+
 fn decode_expression_call(node: &Node) -> Result<Expression, DecodeError> {
     let (name, arguments) = support::any_call(
         node,
         |name| {
             !name.split(' ').any(anyx::is_keyword)
                 && REGEX_1.is_match(name)
-                && REGEX_2.is_match(name)
+                && REGEX_3.is_match(name)
         },
         "a call whose name has no keyword, matches the regex `_` and matches the regex `^(?:[^ :-][^ ]*|-|-[^ >][^ ]*|->[^ ]+|:[^ ]+)(?: (?:[^ :-][^ ]*|-|-[^ >][^ ]*|->[^ ]+|:[^ ]+))*$`",
     )?;
@@ -1062,7 +1216,7 @@ fn decode_expression_name(node: &Node) -> Result<Expression, DecodeError> {
         node,
         |name| {
             !name.split(' ').any(anyx::is_keyword)
-                && REGEX_3.is_match(name)
+                && REGEX_4.is_match(name)
                 && !name.split(' ').any(|word| word == "_")
         },
         "a call whose name has no keyword, matches the regex `^[^_]+$` and has no `_`",
@@ -1156,7 +1310,7 @@ fn decode_pattern_name(node: &Node) -> Result<Pattern, DecodeError> {
         node,
         |name| {
             !name.split(' ').any(anyx::is_keyword)
-                && REGEX_3.is_match(name)
+                && REGEX_4.is_match(name)
                 && !name.split(' ').any(|word| word == "_")
         },
         "a call whose name has no keyword, matches the regex `^[^_]+$` and has no `_`",
@@ -1189,6 +1343,10 @@ pub const LAYOUT: &[support::LayoutRule] = &[
     },
     support::LayoutRule {
         words: &["FUNCTION", "IS"],
+        break_before: &["IS"],
+    },
+    support::LayoutRule {
+        words: &["MACRO", "IS"],
         break_before: &["IS"],
     },
     support::LayoutRule {

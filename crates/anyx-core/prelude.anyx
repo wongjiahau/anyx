@@ -4,6 +4,15 @@
 
 PUBLIC DATA Boolean WITH [true, false],
 
+## `IF (n) is zero THEN 1 ELSE n`: only the branch the condition picks is
+## evaluated.
+PUBLIC MACRO (IF (condition) THEN (yes) ELSE (no)) IS ⁽QUOTE (
+  MATCH (UNQUOTE (condition)) WITH [
+    WHEN true THEN ⁽UNQUOTE (yes),
+    WHEN false THEN ⁽UNQUOTE (no),
+  ]
+),
+
 ## The one value of a call that answers nothing more.
 PUBLIC DATA Nothing WITH [nothing],
 

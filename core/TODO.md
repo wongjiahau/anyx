@@ -584,12 +584,23 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
         counts down both sides, and on each type it compares.
       - Fuel works, but every part of the parser carries it.
 
+45. Macros, approved: `MACRO (IF (condition) THEN (yes) ELSE (no)) IS
+    ⁽QUOTE (...)`, with `UNQUOTE (name)` in the template. A call whose name
+    holds a keyword is a use, expanded when its file is loaded. (done)
+    - The prelude declares `IF`; `core/self-hosted/parser.anyx` uses it.
+    - Not hygienic yet: a name in a template means what it means at the
+      use, so a template's `true` can be captured, and a template that
+      binds a name could capture one in an argument. `LET` would be the
+      macro to test that with.
+    - An error inside an expansion points at the use, not the template.
+    - The grammar tells a use from `MATCH` and `UNQUOTE` with a regex that
+      spells out "not those words" letter by letter, as the generator's
+      names have no "not matching" condition. One would read better.
+
 ## Later
 
 - Record projections: each field of a record without parameters gets
   `id of (summary)`, defined by a `MATCH`, as an overload (step 24).
-- Macros: `MACRO`, `QUOTE`, `UNQUOTE`, with a call whose name holds a keyword
-  being a macro use.
 - Effects: monads as library types, or effect rows.
 - More universe levels, only if two prove too few, and whether `MATCH`
   stays in the core or becomes recursors.

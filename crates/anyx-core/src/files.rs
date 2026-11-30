@@ -7,7 +7,9 @@
 
 use crate::{
     kernel::{self, TypeChecker},
-    lowering, parser,
+    lowering,
+    macros::Macros,
+    parser,
 };
 use anyx::{Span, line_column};
 use std::{collections::HashMap, fmt};
@@ -31,6 +33,8 @@ pub struct Source {
 /// it uses, and the entry last.
 pub struct Files {
     pub sources: Vec<Source>,
+    /// Every file's macros. The sources hold their uses already expanded.
+    macros: Macros,
 }
 
 /// A loaded document, lowered and checked.
@@ -78,9 +82,22 @@ pub fn load<E: fmt::Display>(
         message: format!("{entry}: {error}"),
     })?;
     loader.visit(entry, text)?;
-    Ok(Files {
-        sources: loader.sources,
-    })
+    let mut sources = loader.sources;
+    let macros = Macros::collect(sources.iter().map(|source| &source.syntax))
+        .map_err(|error| macro_error(&sources, error))?;
+    let expanded = sources
+        .iter_mut()
+        .enumerate()
+        .try_for_each(|(index, source)| {
+            macros.expand_document(index, &source.uses, &mut source.syntax)
+        });
+    expanded.map_err(|error| macro_error(&sources, error))?;
+    Ok(Files { sources, macros })
+}
+
+fn macro_error(sources: &[Source], error: crate::macros::MacroError) -> Error {
+    let source = &sources[error.file];
+    render(&source.path, &source.text, error.span, error.message)
 }
 
 /// One file, `text`, known as `path`, using no other.
@@ -241,7 +258,15 @@ impl Files {
         &self,
         expression: &parser::Expression,
     ) -> Result<lowering::Term, lowering::LoweringError> {
-        lowering::lower_expression_in(&self.lowering_files(), expression)
+        let entry = self.sources.len() - 1;
+        let mut expression = expression.clone();
+        self.macros
+            .expand_expression(entry, &self.sources[entry].uses, &mut expression)
+            .map_err(|error| lowering::LoweringError {
+                span: error.span,
+                message: error.message,
+            })?;
+        lowering::lower_expression_in(&self.lowering_files(), &expression)
             .map_err(|error| error.error)
     }
 

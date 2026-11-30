@@ -64,6 +64,27 @@ FUNCTION a : Optional (Text) IS serve (sign in) with (anonymous),
 An argument with no type of its own, such as `[]`, says it with an
 ascription: `count ([] : List of (Text))`.
 
+## Macros
+
+A call whose name holds a keyword is a macro use. It is rewritten into the
+macro's template when its file is loaded, with each `UNQUOTE (name)` replaced
+by what the use wrote in that slot, so the checker never sees it. The
+prelude's `IF` is one:
+
+```
+PUBLIC MACRO (IF (condition) THEN (yes) ELSE (no)) IS ⁽QUOTE (
+  MATCH (UNQUOTE (condition)) WITH [
+    WHEN true THEN ⁽UNQUOTE (yes),
+    WHEN false THEN ⁽UNQUOTE (no),
+  ]
+),
+FUNCTION (a: Boolean) and (b: Boolean) : Boolean IS ⁽IF a THEN b ELSE false,
+```
+
+As a function, `IF` would evaluate both branches; as a macro, only the one
+its `MATCH` picks runs. A macro is named across files as a function is, and
+its template is read where it is used.
+
 ## Client and server
 
 A schema says what the server provides and what a client may call. This

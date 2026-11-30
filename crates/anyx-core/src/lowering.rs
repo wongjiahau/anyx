@@ -326,7 +326,7 @@ impl<'source> Resolver<'source> {
         };
         let text = |doc: &parser::Spanned<StringLiteral>| doc.value.value.trim().to_owned();
         let (doc, head) = match declaration {
-            parser::Declaration::Use(_) => return Ok(()),
+            parser::Declaration::Use(_) | parser::Declaration::Macro(_) => return Ok(()),
             parser::Declaration::Data(data) => (&data.doc, data.declared.head()),
             parser::Declaration::ServerData(data) => (&data.doc, data.declared.head()),
             parser::Declaration::Record(record) => (&record.doc, record.declared.head()),
@@ -402,7 +402,8 @@ impl<'source> Resolver<'source> {
         for declaration in &document.declaration {
             resolver.collect_docs(declaration)?;
             match declaration {
-                parser::Declaration::Use(_) => {}
+                // A macro's uses are expanded before lowering.
+                parser::Declaration::Use(_) | parser::Declaration::Macro(_) => {}
                 parser::Declaration::Data(data) => {
                     let signature = resolver
                         .declaration_signature(data.declared.head(), data.declared.result())?;
@@ -886,7 +887,8 @@ impl<'source> Resolver<'source> {
                     }
                     parser::Declaration::Record(_)
                     | parser::Declaration::ServerData(_)
-                    | parser::Declaration::Use(_) => {}
+                    | parser::Declaration::Use(_)
+                    | parser::Declaration::Macro(_) => {}
                 }
             }
         }
@@ -911,7 +913,7 @@ impl<'source> Resolver<'source> {
             for declaration in &file.document.declaration {
                 self.public = is_public(declaration);
                 match declaration {
-                    parser::Declaration::Use(_) => {}
+                    parser::Declaration::Use(_) | parser::Declaration::Macro(_) => {}
                     parser::Declaration::ServerData(data) => {
                         self.register(data.declared.head(), GlobalKind::Data)?;
                     }
@@ -1929,6 +1931,14 @@ impl<'source> Resolver<'source> {
             parser::Expression::Implicit(parameter) => {
                 return Err(implicit_misplaced(parameter.span));
             }
+            // Loading expands every macro use, and refuses a stray `UNQUOTE`.
+            parser::Expression::Unquote { span, .. }
+            | parser::Expression::MacroUse { span, .. } => {
+                return Err(LoweringError {
+                    span: *span,
+                    message: "a macro use is expanded when its file is loaded".to_owned(),
+                });
+            }
             parser::Expression::Number(number) => {
                 let too_large = || LoweringError {
                     span: number.span,
@@ -2133,6 +2143,7 @@ fn is_public(declaration: &parser::Declaration) -> bool {
         parser::Declaration::Record(record) => record.public.is_some(),
         parser::Declaration::Function(function) => function.public.is_some(),
         parser::Declaration::ServedFunction(function) => function.public.is_some(),
+        parser::Declaration::Macro(declared) => declared.public.is_some(),
     }
 }
 

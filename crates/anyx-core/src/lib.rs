@@ -4,6 +4,7 @@ mod diagnostics;
 pub mod files;
 pub mod kernel;
 pub mod lowering;
+mod macros;
 // Regenerate from the workspace root with:
 // cargo run -p anyx-generator --bin anyx-generate -- core/core.grammar.anyx > crates/anyx-core/src/parser.rs
 pub mod parser;

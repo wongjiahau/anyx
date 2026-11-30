@@ -11,6 +11,7 @@ declaration ⁽ONE OF [
   function,
   served function,
   server data,
+  macro,
 ],
 
 ## `USE "colours.anyx"`: the `PUBLIC` declarations of another file, by a
@@ -94,6 +95,25 @@ server data ⁽ANYFIX CALL [
   WORD "SERVER", WORD "DATA", declared,
 ],
 
+## `MACRO (IF (condition) THEN (yes) ELSE (no)) IS ⁽QUOTE (...)`: a call
+## whose name holds a keyword, rewritten into the quoted expression before it
+## is checked, with each `UNQUOTE (name)` replaced by what the call wrote in
+## that slot. So only the branch a `MATCH` picks is evaluated.
+macro ⁽ANYFIX CALL [
+  doc ⁽OPTIONAL ⁽LINE STRING,
+  public ⁽OPTIONAL ⁽WORD "PUBLIC",
+  WORD "MACRO", head ⁽macro head,
+  WORD "IS", template ⁽quote,
+] FORMAT [BREAK BEFORE WORD "IS"],
+
+## A name with a keyword in it, and a parameter name in each slot.
+macro head ⁽ANYFIX CALL [
+  NAME [MATCHING REGEX "_", MATCHING REGEX "(?:^| )[A-Z][A-Z0-9]*(?: |$)"],
+  ARGUMENTS ⁽ONE OR MORE ⁽binder,
+],
+
+quote ⁽ANYFIX CALL [WORD "QUOTE", expression],
+
 ## What a `DATA` or `RECORD` declares: its head, and what it is unless it is
 ## a `Type`.
 declared ⁽ONE OF [typed head, head],
@@ -144,6 +164,21 @@ expression ⁽ONE OF [
   ## `(red : Colour)`: `red`, checked against `Colour`, where nothing else
   ## says which overload of `red` is meant.
   ascription ⁽ANYFIX CALL [value ⁽expression, WORD ":", type ⁽expression],
+  ## `UNQUOTE (condition)`, only in a macro's template: what the use of the
+  ## macro wrote in that slot.
+  unquote ⁽ANYFIX CALL [WORD "UNQUOTE", binder],
+  ## A use of a macro: a call whose name holds a keyword, as
+  ## `IF (n) is (0) THEN 1 ELSE n`, that doesn't start with `MATCH`, which is
+  ## the core's own, or `UNQUOTE`. The last regex says its first word isn't
+  ## either, letter by letter, as a regex can't say "not".
+  macro use ⁽ANYFIX CALL [
+    NAME [
+      MATCHING REGEX "_",
+      MATCHING REGEX "(?:^| )[A-Z][A-Z0-9]*(?: |$)",
+      MATCHING REGEX "^(?:_|[^MU ][^ ]*|M|M[^A ][^ ]*|U|U[^N ][^ ]*|MA|MA[^T ][^ ]*|UN|UN[^Q ][^ ]*|MAT|MAT[^C ][^ ]*|UNQ|UNQ[^U ][^ ]*|MATC|MATC[^H ][^ ]*|UNQU|UNQU[^O ][^ ]*|MATCH[^ ]+|UNQUO|UNQUO[^T ][^ ]*|UNQUOT|UNQUOT[^E ][^ ]*|UNQUOTE[^ ]+)(?: |$)",
+    ],
+    ARGUMENTS ⁽ONE OR MORE ⁽expression,
+  ],
   ## A call of a function or constructor: `successor of (k)`, `_ plus _`.
   ## No word of its name is `:` or `->`, which an ascription and a function
   ## type hold.
