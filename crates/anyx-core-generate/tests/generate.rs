@@ -15,13 +15,45 @@ fn splits_the_served_handler_by_endpoint() {
     ));
     // The server refuses a credential that doesn't fit the endpoint.
     assert!(rust.contains("`credential` doesn't fit `list files`"));
-    // A constructor takes its type parameters from the function's result,
-    // so it isn't erased; a call's result is.
+    // `serve` compiles once per endpoint, with the endpoint's own types,
+    // so nothing is erased and no case is left for `unreachable!`.
     assert!(
-        rust.contains("None => { Reply::Unauthenticated },"),
+        rust.contains(
+            "pub async fn serve_list_files<S: Server>(server: &S, token_0: String) -> Reply<Vec<FileSummary>, Never> {"
+        ),
         "{rust}"
     );
-    assert!(rust.contains("erase(call_handle_"));
+    assert!(rust.contains(
+        "pub async fn serve_sign_in_password<S: Server>(server: &S, email_0: String, password_1: String) -> Reply<Session, SignInError> {"
+    ));
+    assert!(rust.contains("None => { Reply::Unauthenticated },"));
+    assert!(!rust.contains("erase"));
+    assert!(!rust.contains("Erased"));
+    assert!(!rust.contains("unreachable!"));
+}
+
+#[test]
+fn a_type_no_split_makes_concrete_is_refused() {
+    let error = anyx_core_generate::load(
+        "FUNCTION Texts of (n: Natural) : Type IS (MATCH n WITH [
+           WHEN zero THEN Nothing,
+           WHEN successor of (m) THEN List of (Texts of (m)),
+         ]),
+         CALLABLE FUNCTION names (n: Natural) : Texts of (n) IS (MATCH n WITH [
+           WHEN zero THEN nothing,
+           WHEN successor of (m) THEN [names (m)],
+         ]),",
+        "names.anyx",
+    )
+    .and_then(|schema| anyx_core_generate::rust(&schema))
+    .expect_err("refused");
+    assert!(
+        error
+            .message
+            .contains("`names _` is `CALLABLE`, so its type must be concrete"),
+        "{}",
+        error.message
+    );
 }
 
 #[test]

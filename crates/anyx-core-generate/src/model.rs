@@ -200,6 +200,9 @@ pub struct Split {
 
 pub struct Case {
     pub constructor: String,
+    /// Each parameter's value once the constructor is fixed, when an index
+    /// decides it.
+    pub solved: Vec<Option<Term>>,
     pub parameters: Vec<Argument>,
     pub result: Ty,
 }
@@ -906,6 +909,7 @@ impl Schema {
             .map_err(|error| error.to_string())?;
         Ok(Case {
             constructor: constructor.name.clone(),
+            solved: environment,
             parameters: arguments,
             result: self.ty(&normal, &[])?,
         })

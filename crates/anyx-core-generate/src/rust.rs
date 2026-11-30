@@ -26,7 +26,7 @@ pub fn rust(schema: &Schema) -> Result<String, Error> {
         if crate::model::is_prelude(&data.name) || data.opaque {
             continue;
         }
-        declare_type(schema, &mut out, data);
+        declare_type(schema, &mut out, data)?;
     }
     // Operations first: their calls decide the server methods of a
     // `SERVER` function split per use.
@@ -37,19 +37,23 @@ pub fn rust(schema: &Schema) -> Result<String, Error> {
         uses: Vec::new(),
     };
     let mut compiled = String::new();
+    let entries: Vec<&str> = schema
+        .entries()
+        .map(|function| function.name.as_str())
+        .collect();
     for function in schema.bodied() {
         if function.operation.is_some() {
             operations.operation(function)?;
-        } else if function.split.is_some() || plain(schema, function)? {
+        } else if function.split.is_some() {
+            // A split helper runs only specialized, inside an entry.
+            if entries.contains(&function.name.as_str()) {
+                operations.entry(function)?;
+            }
+        } else if plain(schema, function)? {
             declare_compiled(schema, &mut compiled, function)?;
         }
     }
     declare_server(schema, &mut out, &operations.uses)?;
-    for function in schema.served() {
-        if function.split.is_some() {
-            declare_dispatch(schema, &mut out, function)?;
-        }
-    }
     out.push_str(&compiled);
     out.push_str(&operations.out);
     declare_handle_request(schema, &mut out)?;
@@ -59,18 +63,9 @@ pub fn rust(schema: &Schema) -> Result<String, Error> {
 const PRELUDE: &str = r#"use serde::{Deserialize, Serialize};
 use serde::de::DeserializeOwned;
 
-/// A value whose type is only known at run time.
-pub type Erased = serde_json::Value;
-
 /// The type with no values.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Never {}
-
-/// Move a value to a type that spells some of its parameters as `Erased`.
-pub fn erase<T: Serialize, U: DeserializeOwned>(value: T) -> U {
-    serde_json::from_value(serde_json::to_value(value).expect("generated types serialize"))
-        .expect("an erased type reads what its value wrote")
-}
 
 /// Instants and durations travel as whole milliseconds.
 pub mod wire {
@@ -193,7 +188,17 @@ fn wire(ty: &Ty) -> Option<&'static str> {
     }
 }
 
-fn declare_type(schema: &Schema, out: &mut String, data: &crate::model::Data) {
+fn declare_type(schema: &Schema, out: &mut String, data: &crate::model::Data) -> Result<(), Error> {
+    for constructor in &data.constructors {
+        for (field, field_ty) in constructor.fields() {
+            if mentions_erased(field_ty) {
+                return Err(Error::new(format!(
+                    "`{}`'s field `{field}` has a type that depends on another field's value, which Rust can't spell",
+                    constructor.name
+                )));
+            }
+        }
+    }
     let mut generics = data.generics.clone();
     generics.extend(data.opaque_fields.iter().map(|opaque| pascal_case(opaque)));
     let generics = if generics.is_empty() {
@@ -251,7 +256,7 @@ fn declare_type(schema: &Schema, out: &mut String, data: &crate::model::Data) {
             field(out, field_name, field_ty, true);
         }
         out.push_str("}\n\n");
-        return;
+        return Ok(());
     }
     if serializable {
         out.push_str("#[serde(tag = \"kind\")]\n");
@@ -284,6 +289,7 @@ fn declare_type(schema: &Schema, out: &mut String, data: &crate::model::Data) {
         out.push_str("    },\n");
     }
     out.push_str("}\n\n");
+    Ok(())
 }
 
 /// Whether a field of `data` holds a `data` without a `Vec` between, so
@@ -415,7 +421,7 @@ fn declare_server(schema: &Schema, out: &mut String, uses: &[Use]) -> Result<(),
         if data.opaque {
             let _ = writeln!(
                 out,
-                "    /// `{}`: its values never leave the server, which chooses how to hold them.\n    type {};",
+                "    /// `{}`: its values never leave the server, which chooses how to hold them.\n    type {}: Clone;",
                 data.name,
                 type_name(&data.name)
             );
@@ -436,6 +442,17 @@ fn declare_server(schema: &Schema, out: &mut String, uses: &[Use]) -> Result<(),
             methods(schema, function)?
         };
         for method in methods {
+            if mentions_erased(&method.result)
+                || method
+                    .parameters
+                    .iter()
+                    .any(|(_, parameter_ty)| mentions_erased(parameter_ty))
+            {
+                return Err(Error::new(format!(
+                    "`{}` is `SERVER`, so its type must be concrete, but its `{}` method's type depends on an argument",
+                    function.name, method.name
+                )));
+            }
             let parameters: Vec<String> = unique(&method.parameters)
                 .iter()
                 .map(|(name, parameter_ty)| {
@@ -485,6 +502,19 @@ fn served_case_name(function: &Function, position: usize, constructor: &str) -> 
     )
 }
 
+/// The function an entry compiles to at one constructor of its split
+/// parameter: its name with that slot written as the constructor.
+/// The words before its first slot, then the constructor's:
+/// `serve sign in`.
+fn entry_name(function: &Function, constructor: &str) -> String {
+    let head = function
+        .name
+        .split_whitespace()
+        .take_while(|word| *word != "_");
+    let constructor = constructor.split_whitespace().filter(|word| *word != "_");
+    snake_case(&head.chain(constructor).collect::<Vec<_>>().join(" "))
+}
+
 /// Spell names as distinct identifiers.
 fn unique(parameters: &[(String, Ty)]) -> Vec<(String, Ty)> {
     let mut seen: Vec<String> = Vec::new();
@@ -528,10 +558,6 @@ fn constructor_pattern(schema: &Schema, constructor: &str, bindings: Option<&[St
     }
 }
 
-fn dispatch_name(function: &Function) -> String {
-    format!("call_{}", snake_case(&function.name))
-}
-
 /// The parameters a generated function takes: those not of `Type`.
 fn compiled_parameters(schema: &Schema, function: &Function) -> Result<Vec<String>, Error> {
     let mut parameters = Vec::new();
@@ -553,84 +579,6 @@ fn compiled_parameters(schema: &Schema, function: &Function) -> Result<Vec<Strin
 
 fn local_name(position: usize, name: &str) -> String {
     format!("{}_{position}", snake_case(name).trim_start_matches("r#"))
-}
-
-fn declare_dispatch(schema: &Schema, out: &mut String, function: &Function) -> Result<(), Error> {
-    let split = function
-        .split
-        .as_ref()
-        .expect("dispatch is for split functions");
-    let methods = methods(schema, function)?;
-    let _ = writeln!(
-        out,
-        "/// Calls `{}` by its implementation for the constructor of `{}`.\n\
-         #[allow(unused_variables, unreachable_patterns, irrefutable_let_patterns)]\n\
-         pub async fn {}<S: Server>(server: &S, {}) -> {} {{",
-        function.name,
-        function.parameters[split.position].name,
-        dispatch_name(function),
-        compiled_parameters(schema, function)?.join(", "),
-        ty(
-            schema,
-            &schema.erased_ty(function, None)?,
-            Context::Compiled
-        )
-    );
-    let _ = writeln!(
-        out,
-        "    match {} {{",
-        local_name(split.position, &function.parameters[split.position].name)
-    );
-    for (case, method) in split.cases.iter().zip(&methods) {
-        let mut arguments = Vec::new();
-        let mut fresh = 0;
-        let mut next = || {
-            fresh += 1;
-            format!("field_{fresh}")
-        };
-        let split_bindings: Vec<String> = schema
-            .constructor(&case.constructor)
-            .fields()
-            .map(|_| next())
-            .collect();
-        let _ = writeln!(
-            out,
-            "        {} => {{",
-            constructor_pattern(schema, &case.constructor, Some(&split_bindings))
-        );
-        for (position, argument) in case.parameters.iter().enumerate() {
-            match argument {
-                Argument::Split => arguments.extend(split_bindings.iter().cloned()),
-                Argument::Collapsed {
-                    constructor,
-                    fields,
-                } => {
-                    let bindings: Vec<String> = fields.iter().map(|_| next()).collect();
-                    let _ = writeln!(
-                        out,
-                        "            let {} = {} else {{ unreachable!(\"the checker proved `{}` fits `{}`\") }};",
-                        constructor_pattern(schema, constructor, Some(&bindings)),
-                        local_name(position, &function.parameters[position].name),
-                        function.parameters[position].name,
-                        constructor
-                    );
-                    arguments.extend(bindings);
-                }
-                Argument::Plain { .. } => {
-                    arguments.push(local_name(position, &function.parameters[position].name));
-                }
-                Argument::Erased | Argument::Solved(_) => {}
-            }
-        }
-        let _ = writeln!(
-            out,
-            "            erase(server.{}({}).await)\n        }}",
-            method.name,
-            arguments.join(", ")
-        );
-    }
-    out.push_str("    }\n}\n\n");
-    Ok(())
 }
 
 /// Whether a function's types are concrete, so it compiles as written. A
@@ -657,9 +605,6 @@ fn declare_compiled(schema: &Schema, out: &mut String, function: &Function) -> R
         schema,
         locals: Vec::new(),
         next: 0,
-        // A result that spells a parameter as `Erased` takes each value it
-        // can return through `erase`, which a concrete type fits.
-        erase_results: mentions_erased(&result),
         tail: true,
     };
     for (position, (binding, parameter)) in function
@@ -692,8 +637,6 @@ struct Compiler<'schema> {
     schema: &'schema Schema,
     locals: Vec<(BindingIdentifier, String)>,
     next: usize,
-    /// Whether a value the function returns goes through `erase`.
-    erase_results: bool,
     /// Whether the term being compiled is a value the function returns.
     tail: bool,
 }
@@ -710,9 +653,6 @@ impl Compiler<'_> {
         name
     }
 
-    /// A call's result is erased to the function's result. A constructor
-    /// isn't: Rust takes its type parameters from that result, and `erase`
-    /// would leave them unknown, as in `erase(Reply::Unauthenticated)`.
     fn term(&mut self, term: &lowering::Term) -> Result<String, String> {
         // An ascription only told the checker the type.
         if let lowering::Term::Annotated { term, .. } = term {
@@ -733,31 +673,7 @@ impl Compiler<'_> {
                 .ok_or_else(|| "a `{ }` value picked no record".to_string())?;
             return self.term(value);
         }
-        let compiled = self.term_as_written(term)?;
-        let constructs = matches!(
-            term,
-            lowering::Term::Global {
-                kind: lowering::GlobalKind::Constructor,
-                ..
-            }
-        ) || matches!(
-            term,
-            lowering::Term::Apply { function, .. } if matches!(
-                **function,
-                lowering::Term::Global { kind: lowering::GlobalKind::Constructor, .. }
-            )
-        );
-        Ok(
-            if self.tail
-                && self.erase_results
-                && !constructs
-                && !matches!(term, lowering::Term::Match { .. })
-            {
-                format!("erase({compiled})")
-            } else {
-                compiled
-            },
-        )
+        self.term_as_written(term)
     }
 
     /// A term inside another, whose value the function doesn't return as is.
@@ -874,28 +790,17 @@ impl Compiler<'_> {
                 }
                 let values = values.join(", ");
                 let separator = if values.is_empty() { "" } else { ", " };
-                Ok(match (&function.body, &function.split) {
-                    (None, Some(_)) => {
-                        format!(
-                            "{}(server{separator}{values}).await",
-                            dispatch_name(function)
-                        )
-                    }
-                    // A served result computed from an argument, such as
-                    // `List of (Shape of (fields))`, comes as JSON, which
-                    // `erase` reads as the type the call is in.
-                    (None, None)
-                        if self
-                            .schema
-                            .erased_ty(function, None)
-                            .is_ok_and(|result| mentions_erased(&result)) =>
-                    {
-                        format!("erase(server.{}({values}).await)", snake_case(name))
-                    }
-                    (None, None) => format!("server.{}({values}).await", snake_case(name)),
-                    (Some(_), _) => {
-                        format!("{}(server{separator}{values}).await", snake_case(name))
-                    }
+                let depends = function.split.is_some()
+                    || function.served_cases.is_some()
+                    || !plain(self.schema, function).map_err(|error| error.to_string())?;
+                if depends {
+                    return Err(format!(
+                        "`{name}`'s type depends on its arguments, so only a `CALLABLE` function calls it, compiled for the arguments it gives"
+                    ));
+                }
+                Ok(match &function.body {
+                    None => format!("server.{}({values}).await", snake_case(name)),
+                    Some(_) => format!("{}(server{separator}{values}).await", snake_case(name)),
                 })
             }
             GlobalKind::Data => Err(format!("the type `{name}` is not a value")),
@@ -973,13 +878,10 @@ fn construct(schema: &Schema, name: &str, values: &[String]) -> String {
     }
     let constructor = schema.constructor(name);
     let data = schema.data(&constructor.data);
-    // A field whose type follows from another, such as `Value of (table)
-    // at (column)`, is held as JSON.
     let fields: Vec<String> = constructor
         .fields()
         .zip(values)
         .map(|((field, field_ty), value)| match field_ty {
-            Ty::Erased => format!("{}: erase({value})", snake_case(field)),
             _ if recursive(&data.name, field_ty) => {
                 format!("{}: Box::new({value})", snake_case(field))
             }
@@ -998,26 +900,6 @@ fn construct(schema: &Schema, name: &str, values: &[String]) -> String {
             fields.join(", ")
         )
     }
-}
-
-/// A closed constructor tree, such as a solved index.
-fn closed_value(schema: &Schema, term: &Term) -> Result<String, Error> {
-    let (head, arguments) = spine(term);
-    let Term::Global(kernel::Global {
-        name,
-        kind: GlobalKind::Constructor,
-    }) = head
-    else {
-        return Err(Error::new("a solved value must be a constructor tree"));
-    };
-    let constructor = schema.constructor(name);
-    let mut values = Vec::new();
-    for (position, argument) in arguments.iter().enumerate() {
-        if !constructor.erased(position) {
-            values.push(closed_value(schema, argument)?);
-        }
-    }
-    Ok(construct(schema, name, &values))
 }
 
 fn declare_handle_request(schema: &Schema, out: &mut String) -> Result<(), Error> {
@@ -1064,7 +946,7 @@ fn declare_handle_request(schema: &Schema, out: &mut String) -> Result<(), Error
         );
         let _ = writeln!(
             arms,
-            "        {} => {{\n            let {split_local}: {} = decode(&arguments, {})?;\n            match &{split_local} {{",
+            "        {} => {{\n            let {split_local}: {} = decode(&arguments, {})?;\n            match {split_local} {{",
             quoted(&function.name),
             ty(
                 schema,
@@ -1074,44 +956,53 @@ fn declare_handle_request(schema: &Schema, out: &mut String) -> Result<(), Error
             quoted(&camel_case(split_name))
         );
         for case in &split.cases {
+            let mut fresh = 0;
+            let mut next = || {
+                fresh += 1;
+                format!("field_{fresh}")
+            };
+            let split_bindings: Vec<String> = schema
+                .constructor(&case.constructor)
+                .fields()
+                .map(|_| next())
+                .collect();
             let _ = writeln!(
                 arms,
                 "                {} => {{",
-                constructor_pattern(schema, &case.constructor, None)
+                constructor_pattern(schema, &case.constructor, Some(&split_bindings))
             );
             let mut values = Vec::new();
             for (position, argument) in case.parameters.iter().enumerate() {
                 let parameter = &function.parameters[position];
                 let local = local_name(position, &parameter.name);
                 match argument {
-                    Argument::Erased => continue,
+                    Argument::Erased | Argument::Solved(_) => continue,
                     Argument::Split => {
-                        values.push(format!("{split_local}.clone()"));
+                        values.extend(split_bindings.iter().cloned());
                         continue;
                     }
-                    Argument::Solved(value) => {
+                    Argument::Collapsed {
+                        constructor,
+                        fields,
+                    } => {
+                        let bindings: Vec<String> = fields.iter().map(|_| next()).collect();
                         let _ = writeln!(
                             arms,
-                            "                    let {local} = {};",
-                            closed_value(schema, value)?
-                        );
-                    }
-                    Argument::Collapsed { constructor, .. } => {
-                        let _ = writeln!(
-                            arms,
-                            "                    let {local}: {} = decode(&arguments, {})?;\n                    if !matches!({local}, {}) {{ return Err({}.to_string()); }}",
+                            "                    let {local}: {} = decode(&arguments, {})?;\n                    let {} = {local} else {{ return Err({}.to_string()); }};",
                             ty(
                                 schema,
                                 &schema.erased_ty(function, Some(position))?,
                                 Context::Compiled
                             ),
                             quoted(&camel_case(&parameter.name)),
-                            constructor_pattern(schema, constructor, None),
+                            constructor_pattern(schema, constructor, Some(&bindings)),
                             quoted(&format!(
                                 "`{}` doesn't fit `{}`",
                                 parameter.name, case.constructor
                             ))
                         );
+                        values.extend(bindings);
+                        continue;
                     }
                     Argument::Plain { fitting, .. } => {
                         let _ = writeln!(
@@ -1149,8 +1040,9 @@ fn declare_handle_request(schema: &Schema, out: &mut String) -> Result<(), Error
             }
             let _ = writeln!(
                 arms,
-                "                    Ok(serde_json::to_value({}(server, {}).await).expect(\"generated types serialize\"))\n                }}",
-                snake_case(&function.name),
+                "                    Ok(serde_json::to_value({}(server{}{}).await).expect(\"generated types serialize\"))\n                }}",
+                entry_name(function, &case.constructor),
+                if values.is_empty() { "" } else { ", " },
                 values.join(", ")
             );
         }
@@ -1381,6 +1273,9 @@ impl Operations<'_> {
             if function.per_use {
                 return self.use_served(function, arguments, locals);
             }
+            if let Some(split) = &function.split {
+                return self.call_split(function, split, arguments, locals);
+            }
             let mut method = snake_case(name);
             let mut skip = None;
             if let Some(served) = &function.served_cases {
@@ -1408,6 +1303,206 @@ impl Operations<'_> {
             return Ok(format!("server.{method}({}).await", values.join(", ")));
         }
         self.specialize(function, arguments, locals)
+    }
+
+    /// A call of a split `SERVER` function at a known constructor: its
+    /// method for that constructor, with the constructor's fields.
+    fn call_split(
+        &mut self,
+        function: &Function,
+        split: &crate::model::Split,
+        arguments: &[Term],
+        locals: &mut Locals,
+    ) -> Result<String, String> {
+        let known = |position: usize| -> Result<(String, Vec<Term>), String> {
+            let (head, fields) = spine(&arguments[position]);
+            match head {
+                Term::Global(kernel::Global {
+                    name,
+                    kind: GlobalKind::Constructor,
+                }) => Ok((name.clone(), fields)),
+                _ => Err(format!(
+                    "`{}` needs its `{}` known here, to pick its method",
+                    function.name, function.parameters[position].name
+                )),
+            }
+        };
+        let (constructor, _) = known(split.position)?;
+        let methods = methods(self.schema, function).map_err(|error| error.message)?;
+        let (case, method) = split
+            .cases
+            .iter()
+            .zip(&methods)
+            .find(|(case, _)| case.constructor == constructor)
+            .ok_or_else(|| format!("`{constructor}` has no method"))?;
+        let mut values = Vec::new();
+        for (position, argument) in case.parameters.iter().enumerate() {
+            match argument {
+                Argument::Split | Argument::Collapsed { .. } => {
+                    let (given, fields) = known(position)?;
+                    let schema_constructor = self.schema.constructor(&given);
+                    for (index, field) in fields.iter().enumerate() {
+                        if !schema_constructor.erased(index) {
+                            values.push(self.term(field, locals)?);
+                        }
+                    }
+                }
+                Argument::Plain { .. } => values.push(self.term(&arguments[position], locals)?),
+                Argument::Erased | Argument::Solved(_) => {}
+            }
+        }
+        Ok(format!(
+            "server.{}({}).await",
+            method.name,
+            values.join(", ")
+        ))
+    }
+
+    /// A `CALLABLE` function split on an indexed family, as `serve` on
+    /// `endpoint`: one function per constructor, compiled from the body
+    /// normalized with it, so every type is concrete.
+    fn entry(&mut self, function: &Function) -> Result<(), Error> {
+        let split = function.split.as_ref().expect("a split entry");
+        let body = function.kernel_body.as_ref().expect("an entry has a body");
+        for case in &split.cases {
+            let failed = |error: String| {
+                Error::new(format!(
+                    "`{}` at `{}`: {error}",
+                    function.name, case.constructor
+                ))
+            };
+            let refuse = |what: &str| {
+                failed(format!(
+                    "it is `CALLABLE`, so its types must be concrete once `{}` is fixed, but {what} isn't",
+                    function.parameters[split.position].name
+                ))
+            };
+            // Each parameter becomes a constructor of new locals, a new
+            // local, or a value the constructor fixes.
+            enum Slot {
+                Constructor(String, usize, usize),
+                Local(usize),
+                Closed(Term),
+            }
+            let mut names = Vec::new();
+            let mut parameters = Vec::new();
+            let mut slots = Vec::new();
+            for (position, argument) in case.parameters.iter().enumerate() {
+                let parameter = &function.parameters[position];
+                match argument {
+                    Argument::Split | Argument::Collapsed { .. } => {
+                        let constructor = match argument {
+                            Argument::Collapsed { constructor, .. } => constructor,
+                            _ => &case.constructor,
+                        };
+                        let mut tys: Vec<Ty> = match argument {
+                            Argument::Collapsed { fields, .. } => {
+                                fields.iter().map(|(_, ty)| ty.clone()).collect()
+                            }
+                            _ => self
+                                .schema
+                                .constructor(constructor)
+                                .fields()
+                                .map(|(_, ty)| ty.clone())
+                                .collect(),
+                        };
+                        tys.reverse();
+                        let first = names.len();
+                        for binder in &self.schema.constructor(constructor).binders {
+                            let name = local_name(names.len(), &binder.name);
+                            if binder.ty.is_some() {
+                                let field_ty = tys.pop().expect("a type per field");
+                                if !self.schema.concrete(&field_ty) {
+                                    return Err(refuse(&format!("`{}`", binder.name)));
+                                }
+                                parameters.push(format!(
+                                    "{name}: {}",
+                                    ty(self.schema, &field_ty, Context::Compiled)
+                                ));
+                            }
+                            names.push(name);
+                        }
+                        slots.push(Slot::Constructor(
+                            constructor.clone(),
+                            first,
+                            names.len() - first,
+                        ));
+                    }
+                    Argument::Plain {
+                        ty: parameter_ty, ..
+                    } => {
+                        if !self.schema.concrete(parameter_ty) {
+                            return Err(refuse(&format!("`{}`", parameter.name)));
+                        }
+                        let name = local_name(names.len(), &parameter.name);
+                        parameters.push(format!(
+                            "{name}: {}",
+                            ty(self.schema, parameter_ty, Context::Compiled)
+                        ));
+                        slots.push(Slot::Local(names.len()));
+                        names.push(name);
+                    }
+                    Argument::Solved(value) => slots.push(Slot::Closed(value.clone())),
+                    Argument::Erased => slots.push(Slot::Closed(
+                        case.solved[position]
+                            .clone()
+                            .ok_or_else(|| refuse(&format!("`{}`", parameter.name)))?,
+                    )),
+                }
+            }
+            if !self.schema.concrete(&case.result) {
+                return Err(refuse("its result"));
+            }
+            let depth = names.len();
+            let local = |level: usize| Term::Local(kernel::Index(depth - 1 - level));
+            let environment: Vec<Term> = slots
+                .into_iter()
+                .map(|slot| match slot {
+                    Slot::Constructor(name, first, count) => {
+                        let constructor = Term::Global(kernel::Global {
+                            name,
+                            kind: GlobalKind::Constructor,
+                        });
+                        if count == 0 {
+                            constructor
+                        } else {
+                            Term::Apply {
+                                function: Box::new(constructor),
+                                arguments: (first..first + count).map(local).collect(),
+                            }
+                        }
+                    }
+                    Slot::Local(level) => local(level),
+                    Slot::Closed(term) => term,
+                })
+                .collect();
+            let normal = self
+                .schema
+                .checker
+                .normalize_open(body, &environment, depth)
+                .map_err(|error| failed(error.to_string()))?;
+            let mut locals = Locals {
+                names,
+                asynchronous: true,
+                next: 0,
+            };
+            let compiled = self.term(&normal, &mut locals).map_err(failed)?;
+            let doc = self.schema.doc(&case.constructor).map_or_else(
+                || format!("`{}` at `{}`.", function.name, case.constructor),
+                str::to_owned,
+            );
+            let _ = writeln!(
+                self.out,
+                "{}#[allow(unused_variables, unreachable_patterns, unused_parens, clippy::redundant_clone)]\n\
+                 pub async fn {}<S: Server>(server: &S{}{}) -> {} {{\n    {compiled}\n}}\n",
+                doc_lines(&doc, ""),
+                entry_name(function, &case.constructor),
+                if parameters.is_empty() { "" } else { ", " },
+                parameters.join(", "),
+                ty(self.schema, &case.result, Context::Compiled)
+            );
+        }
+        Ok(())
     }
 
     /// A call of a `SERVER` function split per use: the arguments known
@@ -1658,7 +1753,10 @@ impl Operations<'_> {
             locals.names.truncate(scope);
             arms.push(format!("{pattern} => {{ {setup}{result} }}"));
         }
-        arms.push("_ => unreachable!(\"the checker ruled this case out\")".into());
+        // Rust checks a match that names every constructor is exhaustive.
+        if lists || !self.covers(cases) {
+            arms.push("_ => unreachable!(\"the checker ruled this case out\")".into());
+        }
         let subject = if lists {
             format!("{compiled}.split_first()")
         } else {
@@ -1668,6 +1766,37 @@ impl Operations<'_> {
             "match {subject} {{\n        {}\n    }}",
             arms.join(",\n        ")
         ))
+    }
+
+    /// Whether the cases name every constructor of one data type, each with
+    /// bindings for its fields, or one is a binding.
+    fn covers(&self, cases: &[kernel::Case]) -> bool {
+        let mut named = Vec::new();
+        for case in cases {
+            match &case.pattern {
+                kernel::Pattern::Binding => return true,
+                kernel::Pattern::Constructor {
+                    candidates,
+                    arguments,
+                    ..
+                } => {
+                    if !arguments
+                        .iter()
+                        .all(|argument| matches!(argument, kernel::Pattern::Binding))
+                    {
+                        return false;
+                    }
+                    named.extend(candidates.iter().map(String::as_str));
+                }
+            }
+        }
+        self.schema.datas.iter().any(|data| {
+            !data.constructors.is_empty()
+                && data
+                    .constructors
+                    .iter()
+                    .all(|constructor| named.contains(&constructor.name.as_str()))
+        })
     }
 
     /// A list's case, matched on `split_first`: the pattern, and the

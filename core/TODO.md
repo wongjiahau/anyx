@@ -519,7 +519,10 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
     - A type the generator can't make concrete, as `Tuple of (n)` for an
       unknown `Natural`, is refused rather than generated through `erase`:
       the user wants every generated line checked by the host's compiler.
-    - `Erased`, `erase` and the dispatch functions go.
+    - `Erased`, `erase` and the dispatch functions go. A `MATCH` that names
+      every constructor needs no `_ => unreachable!` arm. A `SERVER DATA`
+      is `type Account: Clone`, since a compiled body may use a value
+      twice. (done)
 
 ## Later
 

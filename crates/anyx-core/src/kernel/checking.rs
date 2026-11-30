@@ -571,6 +571,25 @@ impl TypeChecker {
         self.definitions.read_back(&value, environment.len())
     }
 
+    /// `term`, in scope of one parameter per entry of `environment`,
+    /// normalized in a scope of `depth` fresh locals: each entry is a term
+    /// in that scope, so a parameter may become a constructor of new
+    /// locals, as a split does.
+    pub fn normalize_open(
+        &self,
+        term: &Term,
+        environment: &[Term],
+        depth: usize,
+    ) -> Result<Term, EvaluationError> {
+        let fresh: Vec<_> = (0..depth).map(fresh_local).collect();
+        let values = environment
+            .iter()
+            .map(|supplied| self.definitions.evaluate(supplied, &fresh))
+            .collect::<Result<Vec<_>, _>>()?;
+        let value = self.definitions.evaluate(term, &values)?;
+        self.definitions.read_back(&value, depth)
+    }
+
     fn scope(&self) -> Scope<'_> {
         Scope {
             globals: &self.globals,
