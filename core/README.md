@@ -66,10 +66,9 @@ ascription: `count ([] : List of (Text))`.
 
 ## Macros
 
-A call whose name holds a keyword is a macro use. It is rewritten into the
-macro's template when its file is loaded, with each `UNQUOTE (name)` replaced
-by what the use wrote in that slot, so the checker never sees it. The
-prelude's `IF` is one:
+A call whose name holds a keyword is a macro use. It is lowered as the
+macro's template, with each `UNQUOTE (name)` standing for what the use wrote
+in that slot, so the checker never sees it. The prelude's `IF` is one:
 
 ```
 PUBLIC MACRO (IF (condition) THEN (yes) ELSE (no)) IS ⁽QUOTE (
@@ -82,8 +81,13 @@ FUNCTION (a: Boolean) and (b: Boolean) : Boolean IS ⁽IF a THEN b ELSE false,
 ```
 
 As a function, `IF` would evaluate both branches; as a macro, only the one
-its `MATCH` picks runs. A macro is named across files as a function is, and
-its template is read where it is used.
+its `MATCH` picks runs. A macro is named across files as a function is.
+
+Macros are hygienic: a template means what it would mean in the file that
+declares the macro, and an argument what it would mean at the use. A name
+the template binds, such as `first` in `WHEN successor of (first)`, can't
+capture an argument's `first`, and a local at the use can't capture a name
+in the template. A template may name what its file doesn't make `PUBLIC`.
 
 ## Client and server
 

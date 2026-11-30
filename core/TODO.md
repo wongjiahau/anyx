@@ -586,13 +586,12 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
 
 45. Macros, approved: `MACRO (IF (condition) THEN (yes) ELSE (no)) IS
     ⁽QUOTE (...)`, with `UNQUOTE (name)` in the template. A call whose name
-    holds a keyword is a use, expanded when its file is loaded. (done)
+    holds a keyword is a use, lowered as the template. (done)
     - The prelude declares `IF`; `core/self-hosted/parser.anyx` uses it.
-    - Not hygienic yet: a name in a template means what it means at the
-      use, so a template's `true` can be captured, and a template that
-      binds a name could capture one in an argument. `LET` would be the
-      macro to test that with.
-    - An error inside an expansion points at the use, not the template.
+    - Hygienic: lowering resolves the template in the scope of the file
+      declaring the macro, and each `UNQUOTE` in the scope of the use.
+    - A name error in a template points into the template; a type error
+      in an expansion points at the function using it.
     - The grammar tells a use from `MATCH` and `UNQUOTE` with the
       generator's `NOT MATCHING REGEX`.
 

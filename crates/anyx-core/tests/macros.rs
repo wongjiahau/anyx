@@ -1,7 +1,7 @@
 //! Macros: a call whose name holds a keyword is rewritten into its macro's
-//! template before it is checked.
+//! template when it is lowered, hygienically.
 
-use anyx_core::files;
+use anyx_core::{files, kernel::Term, parser, parser::support};
 
 const UNLESS: &str = "
 MACRO (UNLESS (condition) THEN (yes) ELSE (no)) IS ⁽QUOTE (
@@ -100,4 +100,91 @@ fn a_macro_is_named_like_a_function_across_files() {
     )
     .unwrap_err();
     assert!(error.contains("without `PUBLIC`"), "{error}");
+}
+
+/// `expression`, in the last of the files `read` gives, evaluated.
+fn evaluate(read: impl Fn(&str) -> Result<String, String>, expression: &str) -> Term {
+    let files = files::load("main.anyx", |path: &str| read(path))
+        .unwrap_or_else(|error| panic!("{}", error.message));
+    let checker = files
+        .check()
+        .unwrap_or_else(|error| panic!("{}", error.message))
+        .checker;
+    let parsed = support::parse(expression, |nodes| {
+        let mut expressions = support::document(nodes);
+        let expression = expressions.one(parser::decode_expression, "an expression")?;
+        expressions.finish()?;
+        Ok(expression)
+    });
+    let expression = parsed.document.unwrap_or_else(|_| panic!("{expression}"));
+    let lowered = files
+        .lower_expression(&expression)
+        .unwrap_or_else(|error| panic!("{}", error.message));
+    let term = Term::try_from(&lowered).unwrap();
+    checker.normalize(&term).unwrap()
+}
+
+fn one_file(source: &str) -> impl Fn(&str) -> Result<String, String> + '_ {
+    move |path| match path {
+        "main.anyx" => Ok(source.to_owned()),
+        _ => Err(format!("no file `{path}`")),
+    }
+}
+
+#[test]
+fn a_name_the_template_binds_does_not_capture_one_in_an_argument() {
+    // The template binds `first` around the argument `value`; the use
+    // passes its own `first` there. Captured, `pick 7 3` would be 2.
+    let source = "
+MACRO (UNLESS ZERO (n) THEN (value)) IS ⁽QUOTE (
+  MATCH (UNQUOTE (n)) WITH [
+    WHEN zero THEN zero,
+    WHEN successor of (first) THEN ⁽UNQUOTE (value),
+  ]
+),
+FUNCTION pick (first: Natural) (second: Natural) : Natural IS ⁽UNLESS ZERO (second) THEN first,
+";
+    assert_eq!(
+        evaluate(one_file(source), "pick 7 3"),
+        evaluate(one_file(source), "7")
+    );
+}
+
+#[test]
+fn a_name_at_the_use_does_not_capture_one_in_the_template() {
+    // The template means the function `ten`; the use has a local `ten`.
+    let source = "
+FUNCTION ten : Natural IS 10,
+FUNCTION (a: Natural) plus (b: Natural) : Natural IS ⁽MATCH a WITH [
+  WHEN zero THEN b,
+  WHEN successor of (k) THEN successor of ((k) plus (b)),
+],
+MACRO (TEN MORE THAN (n)) IS ⁽QUOTE ((UNQUOTE (n)) plus (ten)),
+FUNCTION more (ten: Natural) : Natural IS ⁽TEN MORE THAN (ten),
+";
+    assert_eq!(
+        evaluate(one_file(source), "more 1"),
+        evaluate(one_file(source), "11")
+    );
+}
+
+#[test]
+fn a_template_names_what_the_file_declaring_the_macro_names() {
+    // `ten` isn't `PUBLIC`, yet the template, read in `ten.anyx`, names it.
+    let read = |path: &str| match path {
+        "main.anyx" => Ok("USE \"ten.anyx\",
+FUNCTION eleven : Natural IS ⁽TEN AFTER (1),"
+            .to_owned()),
+        "ten.anyx" => Ok("
+FUNCTION ten : Natural IS 10,
+FUNCTION (a: Natural) plus (b: Natural) : Natural IS ⁽MATCH a WITH [
+  WHEN zero THEN b,
+  WHEN successor of (k) THEN successor of ((k) plus (b)),
+],
+PUBLIC MACRO (TEN AFTER (n)) IS ⁽QUOTE ((UNQUOTE (n)) plus (ten)),
+"
+        .to_owned()),
+        _ => Err(format!("no file `{path}`")),
+    };
+    assert_eq!(evaluate(read, "eleven"), evaluate(one_file(""), "11"));
 }

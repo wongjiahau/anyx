@@ -1,6 +1,6 @@
 //! Name resolution and lowering from the generated syntax tree.
 
-use crate::{kernel, parser};
+use crate::{kernel, macros, parser};
 use anyx::{Span, StringLiteral};
 use std::{
     collections::{HashMap, HashSet},
@@ -697,6 +697,22 @@ struct Resolver<'source> {
     /// The implicit parameters found so far in the type of the declaration
     /// parameter being lowered; `None` where none may be declared.
     implicit_scope: Option<Vec<Parameter>>,
+    /// Every file's macros, by name.
+    macros: HashMap<&'source str, Vec<macros::Declared<'source>>>,
+    /// The macro use whose template is being lowered, if any.
+    expansion: Option<Box<Expansion<'source>>>,
+}
+
+/// A macro use whose template is being lowered: what its `UNQUOTE`s stand
+/// for, and the scope of the use, to lower them in. While the template is
+/// lowered, the resolver holds the scope of the file declaring the macro.
+struct Expansion<'source> {
+    name: &'source str,
+    slots: HashMap<&'source str, &'source parser::Expression>,
+    file: usize,
+    locals: Vec<(&'source str, BindingIdentifier)>,
+    /// The use being expanded where this use is written.
+    outer: Option<Box<Expansion<'source>>>,
 }
 
 /// What a record entry is known by.
@@ -823,6 +839,13 @@ impl<'source> Resolver<'source> {
     fn register_files(&mut self, files: &[File<'source>]) -> Result<(), LoweringError> {
         self.paths = files.iter().map(|file| file.path).collect();
         self.uses = files.iter().map(|file| file.uses).collect();
+        self.macros = macros::collect(files.iter().map(|file| file.document)).map_err(|error| {
+            self.file = error.file;
+            LoweringError {
+                span: error.span,
+                message: error.message,
+            }
+        })?;
         // The kernel's built-in types, which it checks before the file.
         for data in kernel::BUILT_IN {
             self.globals.insert(data, GlobalKind::Data);
@@ -1931,14 +1954,10 @@ impl<'source> Resolver<'source> {
             parser::Expression::Implicit(parameter) => {
                 return Err(implicit_misplaced(parameter.span));
             }
-            // Loading expands every macro use, and refuses a stray `UNQUOTE`.
-            parser::Expression::Unquote { span, .. }
-            | parser::Expression::MacroUse { span, .. } => {
-                return Err(LoweringError {
-                    span: *span,
-                    message: "a macro use is expanded when its file is loaded".to_owned(),
-                });
-            }
+            parser::Expression::MacroUse {
+                name, arguments, ..
+            } => self.macro_use(name, arguments)?,
+            parser::Expression::Unquote { binder, span } => self.unquote(binder, *span)?,
             parser::Expression::Number(number) => {
                 let too_large = || LoweringError {
                     span: number.span,
@@ -2070,6 +2089,94 @@ impl<'source> Resolver<'source> {
                 body: Box::new(term),
             };
         }
+        Ok(term)
+    }
+
+    /// The template of the macro `name` names, in the scope of the file
+    /// declaring it, with each `UNQUOTE` standing for one of `arguments`.
+    /// On an error the scope isn't restored, so the error is reported in
+    /// the file it is in.
+    fn macro_use(
+        &mut self,
+        name: &'source parser::CallName,
+        arguments: &'source [parser::Expression],
+    ) -> Result<Term, LoweringError> {
+        let error = |message| LoweringError {
+            span: name.span,
+            message,
+        };
+        let Some(declared) = self.macros.get(name.text.as_str()) else {
+            return Err(error(format!(
+                "no macro is called `{}`: a call whose name holds a keyword is a macro use",
+                name.text
+            )));
+        };
+        let Some(found) = declared.iter().find(|declared| {
+            declared.file == self.file
+                || (declared.public && self.uses[self.file].contains(&declared.file))
+        }) else {
+            return Err(error(format!(
+                "the macro `{}` is declared in a file this one doesn't `USE`, or without `PUBLIC`",
+                name.text
+            )));
+        };
+        let (file, declaration) = (found.file, found.declaration);
+        let mut outer = self.expansion.as_deref();
+        while let Some(expansion) = outer {
+            if expansion.name == name.text {
+                return Err(error(format!(
+                    "`{}` uses itself in its template",
+                    name.text
+                )));
+            }
+            outer = expansion.outer.as_deref();
+        }
+        let slots = declaration
+            .head
+            .arguments
+            .iter()
+            .map(|binder| binder.name.value.as_str())
+            .zip(arguments)
+            .collect();
+        self.expansion = Some(Box::new(Expansion {
+            name: &name.text,
+            slots,
+            file: self.file,
+            locals: std::mem::take(&mut self.locals),
+            outer: self.expansion.take(),
+        }));
+        self.file = file;
+        let term = self.term(&declaration.template.expression)?;
+        let expansion = self.expansion.take().expect("the use being expanded");
+        self.file = expansion.file;
+        self.locals = expansion.locals;
+        self.expansion = expansion.outer;
+        Ok(term)
+    }
+
+    /// What the use being expanded wrote for `binder`, in the scope of the
+    /// use.
+    fn unquote(
+        &mut self,
+        binder: &'source parser::Binder,
+        span: Span,
+    ) -> Result<Term, LoweringError> {
+        let Some(mut expansion) = self.expansion.take() else {
+            return Err(LoweringError {
+                span,
+                message: "`UNQUOTE` goes only in a macro's template".to_owned(),
+            });
+        };
+        let argument = expansion.slots[binder.name.value.as_str()];
+        let template_file = std::mem::replace(&mut self.file, expansion.file);
+        let template_locals =
+            std::mem::replace(&mut self.locals, std::mem::take(&mut expansion.locals));
+        self.expansion = expansion.outer.take();
+        let term = self.term(argument)?;
+        expansion.outer = self.expansion.take();
+        expansion.locals = std::mem::replace(&mut self.locals, template_locals);
+        self.file = template_file;
+        self.expansion = Some(expansion);
         Ok(term)
     }
 
