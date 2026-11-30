@@ -26,6 +26,11 @@ pub struct Overlap<'a> {
     /// Each call with groups, by its address, as a `ONE OF` of the ways of
     /// writing it. They are kept, so that their addresses stay the same.
     expanded: HashMap<usize, Rc<Pattern>>,
+    /// Each pair's overlap, once found. A `false` found while a recursive
+    /// pair was cut short isn't kept, since it may hold only on that path.
+    found: HashMap<(usize, usize), bool>,
+    /// How many times a recursive pair has been cut short.
+    cut: usize,
 }
 
 /// One step of a sequence: a name word of a call, or a node.
@@ -87,6 +92,8 @@ impl<'a> Overlap<'a> {
             active: Vec::new(),
             covering: Vec::new(),
             expanded: HashMap::new(),
+            found: HashMap::new(),
+            cut: 0,
         }
     }
 
@@ -218,12 +225,20 @@ impl<'a> Overlap<'a> {
             std::ptr::from_ref(a) as usize,
             std::ptr::from_ref(b) as usize,
         );
+        if let Some(overlap) = self.found.get(&key) {
+            return *overlap;
+        }
         if self.active.contains(&key) {
+            self.cut += 1;
             return false;
         }
+        let cut = self.cut;
         self.active.push(key);
         let overlap = self.compare(a, b);
         self.active.pop();
+        if overlap || self.cut == cut {
+            self.found.insert(key, overlap);
+        }
         overlap
     }
 
