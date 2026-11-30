@@ -487,6 +487,26 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
         operations are checked.
       - Poentaro's `serve` still compiles the old way, through `erase`.
 
+40. Time and arithmetic in the prelude, replacing step 34's mapping by
+    name for any `Instant` or `Duration`.
+    - `_ * _` and `_ + _` on `Natural` are kernel built-ins, computed when
+      both arguments are literals, as `successor of` is; a call with an
+      unknown argument stays stuck. Recursion on `successor of` would take
+      600,000 steps for `10 minutes`. They compute what the recursive
+      definitions would, so they add no equality and no value.
+    - The prelude declares `RECORD Instant WITH [milliseconds since epoch
+      (milliseconds: Integer)]` and `RECORD Duration WITH [(milliseconds:
+      Natural) milliseconds]`, real data, which the generators map to their
+      time types. One representation, so `30 seconds` and `30000
+      milliseconds` are the same value.
+    - `30 seconds` and `1 hours 30 minutes` are one function of four
+      optional parts, `[(h: Natural) hours DEFAULT 0 hours]` and so on,
+      whose body is `{ h * 3600000₎ + (m * 60000)₎ + (s * 1000)₎ + ms₎
+      milliseconds }`.
+    - The job config drops its own `Duration` and keeps `waiting (30
+      seconds)`; Poentaro drops its `DATA Instant WITH []` and `DATA
+      Duration WITH []`.
+
 ## Later
 
 - Record projections: each field of a record without parameters gets
