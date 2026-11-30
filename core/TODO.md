@@ -499,13 +499,13 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
       Natural) milliseconds]`, real data, which the generators map to their
       time types. One representation, so `30 seconds` and `30000
       milliseconds` are the same value.
-    - `30 seconds` and `1 hours 30 minutes` are one function of four
-      optional parts, `[(h: Natural) hours DEFAULT 0 hours]` and so on,
-      whose body is `{ h * 3600000₎ + (m * 60000)₎ + (s * 1000)₎ + ms₎
-      milliseconds }`.
+    - `30 seconds`, `1 hours 30 minutes` and `2 weeks` are one function of
+      six optional parts, `[(w: Natural) weeks DEFAULT 0 weeks]` through
+      milliseconds, whose body sums them with `₎`: `{ w * 604800000₎ +
+      (d * 86400000)₎ + ... + ms₎ milliseconds }`.
     - The job config drops its own `Duration` and keeps `waiting (30
       seconds)`; Poentaro drops its `DATA Instant WITH []` and `DATA
-      Duration WITH []`.
+      Duration WITH []`; fd drops its `Age` and `Moment`. (done)
 
 ## Later
 
