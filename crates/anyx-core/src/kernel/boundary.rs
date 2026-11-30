@@ -134,6 +134,70 @@ fn fits(
             })
 }
 
+/// The first `SERVER` name `term` reaches, by name or through the fields
+/// of the data it names, with the data it goes through, outermost first.
+pub(super) fn reached(
+    term: &Term,
+    server: &HashSet<&str>,
+    families: &Families,
+    normalize: &Normalize,
+    seen: &mut Vec<String>,
+) -> Option<(String, Vec<String>)> {
+    if let Some(found) = mentioned(term, server) {
+        return Some((found.to_owned(), Vec::new()));
+    }
+    for data in named_data(term) {
+        if seen.iter().any(|name| name == data) {
+            continue;
+        }
+        seen.push(data.to_owned());
+        let Some((constructors, _)) = families.data.get(data) else {
+            continue;
+        };
+        for constructor in *constructors {
+            for (position, field) in constructor.parameter_types.iter().enumerate() {
+                let Some(field) = normalize(field, position) else {
+                    continue;
+                };
+                if let Some((found, mut through)) =
+                    reached(&field, server, families, normalize, seen)
+                {
+                    through.insert(0, data.to_owned());
+                    return Some((found, through));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// The data types a term names.
+fn named_data(term: &Term) -> Vec<&str> {
+    match term {
+        Term::Global(Global {
+            name,
+            kind: GlobalKind::Data,
+        }) => vec![name.as_str()],
+        Term::Apply {
+            function,
+            arguments,
+        } => {
+            let mut names = named_data(function);
+            names.extend(arguments.iter().flat_map(named_data));
+            names
+        }
+        Term::FunctionType {
+            parameter_type,
+            result,
+        } => {
+            let mut names = named_data(parameter_type);
+            names.extend(named_data(result));
+            names
+        }
+        _ => Vec::new(),
+    }
+}
+
 /// The first `SERVER` name `term` mentions.
 pub(super) fn mentioned<'term>(term: &'term Term, server: &HashSet<&str>) -> Option<&'term str> {
     match term {

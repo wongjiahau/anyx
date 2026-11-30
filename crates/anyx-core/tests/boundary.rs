@@ -88,3 +88,21 @@ fn a_callable_type_cant_mention_the_server() {
 fn a_function_without_a_body_says_server() {
     assert!(check("FUNCTION read (path: Text) : Text,").is_err());
 }
+
+#[test]
+fn a_callable_type_cant_reach_the_server_through_a_field() {
+    let error = check(
+        "SERVER DATA Account,
+         SERVER FUNCTION anyone : Account,
+         RECORD Profile WITH [named (name: Text), as (account: Account)],
+         DATA Answer WITH [(profile: Profile) found, nobody found],
+         CALLABLE FUNCTION me : Answer IS nobody found,",
+    )
+    .unwrap_err();
+    assert!(
+        error.contains(
+            "`Account` is `SERVER`, so the type of `me`, which is `CALLABLE`, can't reach it, as it does through `Answer`, then `Profile`"
+        ),
+        "{error}"
+    );
+}

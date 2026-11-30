@@ -198,10 +198,12 @@ pub enum DeclarationCheckingError {
     /// A `SERVER` function whose type has no evident value: it could prove
     /// anything, as `SERVER FUNCTION oops : Never` would.
     ServerFunctionMayBeEmpty(String),
-    /// A `CALLABLE` function's type names something `SERVER`.
+    /// A `CALLABLE` function's type reaches something `SERVER`, by name
+    /// or through the fields of the data in `through`.
     CallableMentionsServer {
         name: String,
         server: String,
+        through: Vec<String>,
     },
     /// Two overloads of `name` don't differ in a named type at any position.
     OverloadsClash {
@@ -244,9 +246,22 @@ impl fmt::Display for DeclarationCheckingError {
                 formatter,
                 "`{name}` is `SERVER`, so its type must evidently have a value, reading each `SERVER` type as having one"
             ),
-            Self::CallableMentionsServer { name, server } => write!(
+            Self::CallableMentionsServer {
+                name,
+                server,
+                through,
+            } if through.is_empty() => write!(
                 formatter,
                 "`{server}` is `SERVER`, so the type of `{name}`, which is `CALLABLE`, can't mention it"
+            ),
+            Self::CallableMentionsServer {
+                name,
+                server,
+                through,
+            } => write!(
+                formatter,
+                "`{server}` is `SERVER`, so the type of `{name}`, which is `CALLABLE`, can't reach it, as it does through `{}`",
+                through.join("`, then `")
             ),
             Self::OverloadsClash {
                 name,
@@ -364,13 +379,16 @@ impl TypeChecker {
                 .enumerate()
                 .chain([(signature.parameter_types.len(), &signature.result)]);
             for (depth, ty) in types {
-                if let Some(found) = normalize(ty, depth)
-                    .as_ref()
-                    .and_then(|ty| boundary::mentioned(ty, &server))
+                let Some(ty) = normalize(ty, depth) else {
+                    continue;
+                };
+                if let Some((found, through)) =
+                    boundary::reached(&ty, &server, &families, &normalize, &mut Vec::new())
                 {
                     return Err(DeclarationCheckingError::CallableMentionsServer {
                         name: signature.name.clone(),
-                        server: found.to_owned(),
+                        server: found,
+                        through,
                     });
                 }
             }

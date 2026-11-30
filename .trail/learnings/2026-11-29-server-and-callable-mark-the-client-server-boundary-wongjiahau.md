@@ -18,8 +18,10 @@ src: agent
 - Two rules keep the boundary sound. A `SERVER` function's type must be
   evidently inhabited, reading each `SERVER` type as having one value, as
   Lean's `opaque` asks. Otherwise `SERVER FUNCTION oops : Never` proves
-  anything. And a `CALLABLE` type can't mention anything `SERVER` once
-  aliases unfold; its body may.
+  anything. And a `CALLABLE` type can't reach anything `SERVER` once
+  aliases unfold, by name or through the fields of the data it names,
+  however deep; its body may. Checking only names let `Account` leak
+  inside a `Profile` record.
 - Operation files, as GraphQL documents or sqlc queries: a file that `USE`s
   a schema and declares `CALLABLE` functions. An operation's type must be
   concrete once normalized, so the client knows it without the values it
