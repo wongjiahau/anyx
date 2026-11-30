@@ -1,0 +1,485 @@
+## The anyx surface parser, written in the anyx core: characters in, the tree
+## of runs and groups `crates/anyx` builds out. A first pass (step 44 of
+## `core/TODO.md`): no trivia, comments, strings, spans or error messages,
+## and only decimal numbers.
+
+## ---------------------------------------------------------------------------
+## Characters, as the parser tells them apart. The host reads text into these:
+## the core has no way to look inside a `Text`.
+
+DATA Bracket WITH [parenthesis, square bracket, brace],
+
+DATA Character WITH [
+  comma,
+  ## `₎`: groups what comes before it.
+  left group,
+  ## `⁽`: groups what comes after it.
+  right group,
+  opening (bracket: Bracket),
+  closing (bracket: Bracket),
+  ## Any whitespace.
+  space,
+  ## A letter or `_`, by its code point.
+  letter (code: Natural),
+  ## An ASCII digit, by its value.
+  digit (value: Natural),
+  ## Anything else, such as `+` or `<`, by its code point.
+  symbol (code: Natural),
+],
+
+## ---------------------------------------------------------------------------
+## Equality. The core has no built-in one, so `_ is _` on `Natural` counts
+## down both sides.
+
+FUNCTION (a: Boolean) and (b: Boolean) : Boolean IS ⁽MATCH a WITH [
+  WHEN true THEN b,
+  WHEN false THEN false,
+],
+
+FUNCTION (a: Natural) is (b: Natural) : Boolean IS ⁽MATCH a WITH [
+  WHEN zero THEN ⁽MATCH b WITH [
+    WHEN zero THEN true,
+    WHEN successor of (smaller b) THEN false,
+  ],
+  WHEN successor of (smaller a) THEN ⁽MATCH b WITH [
+    WHEN zero THEN false,
+    WHEN successor of (smaller b) THEN (smaller a) is (smaller b),
+  ],
+],
+
+## Only symbols reach a comparison: they are what a custom bracket holds.
+FUNCTION (a: Character) is (b: Character) : Boolean IS ⁽MATCH a WITH [
+  WHEN symbol (code a) THEN ⁽MATCH b WITH [
+    WHEN symbol (code b) THEN (code a) is (code b),
+    WHEN other THEN false,
+  ],
+  WHEN other THEN false,
+],
+
+FUNCTION (a: List of (Character)) is (b: List of (Character)) : Boolean IS ⁽MATCH a WITH [
+  WHEN empty list of (item a) THEN ⁽MATCH b WITH [
+    WHEN empty list of (item b) THEN true,
+    WHEN list of (item b) starting (first b) then (rest b) THEN false,
+  ],
+  WHEN list of (item a) starting (first a) then (rest a) THEN ⁽MATCH b WITH [
+    WHEN empty list of (item b) THEN false,
+    WHEN list of (item b) starting (first b) then (rest b) THEN
+      ((first a) is (first b)) and ((rest a) is (rest b)),
+  ],
+],
+
+FUNCTION (a: Bracket) is (b: Bracket) : Boolean IS ⁽MATCH a WITH [
+  WHEN parenthesis THEN ⁽MATCH b WITH [
+    WHEN parenthesis THEN true,
+    WHEN other THEN false,
+  ],
+  WHEN square bracket THEN ⁽MATCH b WITH [
+    WHEN square bracket THEN true,
+    WHEN other THEN false,
+  ],
+  WHEN brace THEN ⁽MATCH b WITH [
+    WHEN brace THEN true,
+    WHEN other THEN false,
+  ],
+],
+
+## ---------------------------------------------------------------------------
+## Tokens.
+
+## A bracket: plain, or custom, as `(<| ... |>)`. A custom bracket keeps its
+## symbols as its opener writes them, `<|` for both `(<|` and `|>)`.
+DATA Group kind WITH [
+  plain (bracket: Bracket),
+  custom (bracket: Bracket) with (symbols: List of (Character)),
+],
+
+FUNCTION (a: Group kind) is (b: Group kind) : Boolean IS ⁽MATCH a WITH [
+  WHEN plain (bracket a) THEN ⁽MATCH b WITH [
+    WHEN plain (bracket b) THEN (bracket a) is (bracket b),
+    WHEN other THEN false,
+  ],
+  WHEN custom (bracket a) with (symbols a) THEN ⁽MATCH b WITH [
+    WHEN custom (bracket b) with (symbols b) THEN
+      ((bracket a) is (bracket b)) and ((symbols a) is (symbols b)),
+    WHEN other THEN false,
+  ],
+],
+
+DATA Token WITH [
+  ## A name such as `sum` or `_`, or a symbol word such as `<=`.
+  word (text: List of (Character)),
+  number (text: List of (Character)),
+  comma,
+  left group,
+  right group,
+  opening (kind: Group kind),
+  closing (kind: Group kind),
+],
+
+## ---------------------------------------------------------------------------
+## Lists, built from their constructors: the core can't take a `[ ]` literal
+## apart, so nothing here writes one.
+
+FUNCTION no tokens : List of (Token) IS empty list of (Token),
+
+FUNCTION just (token: Token) : List of (Token) IS
+  list of (Token) starting (token) then (no tokens),
+
+FUNCTION (first: List of (Token)) followed by (second: List of (Token)) : List of (Token) IS
+  ⁽MATCH first WITH [
+    WHEN empty list of (item) THEN second,
+    WHEN list of (item) starting (token) then (rest) THEN
+      list of (Token) starting (token) then ((rest) followed by (second)),
+  ],
+
+FUNCTION (characters: List of (Character)) put back onto (done: List of (Character))
+  : List of (Character) IS ⁽MATCH characters WITH [
+    WHEN empty list of (item) THEN done,
+    WHEN list of (item) starting (character) then (rest) THEN
+      (rest) put back onto (list of (Character) starting (character) then (done)),
+  ],
+
+FUNCTION (characters: List of (Character)) reversed : List of (Character) IS
+  (characters) put back onto (empty list of (Character)),
+
+FUNCTION (character: Character) mirrored : Character IS ⁽MATCH character WITH [
+  WHEN symbol (code) THEN ⁽MATCH (code) is 60 WITH [
+    WHEN true THEN symbol 62,
+    WHEN false THEN ⁽MATCH (code) is 62 WITH [
+      WHEN true THEN symbol 60,
+      WHEN false THEN character,
+    ],
+  ],
+  WHEN other THEN character,
+],
+
+## The symbols of a custom closer, as its opener writes them: given `|>`
+## backwards, `>|`, mirrored one by one, `<|`.
+FUNCTION (backwards: List of (Character)) mirrored : List of (Character) IS
+  ⁽MATCH backwards WITH [
+    WHEN empty list of (item) THEN empty list of (Character),
+    WHEN list of (item) starting (character) then (rest) THEN
+      list of (Character) starting ((character) mirrored) then ((rest) mirrored),
+  ],
+
+FUNCTION (characters: List of (Character)) is empty : Boolean IS ⁽MATCH characters WITH [
+  WHEN empty list of (item) THEN true,
+  WHEN list of (item) starting (character) then (rest) THEN false,
+],
+
+FUNCTION (character: Character) onto (characters: List of (Character)) : List of (Character) IS
+  list of (Character) starting (character) then (characters),
+
+## ---------------------------------------------------------------------------
+## Lexing: one character at a time, so it recurses on the characters left and
+## needs no fuel. A word's characters are kept backwards while it is read.
+
+DATA Lexing WITH [
+  ## Between tokens. `spaced` says whether whitespace came last.
+  between tokens after space (spaced: Boolean),
+  in word (backwards: List of (Character)),
+  in number (backwards: List of (Character)),
+  ## A symbol word. `spaced` says whether whitespace came before it, which
+  ## lets it end a custom bracket, as `|>)`.
+  in symbols (backwards: List of (Character)) after space (spaced: Boolean),
+  ## An opening bracket and the symbols after it, which open a custom bracket
+  ## if whitespace follows them, as `(<| `.
+  after opening (bracket: Bracket) with (backwards: List of (Character)),
+],
+
+## What one character does: the tokens it finishes, and the state after it.
+DATA Step WITH [emitting (tokens: List of (Token)) then (state: Lexing)],
+
+FUNCTION (tokens: List of (Token)) before (step: Step) : Step IS ⁽MATCH step WITH [
+  WHEN emitting (later) then (state) THEN emitting ((tokens) followed by (later)) then (state),
+],
+
+FUNCTION start at (character: Character) after space (spaced: Boolean) : Step IS
+  ⁽MATCH character WITH [
+    WHEN comma THEN emitting (just (comma)) then (between tokens after space (false)),
+    WHEN left group THEN emitting (just (left group)) then (between tokens after space (false)),
+    WHEN right group THEN emitting (just (right group)) then (between tokens after space (false)),
+    WHEN opening (bracket) THEN
+      emitting (no tokens) then (after opening (bracket) with (empty list of (Character))),
+    WHEN closing (bracket) THEN
+      emitting (just (closing (plain (bracket)))) then (between tokens after space (false)),
+    WHEN space THEN emitting (no tokens) then (between tokens after space (true)),
+    WHEN letter (code) THEN emitting (no tokens) then (in word ((character) onto (empty list of (Character)))),
+    WHEN digit (value) THEN emitting (no tokens) then (in number ((character) onto (empty list of (Character)))),
+    WHEN symbol (code) THEN
+      emitting (no tokens) then (in symbols ((character) onto (empty list of (Character))) after space (spaced)),
+  ],
+
+FUNCTION in word (backwards: List of (Character)) at (character: Character) : Step IS
+  ⁽MATCH character WITH [
+    WHEN letter (code) THEN emitting (no tokens) then (in word ((character) onto (backwards))),
+    WHEN digit (value) THEN emitting (no tokens) then (in word ((character) onto (backwards))),
+    WHEN other THEN (just (word ((backwards) reversed))) before (start at (character) after space (false)),
+  ],
+
+## A letter ends a number: `1mb` is `1`, then `mb`.
+FUNCTION in number (backwards: List of (Character)) at (character: Character) : Step IS
+  ⁽MATCH character WITH [
+    WHEN digit (value) THEN emitting (no tokens) then (in number ((character) onto (backwards))),
+    WHEN other THEN (just (number ((backwards) reversed))) before (start at (character) after space (false)),
+  ],
+
+FUNCTION in symbols (backwards: List of (Character)) after space (spaced: Boolean)
+  at (character: Character) : Step IS ⁽MATCH character WITH [
+    WHEN symbol (code) THEN
+      emitting (no tokens) then (in symbols ((character) onto (backwards)) after space (spaced)),
+    WHEN closing (bracket) THEN ⁽MATCH spaced WITH [
+      WHEN true THEN
+        emitting (just (closing (custom (bracket) with ((backwards) mirrored))))
+        then (between tokens after space (false)),
+      WHEN false THEN
+        (just (word ((backwards) reversed))) before (start at (character) after space (false)),
+    ],
+    WHEN other THEN (just (word ((backwards) reversed))) before (start at (character) after space (false)),
+  ],
+
+FUNCTION after opening (bracket: Bracket) with (backwards: List of (Character))
+  at (character: Character) : Step IS ⁽MATCH character WITH [
+    WHEN symbol (code) THEN
+      emitting (no tokens) then (after opening (bracket) with ((character) onto (backwards))),
+    WHEN space THEN ⁽MATCH (backwards) is empty WITH [
+      WHEN true THEN emitting (just (opening (plain (bracket)))) then (between tokens after space (true)),
+      WHEN false THEN
+        emitting (just (opening (custom (bracket) with ((backwards) reversed))))
+        then (between tokens after space (true)),
+    ],
+    ## No whitespace after the symbols: a plain bracket, then a symbol word.
+    WHEN other THEN (just (opening (plain (bracket)))) before ⁽MATCH (backwards) is empty WITH [
+      WHEN true THEN start at (character) after space (false),
+      WHEN false THEN in symbols (backwards) after space (false) at (character),
+    ],
+  ],
+
+FUNCTION (state: Lexing) at (character: Character) : Step IS ⁽MATCH state WITH [
+  WHEN between tokens after space (spaced) THEN start at (character) after space (spaced),
+  WHEN in word (backwards) THEN in word (backwards) at (character),
+  WHEN in number (backwards) THEN in number (backwards) at (character),
+  WHEN in symbols (backwards) after space (spaced) THEN
+    in symbols (backwards) after space (spaced) at (character),
+  WHEN after opening (bracket) with (backwards) THEN
+    after opening (bracket) with (backwards) at (character),
+],
+
+## The tokens left when the characters run out.
+FUNCTION finishing (state: Lexing) : List of (Token) IS ⁽MATCH state WITH [
+  WHEN between tokens after space (spaced) THEN no tokens,
+  WHEN in word (backwards) THEN just (word ((backwards) reversed)),
+  WHEN in number (backwards) THEN just (number ((backwards) reversed)),
+  WHEN in symbols (backwards) after space (spaced) THEN just (word ((backwards) reversed)),
+  WHEN after opening (bracket) with (backwards) THEN
+    (just (opening (plain (bracket)))) followed by ⁽MATCH (backwards) is empty WITH [
+      WHEN true THEN no tokens,
+      WHEN false THEN just (word ((backwards) reversed)),
+    ],
+],
+
+FUNCTION tokens of (characters: List of (Character)) in (state: Lexing) : List of (Token) IS
+  ⁽MATCH characters WITH [
+    WHEN empty list of (item) THEN finishing (state),
+    WHEN list of (item) starting (character) then (rest) THEN ⁽MATCH (state) at (character) WITH [
+      WHEN emitting (tokens) then (next) THEN (tokens) followed by (tokens of (rest) in (next)),
+    ],
+  ],
+
+FUNCTION tokens of (characters: List of (Character)) : List of (Token) IS
+  tokens of (characters) in (between tokens after space (false)),
+
+## ---------------------------------------------------------------------------
+## The tree. A list of each kind is declared here, not taken from `List of _`:
+## the core can't yet see that a type recurring through `List of _` is safe.
+
+DATA Item WITH [
+  ## A word or a number.
+  atom (token: Token),
+  ## A bracket and what it holds, closed by its own closer or a mismatched one.
+  (kind: Group kind) group holding (elements: Expressions) closed by (closer: Token),
+  ## A bracket the input never closes.
+  unclosed (kind: Group kind) group holding (elements: Expressions),
+  ## A closer with no bracket open.
+  stray (closer: Token),
+],
+
+DATA Items WITH [no items, (item: Item) then (rest: Items)],
+
+DATA Expression WITH [
+  ## Items side by side, as `sum of (x)`.
+  run (items: Items),
+  ## `left₎ right`.
+  (left: Expression) grouped before (right: Expression),
+  ## `left ⁽right`.
+  (left: Expression) before grouped (right: Expression),
+],
+
+DATA Expressions WITH [no expressions, (expression: Expression) then (rest: Expressions)],
+
+## What a part of the parser read, and the tokens after it.
+DATA Parsed items WITH [(items: Items) leaving (rest: List of (Token))],
+DATA Parsed item WITH [(item: Item) leaving (rest: List of (Token))],
+DATA Parsed expression WITH [(expression: Expression) leaving (rest: List of (Token))],
+DATA Parsed expressions WITH [(expressions: Expressions) leaving (rest: List of (Token))],
+
+FUNCTION (kind: Group kind) is open in (open: List of (Group kind)) : Boolean IS
+  ⁽MATCH open WITH [
+    WHEN empty list of (item) THEN false,
+    WHEN list of (item) starting (outer) then (rest) THEN ⁽MATCH (kind) is (outer) WITH [
+      WHEN true THEN true,
+      WHEN false THEN (kind) is open in (rest),
+    ],
+  ],
+
+FUNCTION (open: List of (Group kind)) is empty : Boolean IS ⁽MATCH open WITH [
+  WHEN empty list of (item) THEN true,
+  WHEN list of (item) starting (outer) then (rest) THEN false,
+],
+
+## ---------------------------------------------------------------------------
+## Parsing. Each part reads from the tokens left, and a part that reads a
+## bracket hands what is after it back, which isn't a smaller piece of what it
+## was given. So each takes `fuel`, which every call spends: the core accepts
+## recursion only on something smaller.
+
+## Items side by side, up to a `,`, `₎`, `⁽`, or a closer when a bracket is open.
+FUNCTION run (fuel: Natural) of (tokens: List of (Token)) inside (open: List of (Group kind))
+  : Parsed items IS ⁽MATCH fuel WITH [
+    WHEN zero THEN (no items) leaving (tokens),
+    WHEN successor of (less) THEN ⁽MATCH tokens WITH [
+      WHEN empty list of (item) THEN (no items) leaving (tokens),
+      WHEN list of (item) starting (token) then (rest) THEN ⁽MATCH token WITH [
+        WHEN word (text) THEN (atom (token)) ahead of (run (less) of (rest) inside (open)),
+        WHEN number (text) THEN (atom (token)) ahead of (run (less) of (rest) inside (open)),
+        WHEN opening (kind) THEN ⁽MATCH group (less) of (kind) in (rest) inside (open) WITH [
+          WHEN (group) leaving (after) THEN (group) ahead of (run (less) of (after) inside (open)),
+        ],
+        WHEN closing (kind) THEN ⁽MATCH (open) is empty WITH [
+          WHEN true THEN (stray (token)) ahead of (run (less) of (rest) inside (open)),
+          WHEN false THEN (no items) leaving (tokens),
+        ],
+        WHEN other THEN (no items) leaving (tokens),
+      ],
+    ],
+  ],
+
+FUNCTION (item: Item) ahead of (parsed: Parsed items) : Parsed items IS ⁽MATCH parsed WITH [
+  WHEN (items) leaving (rest) THEN ((item) then (items)) leaving (rest),
+],
+
+## A bracket's contents and its closer. A closer of a bracket open further out
+## ends this one unclosed, and is left for that bracket.
+FUNCTION group (fuel: Natural) of (kind: Group kind) in (tokens: List of (Token))
+  inside (open: List of (Group kind)) : Parsed item IS ⁽MATCH fuel WITH [
+    WHEN zero THEN (unclosed (kind) group holding (no expressions)) leaving (tokens),
+    WHEN successor of (less) THEN
+      ⁽MATCH sequence (less) of (tokens) inside (list of (Group kind) starting (kind) then (open)) WITH [
+        WHEN (elements) leaving (after) THEN ⁽MATCH after WITH [
+          WHEN list of (item) starting (token) then (rest) THEN ⁽MATCH token WITH [
+            WHEN closing (found) THEN ⁽MATCH (found) is (kind) WITH [
+              WHEN true THEN ((kind) group holding (elements) closed by (token)) leaving (rest),
+              WHEN false THEN ⁽MATCH (found) is open in (open) WITH [
+                WHEN true THEN (unclosed (kind) group holding (elements)) leaving (after),
+                WHEN false THEN ((kind) group holding (elements) closed by (token)) leaving (rest),
+              ],
+            ],
+            WHEN other THEN (unclosed (kind) group holding (elements)) leaving (after),
+          ],
+          WHEN empty list of (item) THEN (unclosed (kind) group holding (elements)) leaving (after),
+        ],
+      ],
+  ],
+
+## Runs joined by `₎` and `⁽`: `₎` groups what came before it with the run
+## after it; `⁽` waits, and groups its left side with all that follows.
+FUNCTION expression (fuel: Natural) of (tokens: List of (Token)) inside (open: List of (Group kind))
+  : Parsed expression IS ⁽MATCH fuel WITH [
+    WHEN zero THEN (run (no items)) leaving (tokens),
+    WHEN successor of (less) THEN ⁽MATCH run (less) of (tokens) inside (open) WITH [
+      WHEN (items) leaving (after) THEN
+        more (less) after (run (items)) waiting (no expressions) in (after) inside (open),
+    ],
+  ],
+
+## `waiting` holds each left side of a `⁽` seen so far, the latest first.
+FUNCTION more (fuel: Natural) after (current: Expression) waiting (lefts: Expressions)
+  in (tokens: List of (Token)) inside (open: List of (Group kind)) : Parsed expression IS
+  ⁽MATCH fuel WITH [
+    WHEN zero THEN ((lefts) around (current)) leaving (tokens),
+    WHEN successor of (less) THEN ⁽MATCH tokens WITH [
+      WHEN list of (item) starting (token) then (rest) THEN ⁽MATCH token WITH [
+        WHEN left group THEN ⁽MATCH run (less) of (rest) inside (open) WITH [
+          WHEN (items) leaving (after) THEN
+            more (less) after ((current) grouped before (run (items))) waiting (lefts) in (after) inside (open),
+        ],
+        WHEN right group THEN ⁽MATCH run (less) of (rest) inside (open) WITH [
+          WHEN (items) leaving (after) THEN
+            more (less) after (run (items)) waiting ((current) then (lefts)) in (after) inside (open),
+        ],
+        WHEN other THEN ((lefts) around (current)) leaving (tokens),
+      ],
+      WHEN empty list of (item) THEN ((lefts) around (current)) leaving (tokens),
+    ],
+  ],
+
+## Each waiting left side, latest first, grouped with everything after it.
+FUNCTION (lefts: Expressions) around (right: Expression) : Expression IS ⁽MATCH lefts WITH [
+  WHEN no expressions THEN right,
+  WHEN (left) then (rest) THEN (rest) around ((left) before grouped (right)),
+],
+
+## Comma-separated expressions, up to the end or a closer when a bracket is
+## open. A `,` with nothing before it makes an empty run, as `a,,b` does.
+FUNCTION sequence (fuel: Natural) of (tokens: List of (Token)) inside (open: List of (Group kind))
+  : Parsed expressions IS ⁽MATCH fuel WITH [
+    WHEN zero THEN (no expressions) leaving (tokens),
+    WHEN successor of (less) THEN ⁽MATCH tokens WITH [
+      WHEN empty list of (item) THEN (no expressions) leaving (tokens),
+      WHEN list of (item) starting (token) then (rest) THEN ⁽MATCH token WITH [
+        WHEN comma THEN (run (no items)) and then (sequence (less) of (rest) inside (open)),
+        WHEN closing (kind) THEN ⁽MATCH (open) is empty WITH [
+          WHEN true THEN element (less) of (tokens) inside (open),
+          WHEN false THEN (no expressions) leaving (tokens),
+        ],
+        WHEN other THEN element (less) of (tokens) inside (open),
+      ],
+    ],
+  ],
+
+## One expression, then the rest of the sequence if a `,` follows it.
+FUNCTION element (fuel: Natural) of (tokens: List of (Token)) inside (open: List of (Group kind))
+  : Parsed expressions IS ⁽MATCH fuel WITH [
+    WHEN zero THEN (no expressions) leaving (tokens),
+    WHEN successor of (less) THEN ⁽MATCH expression (less) of (tokens) inside (open) WITH [
+      WHEN (expression) leaving (after) THEN ⁽MATCH after WITH [
+        WHEN list of (item) starting (token) then (rest) THEN ⁽MATCH token WITH [
+          WHEN comma THEN (expression) and then (sequence (less) of (rest) inside (open)),
+          WHEN other THEN ((expression) then (no expressions)) leaving (after),
+        ],
+        WHEN empty list of (item) THEN ((expression) then (no expressions)) leaving (after),
+      ],
+    ],
+  ],
+
+FUNCTION (expression: Expression) and then (parsed: Parsed expressions) : Parsed expressions IS
+  ⁽MATCH parsed WITH [
+    WHEN (expressions) leaving (rest) THEN ((expression) then (expressions)) leaving (rest),
+  ],
+
+FUNCTION length of (tokens: List of (Token)) : Natural IS ⁽MATCH tokens WITH [
+  WHEN empty list of (item) THEN 0,
+  WHEN list of (item) starting (token) then (rest) THEN 1 + (length of (rest)),
+],
+
+## A document: its top-level sequence. Every call reads a token or opens a
+## part that will, so four calls a token, and a few more, is fuel enough.
+FUNCTION parse (characters: List of (Character)) : Expressions IS
+  ⁽MATCH tokens of (characters) WITH [
+    WHEN empty list of (item) THEN no expressions,
+    WHEN list of (item) starting (first) then (rest) THEN
+      ⁽MATCH sequence (4 * (length of (tokens of (characters)))₎ + 4) of (tokens of (characters))
+        inside (empty list of (Group kind)) WITH [
+        WHEN (expressions) leaving (left over) THEN expressions,
+      ],
+  ],

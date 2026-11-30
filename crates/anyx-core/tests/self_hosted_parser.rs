@@ -1,0 +1,210 @@
+//! `core/self-hosted/parser.anyx`, the surface parser written in the core,
+//! against `crates/anyx`: for each input, the tree the core computes must be
+//! the tree `anyx::parse` builds, written as the core's values.
+
+use anyx::{Expression, GroupKind, Item, Sequence, Token, TokenKind};
+use anyx_core::{files, kernel::Term, parser, parser::support};
+
+const PARSER: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../core/self-hosted/parser.anyx"
+);
+
+#[test]
+fn the_core_parser_builds_the_tree_crates_anyx_builds() {
+    // The checker and the evaluator recurse once per list cell.
+    std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(compare)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn compare() {
+    let files =
+        files::load(PARSER, |path: &str| std::fs::read_to_string(path)).unwrap_or_else(|error| {
+            panic!("{}", error.message);
+        });
+    let checker = files
+        .check()
+        .unwrap_or_else(|error| panic!("{}", error.message))
+        .checker;
+    let evaluate = |source: &str, r#type: &str| {
+        let term = term(&files, source);
+        checker
+            .check(&term, &self::term(&files, r#type))
+            .unwrap_or_else(|error| {
+                panic!("{error}: {source}");
+            });
+        checker.normalize(&term).unwrap()
+    };
+    for input in [
+        "",
+        "f (x)",
+        "a, b",
+        "a,,b",
+        "a,",
+        "sum of (x) + 1",
+        "1₎ + 1₎ + 2",
+        "f ⁽x",
+        "a ⁽b ⁽c",
+        "a₎ b ⁽c₎ d",
+        "[a, {b}]",
+        "(<| x |>)",
+        "(< x)",
+        "(<x)",
+        "|>)",
+        "( x",
+        ") x",
+        "(x]",
+        "[(x])",
+        "<= 10mb",
+        "x_1 y2",
+    ] {
+        let parsed = anyx::parse(input);
+        let expected = expressions(&parsed.syntax.sequence);
+        let actual = evaluate(&format!("parse ({})", characters(input)), "Expressions");
+        assert_eq!(
+            actual,
+            evaluate(&expected, "Expressions"),
+            "for {input:?}, crates/anyx builds {expected}"
+        );
+    }
+}
+
+fn term(files: &files::Files, source: &str) -> Term {
+    let parsed = support::parse(source, |nodes| {
+        let mut expressions = support::document(nodes);
+        let expression = expressions.one(parser::decode_expression, "an expression")?;
+        expressions.finish()?;
+        Ok(expression)
+    });
+    assert!(parsed.syntax_errors.is_empty(), "{source}");
+    let expression = parsed.document.unwrap_or_else(|_| panic!("{source}"));
+    let lowered = files
+        .lower_expression(&expression)
+        .unwrap_or_else(|error| panic!("{}: {source}", error.message));
+    Term::try_from(&lowered).unwrap()
+}
+
+/// `text` as the core's `Character`s, as a host would read it in.
+fn characters(text: &str) -> String {
+    list(
+        "Character",
+        text.chars().map(|character| match character {
+            ',' => "comma".to_owned(),
+            '₎' => "left group".to_owned(),
+            '⁽' => "right group".to_owned(),
+            '(' => "opening (parenthesis)".to_owned(),
+            '[' => "opening (square bracket)".to_owned(),
+            '{' => "opening (brace)".to_owned(),
+            ')' => "closing (parenthesis)".to_owned(),
+            ']' => "closing (square bracket)".to_owned(),
+            '}' => "closing (brace)".to_owned(),
+            '#' | '"' => panic!("the core parser doesn't read comments or strings yet"),
+            c if c.is_whitespace() => "space".to_owned(),
+            c if c.is_alphabetic() || c == '_' => format!("letter {}", u32::from(c)),
+            c if c.is_ascii_digit() => format!("digit {}", u32::from(c) - u32::from('0')),
+            c => format!("symbol {}", u32::from(c)),
+        }),
+    )
+}
+
+/// The core's `List of (item)`, from its constructors.
+fn list(item: &str, items: impl DoubleEndedIterator<Item = String>) -> String {
+    items
+        .rev()
+        .fold(format!("empty list of ({item})"), |rest, first| {
+            format!("list of ({item}) starting ({first}) then ({rest})")
+        })
+}
+
+fn expressions(sequence: &Sequence) -> String {
+    sequence
+        .elements
+        .iter()
+        .rev()
+        .fold("no expressions".to_owned(), |rest, element| {
+            format!("({}) then ({rest})", expression(&element.expression))
+        })
+}
+
+fn expression(expression: &Expression) -> String {
+    match expression {
+        Expression::Run(run) => format!(
+            "run ({})",
+            run.items
+                .iter()
+                .rev()
+                .fold("no items".to_owned(), |rest, item| {
+                    format!("({}) then ({rest})", self::item(item))
+                })
+        ),
+        Expression::LeftGroup(binary) => format!(
+            "({}) grouped before ({})",
+            self::expression(&binary.left),
+            self::expression(&binary.right)
+        ),
+        Expression::RightGroup(binary) => format!(
+            "({}) before grouped ({})",
+            self::expression(&binary.left),
+            self::expression(&binary.right)
+        ),
+    }
+}
+
+fn item(item: &Item) -> String {
+    match item {
+        Item::Atom(token) => format!("atom ({})", self::token(token)),
+        Item::Skipped(token) => format!("stray ({})", self::token(token)),
+        Item::Group(group) => {
+            let kind = group_kind(&group.kind);
+            let elements = expressions(&group.sequence);
+            match &group.close {
+                Some(close) => format!(
+                    "({kind}) group holding ({elements}) closed by ({})",
+                    token(close)
+                ),
+                None => format!("unclosed ({kind}) group holding ({elements})"),
+            }
+        }
+    }
+}
+
+fn token(token: &Token) -> String {
+    match &token.kind {
+        TokenKind::Word => format!("word ({})", characters(&token.text)),
+        TokenKind::Number => format!("number ({})", characters(&token.text)),
+        TokenKind::CloseParen => "closing (plain (parenthesis))".to_owned(),
+        TokenKind::CloseBracket => "closing (plain (square bracket))".to_owned(),
+        TokenKind::CloseBrace => "closing (plain (brace))".to_owned(),
+        TokenKind::CloseCustom(bracket) => {
+            format!(
+                "closing ({})",
+                group_kind(&GroupKind::Custom(bracket.clone()))
+            )
+        }
+        kind => panic!("a tree doesn't hold a {kind:?} token as an item"),
+    }
+}
+
+fn group_kind(kind: &GroupKind) -> String {
+    match kind {
+        GroupKind::Parens => "plain (parenthesis)".to_owned(),
+        GroupKind::Brackets => "plain (square bracket)".to_owned(),
+        GroupKind::Braces => "plain (brace)".to_owned(),
+        GroupKind::Custom(bracket) => {
+            let mut characters = bracket.open().chars();
+            let bracket_name = match characters.next() {
+                Some('(') => "parenthesis",
+                Some('[') => "square bracket",
+                _ => "brace",
+            };
+            format!(
+                "custom ({bracket_name}) with ({})",
+                self::characters(characters.as_str())
+            )
+        }
+    }
+}

@@ -560,6 +560,30 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
       (revision)`, and the rest of the list in the conversation of
       2026-11-30.
 
+44. The surface parser in the core, a first pass, to find what the core
+    lacks: `core/self-hosted/parser.anyx` reads a list of characters into
+    the tree `crates/anyx` builds, and a test compares the two.
+    - In: words, numbers (decimal digits), symbol words, `,`, `⁽`, `₎`,
+      `( )`, `[ ]`, `{ }` and custom brackets such as `(<| |>)`, stray
+      and unclosed brackets. Out: trivia, comments, strings, negative and
+      non-decimal numbers, error messages, spans.
+    - No new core constructs. `Character` is a `DATA` the host reads text
+      into, and `_ is _` on `Natural` is written by recursion; both are
+      gaps to discuss once the code is read.
+    - The parser recurses on what is left of its tokens, so it takes fuel.
+    - Written and checked against `crates/anyx` on 21 inputs
+      (`crates/anyx-core/tests/self_hosted_parser.rs`). (done) Found:
+      - The positivity check doesn't see through `List of _`: `group
+        holding (elements: List of (Expression))` is refused, so the tree
+        declares `Items` and `Expressions` of its own.
+      - A `[ ]` literal can't be taken apart by `MATCH`, as it doesn't say
+        its item type, so the parser builds every list from constructors.
+      - The checker and the evaluator recurse once per list cell, so the
+        test runs on a 256 MB stack.
+      - With no equality, the parser writes `_ is _` on `Natural`, which
+        counts down both sides, and on each type it compares.
+      - Fuel works, but every part of the parser carries it.
+
 ## Later
 
 - Record projections: each field of a record without parameters gets
