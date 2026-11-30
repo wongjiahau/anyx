@@ -590,6 +590,32 @@ impl TypeChecker {
         self.definitions.read_back(&value, depth)
     }
 
+    /// As `normalize_open`, but each complete call of a function in
+    /// `served`, by its parameter count, is bound once where it is
+    /// evaluated, as `MATCH call WITH [WHEN x THEN ...]`: call by value,
+    /// arguments left to right. So code generated from the result calls
+    /// the server exactly as the program does, never copying or dropping a
+    /// call.
+    pub fn normalize_sequenced(
+        &self,
+        term: &Term,
+        environment: &[Term],
+        depth: usize,
+        served: HashMap<String, usize>,
+    ) -> Result<Term, EvaluationError> {
+        let fresh: Vec<_> = (0..depth).map(fresh_local).collect();
+        let values = environment
+            .iter()
+            .map(|supplied| self.definitions.evaluate(supplied, &fresh))
+            .collect::<Result<Vec<_>, _>>()?;
+        *self.definitions.2.borrow_mut() = Some(super::evaluation::Effects::new(served));
+        let result = self
+            .definitions
+            .read_back_scope(depth, || self.definitions.evaluate(term, &values));
+        *self.definitions.2.borrow_mut() = None;
+        result
+    }
+
     fn scope(&self) -> Scope<'_> {
         Scope {
             globals: &self.globals,

@@ -534,7 +534,7 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
       It reads back as `MATCH call WITH [WHEN x THEN rest]`, a `let`, so the
       kernel's terms don't change. A call in a case is bound inside that
       case. Type checking normalizes as before.
-    - Rust: `let x = server.call(...).await;`, each exactly once.
+    - Rust: `let x = server.call(...).await;`, each exactly once. (done)
 
 ## Later
 

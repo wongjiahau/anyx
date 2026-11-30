@@ -7,6 +7,7 @@ use crate::model::{Argument, Function, Primitive, Schema, Ty, mentions_erased, s
 use crate::names::{camel_case, pascal_case, quoted, snake_case, type_name};
 use anyx_core::kernel::{self, Term};
 use anyx_core::lowering::{self, BindingIdentifier, GlobalKind};
+use std::collections::HashMap;
 use std::fmt::Write;
 
 #[derive(Clone, Copy)]
@@ -1149,10 +1150,13 @@ impl Operations<'_> {
             .as_ref()
             .expect("an operation has a body");
         let depth = function.parameters.len();
+        let parameters: Vec<Term> = (0..depth)
+            .map(|level| Term::Local(kernel::Index(depth - 1 - level)))
+            .collect();
         let normal = self
             .schema
             .checker
-            .normalize_in(body, &vec![None; depth])
+            .normalize_sequenced(body, &parameters, depth, self.served())
             .map_err(|error| failed(error.to_string()))?;
         let mut locals = Locals {
             names: Vec::new(),
@@ -1303,6 +1307,15 @@ impl Operations<'_> {
             return Ok(format!("server.{method}({}).await", values.join(", ")));
         }
         self.specialize(function, arguments, locals)
+    }
+
+    /// The `SERVER` functions, by parameter count, whose calls normalizing
+    /// binds once each.
+    fn served(&self) -> HashMap<String, usize> {
+        self.schema
+            .served()
+            .map(|function| (function.name.clone(), function.parameters.len()))
+            .collect()
     }
 
     /// A call of a split `SERVER` function at a known constructor: its
@@ -1479,7 +1492,7 @@ impl Operations<'_> {
             let normal = self
                 .schema
                 .checker
-                .normalize_open(body, &environment, depth)
+                .normalize_sequenced(body, &environment, depth, self.served())
                 .map_err(|error| failed(error.to_string()))?;
             let mut locals = Locals {
                 names,
@@ -1736,6 +1749,35 @@ impl Operations<'_> {
         locals: &mut Locals,
     ) -> Result<String, String> {
         let compiled = self.term(subject, locals)?;
+        // `MATCH call WITH [WHEN x THEN ...]` binds a `SERVER` call's result.
+        if let [
+            kernel::Case {
+                pattern: kernel::Pattern::Binding,
+                result,
+            },
+        ] = cases
+        {
+            // The call is the result itself: no name needed.
+            if matches!(result, Term::Local(kernel::Index(0))) {
+                return Ok(compiled);
+            }
+            // Named after the server method it calls.
+            let method = compiled
+                .strip_prefix("server.")
+                .and_then(|call| call.split('(').next())
+                .unwrap_or("value");
+            let name = locals.fresh(method);
+            locals.names.push(name.clone());
+            let result = self.term(result, locals);
+            locals.names.pop();
+            return Ok(format!(
+                "{{
+    let {name} = {compiled};
+    {}
+    }}",
+                result?
+            ));
+        }
         let lists = cases.iter().any(|case| {
             matches!(&case.pattern, kernel::Pattern::Constructor { candidates, .. }
                 if candidates.iter().any(|candidate| candidate == kernel::EMPTY_LIST || candidate == kernel::LIST_CELL))

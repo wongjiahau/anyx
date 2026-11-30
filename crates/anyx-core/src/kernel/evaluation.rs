@@ -59,7 +59,34 @@ pub(super) struct Definition {
 pub(super) struct Definitions(
     pub HashMap<String, Definition>,
     pub std::cell::RefCell<HashMap<OverloadIdentifier, Global>>,
+    /// When set, each complete call of a `SERVER` function is bound once,
+    /// as it is evaluated.
+    pub std::cell::RefCell<Option<Effects>>,
 );
+
+/// The `SERVER` functions, by their parameter counts, and the calls each
+/// scope being read back has bound so far, innermost last.
+#[derive(Clone, Default)]
+pub(super) struct Effects {
+    pub served: HashMap<String, usize>,
+    frames: Vec<Frame>,
+}
+
+impl Effects {
+    pub fn new(served: HashMap<String, usize>) -> Self {
+        Self {
+            served,
+            frames: Vec::new(),
+        }
+    }
+}
+
+/// A scope's calls: the first is bound at level `base`.
+#[derive(Clone)]
+struct Frame {
+    base: usize,
+    calls: Vec<Value>,
+}
 
 impl Definitions {
     pub fn evaluate(&self, term: &Term, environment: &[Value]) -> Result<Value, EvaluationError> {
@@ -193,15 +220,67 @@ impl Definitions {
             }
         }
 
+        let count = arguments.len();
         let function = Neutral::Global(global.clone());
-        Ok(Value::Neutral(if arguments.is_empty() {
+        let call = Value::Neutral(if arguments.is_empty() {
             function
         } else {
             Neutral::Apply {
                 function: Box::new(function),
                 arguments,
             }
-        }))
+        });
+        // A complete `SERVER` call, bound to the next local of its scope.
+        if global.kind == GlobalKind::Function
+            && let Some(effects) = self.2.borrow_mut().as_mut()
+            && effects.served.get(&global.name) == Some(&count)
+            && let Some(frame) = effects.frames.last_mut()
+        {
+            let level = frame.base + frame.calls.len();
+            frame.calls.push(call);
+            return Ok(fresh_local(level));
+        }
+        Ok(call)
+    }
+
+    /// Read back what `evaluate` makes, at `base`, with each `SERVER` call
+    /// it makes bound first, in order: `MATCH call WITH [WHEN x THEN ...]`.
+    pub fn read_back_scope(
+        &self,
+        base: usize,
+        evaluate: impl FnOnce() -> Result<Value, EvaluationError>,
+    ) -> Result<Term, EvaluationError> {
+        if self.2.borrow().is_none() {
+            return self.read_back(&evaluate()?, base);
+        }
+        let push = |frames: &mut Vec<Frame>| {
+            frames.push(Frame {
+                base,
+                calls: Vec::new(),
+            });
+        };
+        push(&mut self.2.borrow_mut().as_mut().expect("effects").frames);
+        let value = evaluate();
+        let frame = self
+            .2
+            .borrow_mut()
+            .as_mut()
+            .expect("effects")
+            .frames
+            .pop()
+            .expect("the frame pushed");
+        let value = value?;
+        let mut term = self.read_back(&value, base + frame.calls.len())?;
+        for (position, call) in frame.calls.iter().enumerate().rev() {
+            term = Term::Match {
+                subject: Box::new(self.read_back(call, base + position)?),
+                cases: vec![Case {
+                    pattern: Pattern::Binding,
+                    result: term,
+                }],
+            };
+        }
+        Ok(term)
     }
 
     fn apply(&self, function: Value, argument: Value) -> Result<Value, EvaluationError> {
@@ -367,8 +446,8 @@ impl Definitions {
         closure: &Closure,
         depth: usize,
     ) -> Result<Box<Term>, EvaluationError> {
-        let value = self.instantiate(closure, fresh_local(depth))?;
-        self.read_back(&value, depth + 1).map(Box::new)
+        self.read_back_scope(depth + 1, || self.instantiate(closure, fresh_local(depth)))
+            .map(Box::new)
     }
 
     fn read_back_neutral(&self, neutral: &Neutral, depth: usize) -> Result<Term, EvaluationError> {
@@ -410,7 +489,8 @@ impl Definitions {
         bind_pattern_locals(&case.pattern, &mut environment, &mut result_depth);
         Ok(Case {
             pattern: case.pattern.clone(),
-            result: self.read_back(&self.evaluate(&case.result, &environment)?, result_depth)?,
+            result: self
+                .read_back_scope(result_depth, || self.evaluate(&case.result, &environment))?,
         })
     }
 

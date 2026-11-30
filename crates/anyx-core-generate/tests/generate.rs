@@ -164,3 +164,29 @@ fn docs_are_written_into_the_code() {
         "{typescript}"
     );
 }
+
+#[test]
+fn a_server_call_runs_once_where_it_is_evaluated() {
+    let schema = anyx_core_generate::load(
+        "DATA Pair WITH [(first: Text) and (second: Text)],
+         SERVER FUNCTION write (text: Text) : Text,
+         FUNCTION twice (text: Text) : Pair IS (text) and (text),
+         FUNCTION ignoring (text: Text) : Text IS \"done\",
+         CALLABLE FUNCTION copy : Pair IS twice (write \"a\"),
+         CALLABLE FUNCTION skip : Text IS ignoring (write \"b\"),",
+        "writes.anyx",
+    )
+    .unwrap();
+    let rust = anyx_core_generate::rust(&schema).unwrap();
+    let body = |name: &str| {
+        let start = rust.find(&format!("pub async fn {name}<")).unwrap();
+        let end = rust[start..].find("\n}\n").unwrap();
+        rust[start..start + end].to_string()
+    };
+    // Used twice, called once.
+    let copy = body("copy");
+    assert_eq!(copy.matches("server.write(").count(), 1, "{copy}");
+    // Never used, still called.
+    let skip = body("skip");
+    assert_eq!(skip.matches("server.write(").count(), 1, "{skip}");
+}

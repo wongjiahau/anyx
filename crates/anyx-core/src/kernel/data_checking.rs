@@ -76,6 +76,7 @@ pub(super) fn unfold_constructor_results<'document>(
             })
             .collect(),
         Default::default(),
+        Default::default(),
     );
 
     declarations
