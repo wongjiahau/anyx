@@ -386,10 +386,10 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
     `expect`s, and narrows with `unreachable!("the checker proved ...")`.
     Sound only if the checker and generator are right; `rustc` doesn't check
     it.
-    - Fix: a type per constructor of the split family, `SignUp`, `ListFiles`,
-      each with associated `Response` and `Error` types, and dispatch
-      generic over them. Checking a credential from the network stays at run
-      time.
+    - Fix (step 41): a split `CALLABLE` function compiles once per
+      constructor, from its body normalized with that constructor, so
+      every type is concrete and `rustc` checks it. Checking a credential
+      from the network stays at run time.
 37. Nothing generated names the endpoints for code that matches requests by
     hand. Poentaro's e2e helpers (`web/e2e/appCalls.ts`) take an endpoint as
     `type AppMethod = string`, `'list files'`, and read arguments with
@@ -506,6 +506,20 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
     - The job config drops its own `Duration` and keeps `waiting (30
       seconds)`; Poentaro drops its `DATA Instant WITH []` and `DATA
       Duration WITH []`; fd drops its `Age` and `Moment`. (done)
+
+41. No erasure in generated code. A `CALLABLE` function split on an
+    indexed family, as `serve` on `endpoint`, compiles once per
+    constructor: its body, normalized with the split parameter as that
+    constructor of fresh fields and each parameter whose type fits one
+    constructor likewise, calls the `SERVER` method for that constructor
+    directly. So `serve_sign_in` returns `Reply<Session, SignInError>`,
+    takes no credential, and has no `unreachable!`. The request handler
+    decodes each call into those types and serializes the answer, so JSON
+    only goes out.
+    - A type the generator can't make concrete, as `Tuple of (n)` for an
+      unknown `Natural`, is refused rather than generated through `erase`:
+      the user wants every generated line checked by the host's compiler.
+    - `Erased`, `erase` and the dispatch functions go.
 
 ## Later
 
