@@ -16,7 +16,7 @@ PUBLIC DATA Optional (item: Type) WITH [
 ],
 
 ## A moment, as milliseconds since 1970-01-01 UTC.
-PUBLIC RECORD Instant WITH [milliseconds since epoch (milliseconds: Integer)],
+PUBLIC RECORD Instant WITH [(milliseconds: Integer) milliseconds since the epoch],
 
 ## A length of time. It has one form, so `30 seconds` and
 ## `30000 milliseconds` are the same value.

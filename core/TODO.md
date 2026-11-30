@@ -494,8 +494,8 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
       unknown argument stays stuck. Recursion on `successor of` would take
       600,000 steps for `10 minutes`. They compute what the recursive
       definitions would, so they add no equality and no value.
-    - The prelude declares `RECORD Instant WITH [milliseconds since epoch
-      (milliseconds: Integer)]` and `RECORD Duration WITH [(milliseconds:
+    - The prelude declares `RECORD Instant WITH [(milliseconds: Integer)
+      milliseconds since the epoch]` and `RECORD Duration WITH [(milliseconds:
       Natural) milliseconds]`, real data, which the generators map to their
       time types. One representation, so `30 seconds` and `30000
       milliseconds` are the same value.

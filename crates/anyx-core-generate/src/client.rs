@@ -278,7 +278,7 @@ impl Client {
                 }
                 (Primitive::Duration, Json::Number(number)) => format!("{number} milliseconds"),
                 (Primitive::Instant, Json::Number(number)) => {
-                    format!("{{ milliseconds since epoch {number} }}")
+                    format!("{{ {number} milliseconds since the epoch }}")
                 }
                 (Primitive::Boolean, Json::Bool(boolean)) => boolean.to_string(),
                 (Primitive::Nothing, Json::Null) => "nothing".to_owned(),
