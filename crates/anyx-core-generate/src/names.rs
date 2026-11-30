@@ -27,8 +27,13 @@ pub fn pascal_case(name: &str) -> String {
 
 /// A data type's name. A family is named by the words before its first
 /// slot, without the word that leads into it: `Reply` for `Reply of _ or _`,
-/// `Endpoint` for `Endpoint returning _ ...`.
+/// `Endpoint` for `Endpoint returning _ ...`. Slots before the noun, its
+/// adjectives, are left out: `Endpoint` for `_ _ Endpoint returning _ ...`.
 pub fn type_name(name: &str) -> String {
+    let mut name = name;
+    while let Some(rest) = name.strip_prefix("_ ") {
+        name = rest;
+    }
     let Some((head, _)) = name.split_once(" _") else {
         return pascal_case(name);
     };
@@ -37,6 +42,19 @@ pub fn type_name(name: &str) -> String {
         words.pop();
     }
     pascal_case(&words.join(" "))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_type_is_named_by_its_noun() {
+        assert_eq!(super::type_name("Reply of _ or _"), "Reply");
+        assert_eq!(super::type_name("_ Credential"), "Credential");
+        assert_eq!(
+            super::type_name("_ _ Endpoint returning _ failing with _"),
+            "Endpoint"
+        );
+    }
 }
 
 pub fn camel_case(name: &str) -> String {

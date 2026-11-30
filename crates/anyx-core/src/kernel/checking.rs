@@ -1045,9 +1045,28 @@ impl Scope<'_> {
                 continue;
             };
             // Found in the scope past the implicits; it can't mention them.
+            // Its locals count the checker's levels; the call is evaluated
+            // over its environment, so each must be a local bound there.
             let value = value
                 .and_then(|value| {
                     super::implicit::shift(&value, -isize::try_from(count).unwrap_or(0), 0)
+                })
+                .and_then(|value| {
+                    super::implicit::reindex(
+                        &value,
+                        &|index| {
+                            let level = depth.checked_sub(index + 1)?;
+                            let position = self.environment.iter().rposition(|bound| {
+                                matches!(
+                                    bound,
+                                    Value::Neutral(super::Neutral::Local(found))
+                                        if found.0 == level
+                                )
+                            })?;
+                            Some(self.environment.len() - 1 - position)
+                        },
+                        0,
+                    )
                 })
                 .ok_or(CheckingError::ImplicitNotFound)?;
             self.definitions.3.borrow_mut().insert(*id, value);

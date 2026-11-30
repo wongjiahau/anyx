@@ -77,3 +77,25 @@ fn an_argument_with_no_type_of_its_own_is_ascribed() {
         "{error}"
     );
 }
+
+#[test]
+fn an_implicit_is_worked_out_inside_a_match_branch() {
+    // In the `anonymous` branch, `access` is `public`: the implicit worked
+    // out from `endpoint` must be read in the branch's scope.
+    check(&format!(
+        "{ENDPOINTS}
+         DATA (access: Access) Caller WITH [
+           nobody : (public) Caller,
+           signed in : (authenticated) Caller,
+         ],
+         SERVER FUNCTION answer (endpoint: (| access: Access |) Endpoint returning (| response: Type |))
+           as (caller: (access) Caller) : Optional (response),
+         FUNCTION route (endpoint: (| access: Access |) Endpoint returning (| response: Type |))
+           with (credential: (access) Credential) : Optional (response) IS
+           ⁽MATCH credential WITH [
+             WHEN anonymous THEN answer (endpoint) as (nobody),
+             WHEN bearer token (token) THEN answer (endpoint) as (signed in),
+           ],"
+    ))
+    .unwrap();
+}

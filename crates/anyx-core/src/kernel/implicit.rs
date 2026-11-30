@@ -6,17 +6,30 @@ use super::{Case, Index, Pattern, Term};
 /// `term` with each local at or past `cutoff` moved by `by`. `None` when a
 /// local would fall below `cutoff`, as one bound by what is being removed.
 pub(super) fn shift(term: &Term, by: isize, cutoff: usize) -> Option<Term> {
+    reindex(
+        term,
+        &|index| usize::try_from(isize::try_from(index).ok()? + by).ok(),
+        cutoff,
+    )
+}
+
+/// `term` with each free local, counted from `cutoff`, renamed by `rename`.
+pub(super) fn reindex(
+    term: &Term,
+    rename: &dyn Fn(usize) -> Option<usize>,
+    cutoff: usize,
+) -> Option<Term> {
+    let shift = |term: &Term, _: isize, cutoff: usize| reindex(term, rename, cutoff);
+    let by = 0;
     let shift_all = |terms: &[Term], cutoff: usize| -> Option<Vec<Term>> {
-        terms.iter().map(|term| shift(term, by, cutoff)).collect()
+        terms
+            .iter()
+            .map(|term| reindex(term, rename, cutoff))
+            .collect()
     };
     Some(match term {
         Term::Local(Index(index)) if *index >= cutoff => {
-            let moved = isize::try_from(*index).ok()? + by;
-            let moved = usize::try_from(moved).ok()?;
-            if moved < cutoff {
-                return None;
-            }
-            Term::Local(Index(moved))
+            Term::Local(Index(rename(*index - cutoff)? + cutoff))
         }
         Term::FunctionType {
             parameter_type,
@@ -105,9 +118,7 @@ fn walk(
     {
         let position = count - 1 - (*index - under);
         // The value, outside the binders it was found under.
-        let Some(value) = shift(target, -isize::try_from(under).unwrap_or(0), under)
-            .and_then(|value| shift(&value, 0, 0))
-        else {
+        let Some(value) = shift(target, -isize::try_from(under).unwrap_or(0), under) else {
             return false;
         };
         return match &solved[position] {
