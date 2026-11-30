@@ -329,7 +329,9 @@ STRING [STARTS WITH "v", ENDS WITH "x", CONTAINS "-", MATCHING REGEX "^[a-z]+$"]
 The conditions are on the string's value, after escapes, and must all hold.
 `MATCHING REGEX` takes a [regex](https://docs.rs/regex) and finds it
 anywhere in the value, so anchor it with `^` and `$` to match the whole
-value. Use an inline raw string to write backslashes directly, for example
+value. `NOT MATCHING REGEX` holds when the regex finds nothing, as in
+`NOT MATCHING REGEX "^(?:MATCH|UNQUOTE)(?: |$)"` for a name that doesn't
+start with either word. Use an inline raw string to write backslashes directly, for example
 `"""^\d+$"""`, or escape them in a quoted string: `"^\\d+$"`.
 
 ### `LINE STRING`

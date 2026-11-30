@@ -276,6 +276,10 @@ pub enum StringCondition {
         regex: Spanned<StringLiteral>,
         span: Span,
     },
+    NotMatchingRegex {
+        regex: Spanned<StringLiteral>,
+        span: Span,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -437,7 +441,8 @@ impl StringCondition {
             StringCondition::StartsWith { span, .. }
             | StringCondition::EndsWith { span, .. }
             | StringCondition::Contains { span, .. }
-            | StringCondition::MatchingRegex { span, .. } => *span,
+            | StringCondition::MatchingRegex { span, .. }
+            | StringCondition::NotMatchingRegex { span, .. } => *span,
         }
     }
 }
@@ -738,6 +743,9 @@ impl support::Errors for StringCondition {
                 support::Errors::errors(text, found);
             }
             StringCondition::MatchingRegex { regex, .. } => {
+                support::Errors::errors(regex, found);
+            }
+            StringCondition::NotMatchingRegex { regex, .. } => {
                 support::Errors::errors(regex, found);
             }
         }
@@ -1451,6 +1459,7 @@ pub fn decode_string_condition(node: &Node) -> Result<StringCondition, DecodeErr
         .or_else(|error| error.or(decode_string_condition_ends_with(node)))
         .or_else(|error| error.or(decode_string_condition_contains(node)))
         .or_else(|error| error.or(decode_string_condition_matching_regex(node)))
+        .or_else(|error| error.or(decode_string_condition_not_matching_regex(node)))
 }
 
 fn decode_string_condition_starts_with(node: &Node) -> Result<StringCondition, DecodeError> {
@@ -1496,6 +1505,19 @@ fn decode_string_condition_matching_regex(node: &Node) -> Result<StringCondition
     let mut parts = support::call(node, "the call `MATCHING REGEX _`")?;
     let decoded = StringCondition::MatchingRegex {
         regex: parts.word("MATCHING")?.word("REGEX")?.one(
+            |node| support::string(node, |_| true, "a string"),
+            "a string",
+        )?,
+        span: node.span,
+    };
+    parts.finish()?;
+    Ok(decoded)
+}
+
+fn decode_string_condition_not_matching_regex(node: &Node) -> Result<StringCondition, DecodeError> {
+    let mut parts = support::call(node, "the call `NOT MATCHING REGEX _`")?;
+    let decoded = StringCondition::NotMatchingRegex {
+        regex: parts.word("NOT")?.word("MATCHING")?.word("REGEX")?.one(
             |node| support::string(node, |_| true, "a string"),
             "a string",
         )?,

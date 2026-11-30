@@ -20,7 +20,7 @@ static REGEX_4: std::sync::LazyLock<regex::Regex> =
     std::sync::LazyLock::new(|| regex::Regex::new("^[^_]+$").expect("the generator checked it"));
 
 static REGEX_5: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-    regex::Regex::new("^(?:_|[^MU ][^ ]*|M|M[^A ][^ ]*|U|U[^N ][^ ]*|MA|MA[^T ][^ ]*|UN|UN[^Q ][^ ]*|MAT|MAT[^C ][^ ]*|UNQ|UNQ[^U ][^ ]*|MATC|MATC[^H ][^ ]*|UNQU|UNQU[^O ][^ ]*|MATCH[^ ]+|UNQUO|UNQUO[^T ][^ ]*|UNQUOT|UNQUOT[^E ][^ ]*|UNQUOTE[^ ]+)(?: |$)").expect("the generator checked it")
+    regex::Regex::new("^(?:MATCH|UNQUOTE)(?: |$)").expect("the generator checked it")
 });
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1178,8 +1178,8 @@ fn decode_expression_unquote(node: &Node) -> Result<Expression, DecodeError> {
 fn decode_expression_macro_use(node: &Node) -> Result<Expression, DecodeError> {
     let (name, arguments) = support::any_call(
         node,
-        |name| REGEX_1.is_match(name) && REGEX_2.is_match(name) && REGEX_5.is_match(name),
-        "a call whose name matches the regex `_`, matches the regex `(?:^| )[A-Z][A-Z0-9]*(?: |$)` and matches the regex `^(?:_|[^MU ][^ ]*|M|M[^A ][^ ]*|U|U[^N ][^ ]*|MA|MA[^T ][^ ]*|UN|UN[^Q ][^ ]*|MAT|MAT[^C ][^ ]*|UNQ|UNQ[^U ][^ ]*|MATC|MATC[^H ][^ ]*|UNQU|UNQU[^O ][^ ]*|MATCH[^ ]+|UNQUO|UNQUO[^T ][^ ]*|UNQUOT|UNQUOT[^E ][^ ]*|UNQUOTE[^ ]+)(?: |$)`",
+        |name| REGEX_1.is_match(name) && REGEX_2.is_match(name) && !REGEX_5.is_match(name),
+        "a call whose name matches the regex `_`, matches the regex `(?:^| )[A-Z][A-Z0-9]*(?: |$)` and doesn't match the regex `^(?:MATCH|UNQUOTE)(?: |$)`",
     )?;
     let mut arguments = support::arguments(node, arguments);
     let decoded = Expression::MacroUse {

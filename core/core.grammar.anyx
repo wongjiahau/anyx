@@ -169,13 +169,12 @@ expression ⁽ONE OF [
   unquote ⁽ANYFIX CALL [WORD "UNQUOTE", binder],
   ## A use of a macro: a call whose name holds a keyword, as
   ## `IF (n) is (0) THEN 1 ELSE n`, that doesn't start with `MATCH`, which is
-  ## the core's own, or `UNQUOTE`. The last regex says its first word isn't
-  ## either, letter by letter, as a regex can't say "not".
+  ## the core's own, or `UNQUOTE`.
   macro use ⁽ANYFIX CALL [
     NAME [
       MATCHING REGEX "_",
       MATCHING REGEX "(?:^| )[A-Z][A-Z0-9]*(?: |$)",
-      MATCHING REGEX "^(?:_|[^MU ][^ ]*|M|M[^A ][^ ]*|U|U[^N ][^ ]*|MA|MA[^T ][^ ]*|UN|UN[^Q ][^ ]*|MAT|MAT[^C ][^ ]*|UNQ|UNQ[^U ][^ ]*|MATC|MATC[^H ][^ ]*|UNQU|UNQU[^O ][^ ]*|MATCH[^ ]+|UNQUO|UNQUO[^T ][^ ]*|UNQUOT|UNQUOT[^E ][^ ]*|UNQUOTE[^ ]+)(?: |$)",
+      NOT MATCHING REGEX "^(?:MATCH|UNQUOTE)(?: |$)",
     ],
     ARGUMENTS ⁽ONE OR MORE ⁽expression,
   ],

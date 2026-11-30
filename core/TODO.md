@@ -593,9 +593,8 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
       binds a name could capture one in an argument. `LET` would be the
       macro to test that with.
     - An error inside an expansion points at the use, not the template.
-    - The grammar tells a use from `MATCH` and `UNQUOTE` with a regex that
-      spells out "not those words" letter by letter, as the generator's
-      names have no "not matching" condition. One would read better.
+    - The grammar tells a use from `MATCH` and `UNQUOTE` with the
+      generator's `NOT MATCHING REGEX`.
 
 ## Later
 

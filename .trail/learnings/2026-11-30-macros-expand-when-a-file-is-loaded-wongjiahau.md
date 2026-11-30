@@ -26,8 +26,8 @@ src: agent
 - Not hygienic: template names resolve at the use.
 - Arguments are expanded before the template, so an `IF` inside an `IF`'s
   branch isn't taken for the macro using itself.
-- The grammar's macro-use regex excludes `MATCH` and `UNQUOTE` letter by
-  letter; adding a keyword the core owns means adding it there.
+- The grammar's macro use excludes `MATCH` and `UNQUOTE` with `NOT MATCHING
+  REGEX`; adding a keyword the core owns means adding it there.
 
 In the code: `crates/anyx-core/src/macros.rs`, `load` and
 `lower_expression` in `files.rs`, `macro`/`macro use`/`unquote` in
