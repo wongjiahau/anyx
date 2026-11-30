@@ -44,19 +44,6 @@ pub fn type_name(name: &str) -> String {
     pascal_case(&words.join(" "))
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn a_type_is_named_by_its_noun() {
-        assert_eq!(super::type_name("Reply of _ or _"), "Reply");
-        assert_eq!(super::type_name("_ Credential"), "Credential");
-        assert_eq!(
-            super::type_name("_ _ Endpoint returning _ failing with _"),
-            "Endpoint"
-        );
-    }
-}
-
 pub fn camel_case(name: &str) -> String {
     let words = words(name);
     let mut camel = String::new();
@@ -86,6 +73,16 @@ pub fn quoted(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_type_is_named_by_its_noun() {
+        assert_eq!(type_name("Reply of _ or _"), "Reply");
+        assert_eq!(type_name("_ Credential"), "Credential");
+        assert_eq!(
+            type_name("_ _ Endpoint returning _ failing with _"),
+            "Endpoint"
+        );
+    }
 
     #[test]
     fn spells_names_without_slots() {
