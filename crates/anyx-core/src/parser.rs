@@ -16,7 +16,7 @@ static REGEX_3: std::sync::LazyLock<regex::Regex> =
     std::sync::LazyLock::new(|| regex::Regex::new("^[^_]+$").expect("the generator checked it"));
 
 static REGEX_4: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-    regex::Regex::new("^(?:(?:MATCH|UNQUOTE|RECORD|LET)(?: |$)|_ (?:AS|TO) _$)")
+    regex::Regex::new("^(?:(?:MATCH|UNQUOTE|RECORD|LET|LAMBDA|USING|GET)(?: |$)|_ (?:AS|TO) _$)")
         .expect("the generator checked it")
 });
 
@@ -199,6 +199,20 @@ pub enum Expression {
         result: Box<Expression>,
         span: Span,
     },
+    Lambda {
+        parameter: Binder,
+        body: Box<Expression>,
+        span: Span,
+    },
+    Using {
+        bind: Box<Expression>,
+        body: Box<Expression>,
+        span: Span,
+    },
+    Get {
+        action: Box<Expression>,
+        span: Span,
+    },
     Match {
         subject: Box<Expression>,
         cases: Spanned<Vec<Case>>,
@@ -354,6 +368,9 @@ impl Expression {
     pub fn span(&self) -> Span {
         match self {
             Expression::FunctionType { span, .. }
+            | Expression::Lambda { span, .. }
+            | Expression::Using { span, .. }
+            | Expression::Get { span, .. }
             | Expression::Match { span, .. }
             | Expression::RecordType { span, .. }
             | Expression::Let { span, .. }
@@ -602,6 +619,19 @@ impl support::Errors for Expression {
             } => {
                 support::Errors::errors(parameter, found);
                 support::Errors::errors(result, found);
+            }
+            Expression::Lambda {
+                parameter, body, ..
+            } => {
+                support::Errors::errors(parameter, found);
+                support::Errors::errors(body, found);
+            }
+            Expression::Using { bind, body, .. } => {
+                support::Errors::errors(bind, found);
+                support::Errors::errors(body, found);
+            }
+            Expression::Get { action, .. } => {
+                support::Errors::errors(action, found);
             }
             Expression::Match { subject, cases, .. } => {
                 support::Errors::errors(subject, found);
@@ -1146,6 +1176,9 @@ pub fn decode_binder(node: &Node) -> Result<Binder, DecodeError> {
 
 pub fn decode_expression(node: &Node) -> Result<Expression, DecodeError> {
     decode_expression_function_type(node)
+        .or_else(|error| error.or(decode_expression_lambda(node)))
+        .or_else(|error| error.or(decode_expression_using(node)))
+        .or_else(|error| error.or(decode_expression_get(node)))
         .or_else(|error| error.or(decode_expression_match(node)))
         .or_else(|error| error.or(decode_expression_record_type(node)))
         .or_else(|error| error.or(decode_expression_let(node)))
@@ -1181,6 +1214,50 @@ fn decode_expression_function_type(node: &Node) -> Result<Expression, DecodeErro
     let decoded = Expression::FunctionType {
         parameter: parts.one(decode_parameter, "a parameter")?,
         result: parts.word("TO")?.one(
+            |node| decode_expression(node).map(Box::new),
+            "an expression",
+        )?,
+        span: node.span,
+    };
+    parts.finish()?;
+    Ok(decoded)
+}
+
+fn decode_expression_lambda(node: &Node) -> Result<Expression, DecodeError> {
+    let mut parts = support::call(node, "the call `LAMBDA _ IS _`")?;
+    let decoded = Expression::Lambda {
+        parameter: parts.word("LAMBDA")?.one(decode_binder, "a binder")?,
+        body: parts.word("IS")?.one(
+            |node| decode_expression(node).map(Box::new),
+            "an expression",
+        )?,
+        span: node.span,
+    };
+    parts.finish()?;
+    Ok(decoded)
+}
+
+fn decode_expression_using(node: &Node) -> Result<Expression, DecodeError> {
+    let mut parts = support::call(node, "the call `USING _ IN _`")?;
+    let decoded = Expression::Using {
+        bind: parts.word("USING")?.one(
+            |node| decode_expression(node).map(Box::new),
+            "an expression",
+        )?,
+        body: parts.word("IN")?.one(
+            |node| decode_expression(node).map(Box::new),
+            "an expression",
+        )?,
+        span: node.span,
+    };
+    parts.finish()?;
+    Ok(decoded)
+}
+
+fn decode_expression_get(node: &Node) -> Result<Expression, DecodeError> {
+    let mut parts = support::call(node, "the call `GET _`")?;
+    let decoded = Expression::Get {
+        action: parts.word("GET")?.one(
             |node| decode_expression(node).map(Box::new),
             "an expression",
         )?,
@@ -1287,7 +1364,7 @@ fn decode_expression_macro_use(node: &Node) -> Result<Expression, DecodeError> {
     let (name, arguments) = support::any_call(
         node,
         |name| REGEX_1.is_match(name) && REGEX_2.is_match(name) && !REGEX_4.is_match(name),
-        "a call whose name matches the regex `_`, matches the regex `(?:^| )[A-Z][A-Z0-9]*(?: |$)` and doesn't match the regex `^(?:(?:MATCH|UNQUOTE|RECORD|LET)(?: |$)|_ (?:AS|TO) _$)`",
+        "a call whose name matches the regex `_`, matches the regex `(?:^| )[A-Z][A-Z0-9]*(?: |$)` and doesn't match the regex `^(?:(?:MATCH|UNQUOTE|RECORD|LET|LAMBDA|USING|GET)(?: |$)|_ (?:AS|TO) _$)`",
     )?;
     let mut arguments = support::arguments(node, arguments);
     let decoded = Expression::MacroUse {
@@ -1483,6 +1560,10 @@ pub const LAYOUT: &[support::LayoutRule] = &[
     support::LayoutRule {
         words: &["MACRO", "IS"],
         break_before: &["IS"],
+    },
+    support::LayoutRule {
+        words: &["USING", "IN"],
+        break_before: &["IN"],
     },
     support::LayoutRule {
         words: &["LET", "BE", "IN"],

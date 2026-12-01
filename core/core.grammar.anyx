@@ -151,6 +151,12 @@ binder ⁽ANYFIX CALL [name ⁽WORDS [NO KEYWORD]],
 expression ⁽ONE OF [
   ## `(n AS Natural) TO Vector of (item) length (n)`.
   function type ⁽ANYFIX CALL [parameter, WORD "TO", result ⁽expression],
+  ## The parameter's type comes from the expected function type.
+  lambda ⁽ANYFIX CALL [WORD "LAMBDA", parameter ⁽binder, WORD "IS", body ⁽expression],
+  ## `GET` in the body uses the supplied bind function.
+  using ⁽ANYFIX CALL [WORD "USING", bind ⁽expression, WORD "IN", body ⁽expression]
+    FORMAT [BREAK BEFORE WORD "IN"],
+  get ⁽ANYFIX CALL [WORD "GET", action ⁽expression],
   match ⁽ANYFIX CALL [
     WORD "MATCH", subject ⁽expression,
     WORD "WITH", cases ⁽SQUARE BRACKET ⁽ZERO OR MORE ⁽case,
@@ -174,12 +180,13 @@ expression ⁽ONE OF [
   unquote ⁽ANYFIX CALL [WORD "UNQUOTE", binder],
   ## A use of a macro: a call whose name holds a keyword, as
   ## `IF (n) is (0) THEN 1 ELSE n`, that isn't one of the core's own:
-  ## `MATCH`, `UNQUOTE`, `RECORD`, `LET`, `_ AS _` and `_ TO _`.
+  ## `MATCH`, `UNQUOTE`, `RECORD`, `LET`, `LAMBDA`, `USING`, `GET`,
+  ## `_ AS _` and `_ TO _`.
   macro use ⁽ANYFIX CALL [
     NAME [
       MATCHING REGEX "_",
       MATCHING REGEX "(?:^| )[A-Z][A-Z0-9]*(?: |$)",
-      NOT MATCHING REGEX "^(?:(?:MATCH|UNQUOTE|RECORD|LET)(?: |$)|_ (?:AS|TO) _$)",
+      NOT MATCHING REGEX "^(?:(?:MATCH|UNQUOTE|RECORD|LET|LAMBDA|USING|GET)(?: |$)|_ (?:AS|TO) _$)",
     ],
     ARGUMENTS ⁽ONE OR MORE ⁽expression,
   ],

@@ -1,7 +1,7 @@
 //! Name resolution and lowering from the generated syntax tree.
 
 use crate::{kernel, macros, parser};
-use anyx::{Span, StringLiteral};
+use anyx::{NamePart, Span, StringLiteral};
 use std::{
     collections::{HashMap, HashSet},
     fmt,
@@ -94,7 +94,7 @@ impl OverloadIdentifier {
 #[derive(Debug, PartialEq)]
 pub struct Binding {
     pub identifier: BindingIdentifier,
-    /// Anonymous functions bind slots without introducing a source name.
+    /// Generated function parameters need no source name.
     pub name: Option<String>,
 }
 
@@ -711,6 +711,8 @@ struct Resolver<'source> {
     macros: HashMap<&'source str, Vec<macros::Declared<'source>>>,
     /// The macro use whose template is being lowered, if any.
     expansion: Option<Box<Expansion<'source>>>,
+    /// Actions in the current `USING` body, in execution order.
+    lifted_actions: Option<Vec<(Binding, Term)>>,
 }
 
 /// A macro use whose template is being lowered: what its `UNQUOTE`s stand
@@ -1285,7 +1287,7 @@ impl<'source> Resolver<'source> {
         parameter: &'source parser::Parameter,
         scope_start: usize,
     ) -> Result<Parameter, LoweringError> {
-        let annotation = Box::new(self.term(&parameter.r#type)?);
+        let annotation = Box::new(self.without_lifts(|this| this.term(&parameter.r#type))?);
         let name = &parameter.binder.name;
         let binding = self.named_binding(&name.value, name.span, scope_start)?;
         Ok(Parameter {
@@ -1304,13 +1306,8 @@ impl<'source> Resolver<'source> {
                 message: "`Kind` is only allowed as a declaration result".to_owned(),
             });
         }
-        if let Some((_, identifier)) = self
-            .locals
-            .iter()
-            .rev()
-            .find(|(local, _)| *local == name.text)
-        {
-            return Ok(Term::Local(*identifier));
+        if let Some(local) = self.local(&name.text) {
+            return Ok(local);
         }
         if let Some(kind) = self.globals.get(name.text.as_str()) {
             if let Some(message) = self.hidden(&name.text, &name.text) {
@@ -1345,6 +1342,35 @@ impl<'source> Resolver<'source> {
             span: name.span,
             message: format!("unknown name `{}`", name.text),
         })
+    }
+
+    fn local(&self, name: &str) -> Option<Term> {
+        self.locals
+            .iter()
+            .rev()
+            .find(|(local, _)| *local == name)
+            .map(|(_, identifier)| Term::Local(*identifier))
+    }
+
+    /// A local continuation can be called as `next (value)`. An exact
+    /// mixfix declaration retains its meaning.
+    fn call_reference(&self, name: &parser::CallName, arity: usize) -> Result<Term, LoweringError> {
+        if !self.globals.contains_key(name.text.as_str()) {
+            let prefix = &name.parts[..name.parts.len() - arity];
+            let words = prefix
+                .iter()
+                .map(|part| match part {
+                    NamePart::Word { text, .. } => Some(text.as_str()),
+                    NamePart::Slot => None,
+                })
+                .collect::<Option<Vec<_>>>();
+            if let Some(words) = words
+                && let Some(local) = self.local(&words.join(" "))
+            {
+                return Ok(local);
+            }
+        }
+        self.reference(name)
     }
 
     /// Each overload of `name`, by its own name and kind.
@@ -1410,9 +1436,43 @@ impl<'source> Resolver<'source> {
             } => {
                 let scope_start = self.locals.len();
                 let parameter = self.parameter(parameter, scope_start)?;
-                let result = Box::new(self.term(result)?);
+                let result = Box::new(self.without_lifts(|this| this.term(result))?);
                 self.locals.truncate(scope_start);
                 Term::FunctionType { parameter, result }
+            }
+            parser::Expression::Lambda {
+                parameter, body, ..
+            } => {
+                let scope_start = self.locals.len();
+                let name = &parameter.name;
+                let parameter = self.named_binding(&name.value, name.span, scope_start)?;
+                let body = self.without_implicit_declarations(|this| {
+                    this.without_lifts(|this| this.term(body))
+                });
+                self.locals.truncate(scope_start);
+                Term::Function {
+                    parameter,
+                    body: Box::new(body?),
+                }
+            }
+            parser::Expression::Using { bind, body, .. } => {
+                self.without_implicit_declarations(|this| this.using(bind, body))?
+            }
+            parser::Expression::Get { action, span } => {
+                if self.lifted_actions.is_none() {
+                    return Err(LoweringError {
+                        span: *span,
+                        message: "`GET` needs a `USING ... IN` in this expression body".to_owned(),
+                    });
+                }
+                let action = self.term(action)?;
+                let parameter = self.new_binding(None);
+                let reference = Term::Local(parameter.identifier);
+                self.lifted_actions
+                    .as_mut()
+                    .expect("in a USING body")
+                    .push((parameter, action));
+                reference
             }
             parser::Expression::Match { subject, cases, .. } => Term::Match {
                 subject: Box::new(self.term(subject)?),
@@ -1424,7 +1484,16 @@ impl<'source> Resolver<'source> {
             },
             parser::Expression::Call {
                 name, arguments, ..
-            } => self.call(name, arguments)?,
+            } => {
+                if arguments
+                    .iter()
+                    .any(|argument| matches!(argument, parser::Expression::Hole(_)))
+                {
+                    self.without_lifts(|this| this.call(name, arguments, None))?
+                } else {
+                    self.call(name, arguments, None)?
+                }
+            }
             parser::Expression::Name { name, .. } => self.reference(name)?,
             parser::Expression::Hole(span) => {
                 return Err(LoweringError {
@@ -1453,9 +1522,11 @@ impl<'source> Resolver<'source> {
             parser::Expression::Text(text) => Term::Text(text.value.value.clone()),
             parser::Expression::Ascription { value, r#type, .. } => Term::Annotated {
                 term: Box::new(self.term(value)?),
-                r#type: Box::new(self.term(r#type)?),
+                r#type: Box::new(self.without_lifts(|this| this.term(r#type))?),
             },
-            parser::Expression::RecordType { fields, .. } => self.record_type(&fields.value)?,
+            parser::Expression::RecordType { fields, .. } => {
+                self.without_lifts(|this| this.record_type(&fields.value))?
+            }
             parser::Expression::RecordValue(entries) => Term::Record {
                 id: OverloadIdentifier::fresh(),
                 entries: entries
@@ -1474,7 +1545,7 @@ impl<'source> Resolver<'source> {
                 let subject = Box::new(self.term(value)?);
                 let scope_start = self.locals.len();
                 let pattern = self.pattern(pattern, scope_start)?;
-                let result = self.term(body)?;
+                let result = self.without_lifts(|this| this.term(body))?;
                 self.locals.truncate(scope_start);
                 Term::Match {
                     subject,
@@ -1488,6 +1559,72 @@ impl<'source> Resolver<'source> {
                     .map(|element| self.term(element))
                     .collect::<Result<_, _>>()?,
             ),
+        })
+    }
+
+    /// Implicit parameters belong to a declaration signature. A lambda or
+    /// bind continuation must never introduce them into that signature.
+    fn without_implicit_declarations<T>(
+        &mut self,
+        lower: impl FnOnce(&mut Self) -> Result<T, LoweringError>,
+    ) -> Result<T, LoweringError> {
+        let outer = self.implicit_scope.take();
+        let result = lower(self);
+        self.implicit_scope = outer;
+        result
+    }
+
+    /// A body evaluated separately needs its own `USING`, so a lift
+    /// cannot run early or take a reference to a binder out of scope.
+    fn without_lifts<T>(
+        &mut self,
+        lower: impl FnOnce(&mut Self) -> Result<T, LoweringError>,
+    ) -> Result<T, LoweringError> {
+        let outer = self.lifted_actions.take();
+        let result = lower(self);
+        self.lifted_actions = outer;
+        result
+    }
+
+    fn using(
+        &mut self,
+        bind: &'source parser::Expression,
+        body: &'source parser::Expression,
+    ) -> Result<Term, LoweringError> {
+        let outer = self.lifted_actions.replace(Vec::new());
+        let body = self.term(body);
+        let actions =
+            std::mem::replace(&mut self.lifted_actions, outer).expect("the current USING body");
+        let mut body = body?;
+        self.without_lifts(|this| {
+            if actions.is_empty() {
+                this.term(bind)?;
+            }
+            for (parameter, action) in actions.into_iter().rev() {
+                let continuation = Term::Function {
+                    parameter,
+                    body: Box::new(body),
+                };
+                // A two-hole section supplies the two arguments of an
+                // ordinary mixfix call, including its inferred implicits.
+                body = match bind {
+                    parser::Expression::Call {
+                        name, arguments, ..
+                    } if arguments
+                        .iter()
+                        .filter(|arg| matches!(arg, parser::Expression::Hole(_)))
+                        .count()
+                        == 2 =>
+                    {
+                        this.call(name, arguments, Some([action, continuation]))?
+                    }
+                    _ => Term::Apply {
+                        function: Box::new(this.term(bind)?),
+                        arguments: vec![action, continuation],
+                    },
+                };
+            }
+            Ok(body)
         })
     }
 
@@ -1596,16 +1733,18 @@ impl<'source> Resolver<'source> {
         &mut self,
         name: &parser::CallName,
         arguments: &'source [parser::Expression],
+        supplied: Option<[Term; 2]>,
     ) -> Result<Term, LoweringError> {
         let overloaded = self.visible_overloads(name)?;
         let (function, form) = match (&overloaded, self.optional_form(name)) {
             (Some(_), _) => (Term::Type, None),
             (None, Some((function, slots))) => (function, Some(slots)),
-            (None, None) => (self.reference(name)?, None),
+            (None, None) => (self.call_reference(name, arguments.len())?, None),
         };
         let function = Box::new(function);
         let mut parameters = Vec::new();
         let mut lowered_arguments = Vec::new();
+        let mut supplied = supplied.into_iter().flatten();
         let data = matches!(
             *function,
             Term::Global {
@@ -1632,12 +1771,12 @@ impl<'source> Resolver<'source> {
                         .push(lowered);
                     reference
                 }
-                parser::Expression::Hole(_) => {
+                parser::Expression::Hole(_) => supplied.next().unwrap_or_else(|| {
                     let parameter = self.new_binding(None);
                     let reference = Term::Local(parameter.identifier);
                     parameters.push(parameter);
                     reference
-                }
+                }),
                 _ => self.term(argument)?,
             });
         }
@@ -1800,7 +1939,7 @@ impl<'source> Resolver<'source> {
     fn case(&mut self, case: &'source parser::Case) -> Result<Case, LoweringError> {
         let scope_start = self.locals.len();
         let pattern = self.pattern(&case.pattern, scope_start)?;
-        let result = self.term(&case.result)?;
+        let result = self.without_lifts(|this| this.term(&case.result))?;
         self.locals.truncate(scope_start);
         Ok(Case { pattern, result })
     }

@@ -95,7 +95,7 @@ impl fmt::Display for CheckingError {
             }
             Self::FunctionNeedsExpectedType => write!(
                 formatter,
-                "a function made from holes needs an expected function type"
+                "an anonymous function needs an expected function type"
             ),
             Self::ExpectedFunctionType => write!(formatter, "expected a function type"),
             Self::TypeMismatch => write!(formatter, "expression does not have the expected type"),

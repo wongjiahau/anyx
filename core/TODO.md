@@ -719,9 +719,26 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
       the checker state. An overload picked in an earlier slot of that
       entry is free to resolve again against the next field.
 
+49. (done) Named lambdas and explicit sequencing.
+    - `LAMBDA parameter IS body` checks against an expected function type,
+      like a hole-generated lambda. Call a local continuation as
+      `next (value)`. An exact mixfix declaration still takes priority.
+    - `USING (bind) IN body` supplies the bind function for each
+      `GET (action)` in `body`. Each bind takes the action and a fresh
+      continuation. The final expression supplies the result directly.
+      The chosen bind controls how often the continuation runs.
+    - Lifts run depth-first, left to right. A nested `USING` delimits its
+      own lifts. A lambda body, a `MATCH` branch, and the body of a
+      `LET` need their own scope for a `GET` written there.
+    - A bind can be a function value or a section such as
+      `continue _ on success with _`. The latter fills its two holes
+      with the action and continuation and checks as an ordinary call,
+      so each call can infer its own implicit arguments.
+    - Both forms lower to the existing function and application terms.
+      The kernel checks the resulting types and termination as usual.
+
 ## Later
 
-- Discuss: a do-expression, or Idris's `!`-expression, for sequencing.
 - Discuss: performance.
 - Discuss: traits or type classes, or first-order ML modules with
   dictionary passing.
