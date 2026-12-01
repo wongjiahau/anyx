@@ -18,13 +18,13 @@ DATA Alert WITH [
 ],
 RECORD Job WITH [
   runs (schedule AS Schedule),
-  .(retry AS Retry) DEFAULT never retry,
+  (retry AS Retry) DEFAULT never retry,
   alerts (alerts AS List of (Alert)) DEFAULT alerts [],
 ],
 
 FUNCTION nightly backup AS Job IS {
   runs ⁽every (sunday) at (2 am),
-  .retry 3 times waiting (30 seconds) then doubling up to (10 minutes),
+  (retry 3 times waiting (30 seconds) then doubling up to (10 minutes)),
   alerts [page (ops) when (error rate) stays above 5 for (10 minutes)],
 },
 FUNCTION report AS Job IS { runs ⁽weekdays at (9 am) },

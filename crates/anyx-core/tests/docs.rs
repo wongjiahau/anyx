@@ -34,7 +34,7 @@ RECORD Job WITH [
   # Coats, one at a time.
   coats (n AS Natural),
   # The colour.
-  .(colour AS Colour),
+  (colour AS Colour),
 ],
 
 # The favourite.

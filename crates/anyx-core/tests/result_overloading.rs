@@ -192,8 +192,8 @@ fn a_record_value_without_an_expected_type_says_which() {
 fn a_dot_entry_may_be_an_overloaded_constructor() {
     assert_eq!(
         check(
-            "RECORD Paint WITH [.(colour AS Colour), coats (n AS Natural)],
-             FUNCTION p AS Paint IS { .red, coats 2 },"
+            "RECORD Paint WITH [(colour AS Colour), coats (n AS Natural)],
+             FUNCTION p AS Paint IS { (red), coats 2 },"
         ),
         Ok(())
     );

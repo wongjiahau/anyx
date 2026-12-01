@@ -1,5 +1,5 @@
-## Finds files by name, as `fd` does, skipping what `.gitignore`, `.ignore`
-## and `.fdignore` ignore, and hidden files. The pattern is a regex matched
+## Finds files by name, as `fd` does, skipping what `(gitignore)`, `(ignore)`
+## and `(fdignore)` ignore, and hidden files. The pattern is a regex matched
 ## against each file's name, in smart case: any case, unless the pattern has
 ## an uppercase letter. Paths are relative to the shell's working directory,
 ## in the order of the walk: by name, each directory before what it holds.
@@ -22,8 +22,8 @@ DATA File kind WITH [
 ],
 
 ## ---------------------------------------------------------------------------
-## The choices a search makes. Each is a field marked `.`, written as `.`
-## and its value, as in `{ .glob pattern, .hidden, .max depth 2 }`, and
+## The choices a search makes. Each is an unnamed field, written as its
+## value in parentheses, as in `{ (glob pattern), (hidden), (max depth 2) }`, and
 ## left out it keeps fd's default, its first constructor.
 
 ## The case a pattern is matched in.
@@ -63,8 +63,8 @@ DATA Ignore files WITH [
 
 DATA Version control ignores WITH [
   respect vcs ignores,
-  ## Don't skip what `.gitignore` ignores, but still what `.ignore` and
-  ## `.fdignore` ignore.
+  ## Don't skip what `(gitignore)` ignores, but still what `(ignore)` and
+  ## `(fdignore)` ignore.
   no ignore vcs,
 ],
 
@@ -76,7 +76,7 @@ DATA Parent ignores WITH [
 
 DATA Git repository WITH [
   require git,
-  ## Read `.gitignore` outside a git repository too.
+  ## Read `(gitignore)` outside a git repository too.
   no require git,
 ],
 
@@ -157,49 +157,49 @@ DATA Limit WITH [
   at most (count AS Natural) results,
 ],
 
-## How fd searches, as in `{ .glob pattern, .hidden, .max depth 2 }`. Each
+## How fd searches, as in `{ (glob pattern), (hidden), (max depth 2) }`. Each
 ## field left out keeps fd's default, and a file must pass every filter
 ## given.
 RECORD Search WITH [
-  .(case AS Case) DEFAULT smart case,
-  .(syntax AS Syntax) DEFAULT regex pattern,
-  .(subject AS Subject) DEFAULT file name,
+  (case AS Case) DEFAULT smart case,
+  (syntax AS Syntax) DEFAULT regex pattern,
+  (subject AS Subject) DEFAULT file name,
   ## Each file must match these patterns too, in the same syntax and case.
   also matching (patterns AS List of (Text)) DEFAULT also matching [],
-  .(hidden AS Hidden files) DEFAULT skip hidden,
-  .(ignore AS Ignore files) DEFAULT respect ignore files,
-  .(vcs AS Version control ignores) DEFAULT respect vcs ignores,
-  .(parents AS Parent ignores) DEFAULT respect parent ignores,
-  .(git AS Git repository) DEFAULT require git,
-  ## Skip what these files ignore, each written as `.gitignore` is.
+  (hidden AS Hidden files) DEFAULT skip hidden,
+  (ignore AS Ignore files) DEFAULT respect ignore files,
+  (vcs AS Version control ignores) DEFAULT respect vcs ignores,
+  (parents AS Parent ignores) DEFAULT respect parent ignores,
+  (git AS Git repository) DEFAULT require git,
+  ## Skip what these files ignore, each written as `(gitignore)` is.
   ignore files (files AS List of (Text)) DEFAULT ignore files [],
   ## Skip paths these globs match, as `--exclude` does.
   excluding (globs AS List of (Text)) DEFAULT excluding [],
-  .(links AS Links) DEFAULT stay out of links,
-  .(file systems AS File systems) DEFAULT cross file systems,
-  .(pruning AS Matched directories) DEFAULT enter matches,
-  .(max depth AS Most depth) DEFAULT any depth,
-  .(min depth AS Least depth) DEFAULT from the top,
+  (links AS Links) DEFAULT stay out of links,
+  (file systems AS File systems) DEFAULT cross file systems,
+  (pruning AS Matched directories) DEFAULT enter matches,
+  (max depth AS Most depth) DEFAULT any depth,
+  (min depth AS Least depth) DEFAULT from the top,
   ## Find only these kinds of file, or every kind when empty.
   only (kinds AS List of (File kind)) DEFAULT only [],
   ## Find only files with one of these extensions, such as `"rs"`, or with
   ## any when empty.
   extensions (extensions AS List of (Text)) DEFAULT extensions [],
-  .(least size AS Least size) DEFAULT no minimum size,
-  .(most size AS Most size) DEFAULT no maximum size,
-  .(recency AS Recency) DEFAULT changed any time,
-  .(start AS Start) DEFAULT since the beginning,
-  .(end AS End) DEFAULT until now,
-  .(oldness AS Oldness) DEFAULT any age,
-  .(user AS User) DEFAULT any user,
-  .(group AS Group) DEFAULT any group,
-  .(limit AS Limit) DEFAULT all results,
+  (least size AS Least size) DEFAULT no minimum size,
+  (most size AS Most size) DEFAULT no maximum size,
+  (recency AS Recency) DEFAULT changed any time,
+  (start AS Start) DEFAULT since the beginning,
+  (end AS End) DEFAULT until now,
+  (oldness AS Oldness) DEFAULT any age,
+  (user AS User) DEFAULT any user,
+  (group AS Group) DEFAULT any group,
+  (limit AS Limit) DEFAULT all results,
 ],
 
 ## What a found file is, as `fd --list-details` shows it.
 RECORD Details WITH [
   path (path AS Text),
-  .(kind AS File kind),
+  (kind AS File kind),
   size (size AS Natural) bytes,
   modified at (modified AS Instant),
 ],

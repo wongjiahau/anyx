@@ -114,7 +114,7 @@ fn unquoted(expression: &Expression) -> Vec<&parser::Binder> {
             Expression::List(items) => pending.extend(&items.value),
             Expression::RecordValue(entries) => {
                 pending.extend(entries.value.iter().map(|entry| match entry {
-                    Entry::Unnamed { value, .. } | Entry::Named(value) => value,
+                    Entry::Unnamed(parser::Spanned { value, .. }) | Entry::Named(value) => value,
                 }));
             }
             Expression::Name { .. }

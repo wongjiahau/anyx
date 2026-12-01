@@ -75,11 +75,12 @@ pub enum Field {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum FieldShape {
-    Unnamed {
-        doc: Option<Spanned<StringLiteral>>,
-        parameter: Parameter,
+    Documented {
+        doc: Spanned<StringLiteral>,
+        field: Spanned<Parameter>,
         span: Span,
     },
+    Unnamed(Spanned<Parameter>),
     Named(Head),
 }
 
@@ -237,7 +238,7 @@ pub enum Expression {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Entry {
-    Unnamed { value: Expression, span: Span },
+    Unnamed(Spanned<Expression>),
     Named(Expression),
 }
 
@@ -288,7 +289,8 @@ impl Field {
 impl FieldShape {
     pub fn span(&self) -> Span {
         match self {
-            FieldShape::Unnamed { span, .. } => *span,
+            FieldShape::Documented { span, .. } => *span,
+            FieldShape::Unnamed(value) => value.span,
             FieldShape::Named(value) => value.span(),
         }
     }
@@ -353,7 +355,7 @@ impl Expression {
 impl Entry {
     pub fn span(&self) -> Span {
         match self {
-            Entry::Unnamed { span, .. } => *span,
+            Entry::Unnamed(value) => value.span,
             Entry::Named(value) => value.span(),
         }
     }
@@ -430,10 +432,11 @@ impl support::Errors for Field {
 impl support::Errors for FieldShape {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
         match self {
-            FieldShape::Unnamed { doc, parameter, .. } => {
+            FieldShape::Documented { doc, field, .. } => {
                 support::Errors::errors(doc, found);
-                support::Errors::errors(parameter, found);
+                support::Errors::errors(field, found);
             }
+            FieldShape::Unnamed(value) => support::Errors::errors(value, found),
             FieldShape::Named(value) => support::Errors::errors(value, found),
         }
     }
@@ -611,9 +614,7 @@ impl support::Errors for Expression {
 impl support::Errors for Entry {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
         match self {
-            Entry::Unnamed { value, .. } => {
-                support::Errors::errors(value, found);
-            }
+            Entry::Unnamed(value) => support::Errors::errors(value, found),
             Entry::Named(value) => support::Errors::errors(value, found),
         }
     }
@@ -784,19 +785,43 @@ fn decode_field_defaulted(node: &Node) -> Result<Field, DecodeError> {
 }
 
 pub fn decode_field_shape(node: &Node) -> Result<FieldShape, DecodeError> {
-    decode_field_shape_unnamed(node)
+    decode_field_shape_documented(node)
+        .or_else(|error| error.or(decode_field_shape_unnamed(node).map(FieldShape::Unnamed)))
         .or_else(|error| error.or(decode_head(node).map(FieldShape::Named)))
 }
 
-fn decode_field_shape_unnamed(node: &Node) -> Result<FieldShape, DecodeError> {
-    let mut parts = support::call(node, "the call `_? . _`")?;
-    let decoded = FieldShape::Unnamed {
-        doc: parts.optional(|node| support::line_string(node, |_| true, "a `#` line string")),
-        parameter: parts.word(".")?.one(decode_parameter, "a parameter")?,
+fn decode_field_shape_documented(node: &Node) -> Result<FieldShape, DecodeError> {
+    let mut parts = support::call(node, "the call `_ _`")?;
+    let decoded = FieldShape::Documented {
+        doc: parts.one(
+            |node| support::line_string(node, |_| true, "a `#` line string"),
+            "a `#` line string",
+        )?,
+        field: parts.one(decode_field_shape_documented_field, "`(...)`")?,
         span: node.span,
     };
     parts.finish()?;
     Ok(decoded)
+}
+
+fn decode_field_shape_documented_field(node: &Node) -> Result<Spanned<Parameter>, DecodeError> {
+    let mut elements = support::parenthesis(node)?;
+    let value = elements.one(decode_parameter, "a parameter")?;
+    elements.finish()?;
+    Ok(Spanned {
+        value,
+        span: node.span,
+    })
+}
+
+fn decode_field_shape_unnamed(node: &Node) -> Result<Spanned<Parameter>, DecodeError> {
+    let mut elements = support::parenthesis(node)?;
+    let value = elements.one(decode_parameter, "a parameter")?;
+    elements.finish()?;
+    Ok(Spanned {
+        value,
+        span: node.span,
+    })
 }
 
 pub fn decode_constructor(node: &Node) -> Result<Constructor, DecodeError> {
@@ -1241,17 +1266,19 @@ fn decode_expression_record_value(node: &Node) -> Result<Spanned<Vec<Entry>>, De
 }
 
 pub fn decode_entry(node: &Node) -> Result<Entry, DecodeError> {
-    decode_entry_unnamed(node).or_else(|error| error.or(decode_expression(node).map(Entry::Named)))
+    decode_entry_unnamed(node)
+        .map(Entry::Unnamed)
+        .or_else(|error| error.or(decode_expression(node).map(Entry::Named)))
 }
 
-fn decode_entry_unnamed(node: &Node) -> Result<Entry, DecodeError> {
-    let mut parts = support::call(node, "the call `. _`")?;
-    let decoded = Entry::Unnamed {
-        value: parts.word(".")?.one(decode_expression, "an expression")?,
+fn decode_entry_unnamed(node: &Node) -> Result<Spanned<Expression>, DecodeError> {
+    let mut elements = support::parenthesis(node)?;
+    let value = elements.one(decode_expression, "an expression")?;
+    elements.finish()?;
+    Ok(Spanned {
+        value,
         span: node.span,
-    };
-    parts.finish()?;
-    Ok(decoded)
+    })
 }
 
 pub fn decode_case(node: &Node) -> Result<Case, DecodeError> {
@@ -1696,10 +1723,16 @@ pub mod support {
         }
     }
 
-    /// The elements of `(...)`.
+    /// The elements of `(...)`. A node written as a group of its own, `(x)`,
+    /// `x₎` or `⁽x`, is one element: itself.
     pub fn parenthesis(node: &Node) -> Result<Sequence<'_>, DecodeError> {
         match &node.kind {
             NodeKind::Parens(nodes) => Ok(Sequence::bracket(node, nodes, "the closing `)`")),
+            _ if node.grouped => Ok(Sequence::bracket(
+                node,
+                std::slice::from_ref(node),
+                "the closing `)`",
+            )),
             _ => Err(mismatch(node, "`(...)`")),
         }
     }

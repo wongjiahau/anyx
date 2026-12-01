@@ -651,11 +651,15 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
       know which before checking runs.
       `RECORD Job WITH [...]` is an alias, `FUNCTION Job : Type IS
       RECORD { ... }`. Nominal types are `DATA` only.
-    - An unnamed field is an entry wholly in parentheses, alike in types,
-      values and patterns: `RECORD { runs (schedule AS Schedule),
-      (retry AS Retry) }`, `{ runs (...), (never retry) }`. A `⁽` covering
-      a whole entry is refused, so meaning never hangs on which grouping
-      is used. It replaces `.`.
+    - (done) An unnamed field is an entry wholly in parentheses, alike in
+      types, values and patterns: `RECORD { runs (schedule AS Schedule),
+      (retry AS Retry) }`, `{ runs (...), (never retry) }`. It replaces
+      `.`. The anyx tree marks a node written as a group of its own,
+      `Node::grouped`, set alike for `(x)`, `x₎` and `⁽x` as they are one
+      call tree; a `PARENTHESIS` around one element matches it, and every
+      other rule looks past it. `₎` and `⁽` need a run on both sides, so
+      only `( )` can make a whole entry a group, and `{ ⁽x }` is a syntax
+      error rather than a second spelling.
     - `{ }` checked against a record type fills its defaults, as now;
       with no expected type it has exactly the fields written.
       `Term::Alternatives`, picking a declared record, goes.

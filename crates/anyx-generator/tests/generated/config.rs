@@ -601,10 +601,16 @@ pub mod support {
         }
     }
 
-    /// The elements of `(...)`.
+    /// The elements of `(...)`. A node written as a group of its own, `(x)`,
+    /// `x₎` or `⁽x`, is one element: itself.
     pub fn parenthesis(node: &Node) -> Result<Sequence<'_>, DecodeError> {
         match &node.kind {
             NodeKind::Parens(nodes) => Ok(Sequence::bracket(node, nodes, "the closing `)`")),
+            _ if node.grouped => Ok(Sequence::bracket(
+                node,
+                std::slice::from_ref(node),
+                "the closing `)`",
+            )),
             _ => Err(mismatch(node, "`(...)`")),
         }
     }

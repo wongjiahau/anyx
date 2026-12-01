@@ -54,9 +54,7 @@ grammar:1:35: error: found both `ARGUMENTS` and `NO ARGUMENTS`; expected at most
                                     ^^^^^^^^^^^^
 
 ## ENTRY ⁽value, value ⁽ONE OF [x ⁽STRING, group ⁽PARENTHESIS ⁽value]
-grammar:1:61: warning: found a `PARENTHESIS` around exactly one element; expected none or several, since `(x)` only groups and is the same node as `x`, which leaves this matching `(x,)` alone; remove the `PARENTHESIS`, as anything may be written in parentheses already
-  ENTRY ⁽value, value ⁽ONE OF [x ⁽STRING, group ⁽PARENTHESIS ⁽value]
-                                                              ^^^^^
+nothing to report
 
 ## ENTRY ⁽value, value ⁽ONE OF [x ⁽STRING, pair ⁽PARENTHESIS [value, other ⁽value]]
 nothing to report

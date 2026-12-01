@@ -305,3 +305,36 @@ fn half_parentheses_match_full_parentheses() {
         assert_eq!(tree(source), tree(explicit), "{source}");
     }
 }
+
+#[test]
+fn a_node_written_as_a_group_of_its_own_is_marked_alike_however_it_is_grouped() {
+    // `(x)`, `x₎` and `⁽x` make the same call tree, so each marks `x`.
+    // `₎` and `⁽` need a run on both sides, so only `( )` makes a whole
+    // element a group.
+    let grouped = |source: &str| match &nodes(source)[..] {
+        [node] => match &node.kind {
+            NodeKind::Braces(elements) => elements.iter().map(|e| e.grouped).collect::<Vec<_>>(),
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(grouped("{ (never retry), runs x }"), [true, false]);
+    assert_eq!(grouped("{ never retry, (runs x) }"), [false, true]);
+    assert_eq!(grouped("{ runs ⁽x y }"), [false]);
+    // `(a, b)` is a parenthesis of its own, not a group.
+    assert_eq!(grouped("{ (a, b) }"), [false]);
+}
+
+#[test]
+fn left_and_right_groups_mark_what_they_group() {
+    let arguments = |source: &str| match &nodes(source)[..] {
+        [node] => match &node.kind {
+            NodeKind::Call(call) => call.arguments.iter().map(|a| a.grouped).collect::<Vec<_>>(),
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(arguments("f ⁽x y"), arguments("f (x y)"));
+    assert_eq!(arguments("x y₎ f"), arguments("(x y) f"));
+    assert_eq!(arguments("f (x y)"), [true]);
+}

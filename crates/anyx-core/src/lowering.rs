@@ -206,7 +206,7 @@ impl std::error::Error for LoweringError {}
 #[derive(Clone, Debug, PartialEq)]
 pub struct RecordField {
     /// The field's words with a `_` in each slot, `between _ and _`, or
-    /// `None` for a field marked `.`.
+    /// `None` for an unnamed field.
     pub name: Option<String>,
     /// The binder of each slot.
     pub binders: Vec<String>,
@@ -351,7 +351,8 @@ impl<'source> Resolver<'source> {
                     let (parser::Field::Defaulted { field_shape, .. }
                     | parser::Field::FieldShape(field_shape)) = field;
                     let doc = match field_shape {
-                        parser::FieldShape::Unnamed { doc, .. } => doc.as_ref(),
+                        parser::FieldShape::Documented { doc, .. } => Some(doc),
+                        parser::FieldShape::Unnamed(_) => None,
                         parser::FieldShape::Named(head) => {
                             if let Some(span) = misplaced_doc(head, true) {
                                 return Err(misplaced(span));
@@ -694,7 +695,7 @@ struct Expansion<'source> {
 enum Key<'entry> {
     /// The words of a field, `between _ and _`.
     Field(&'entry str),
-    /// The type of a `.` entry's value: its constructor's, or the record a
+    /// The type of an unnamed entry's value: its constructor's, or the record a
     /// nested `{ }` value is. An overloaded constructor may be of several.
     Data(Vec<&'entry str>),
 }
@@ -711,9 +712,9 @@ struct RecordShape {
 #[derive(Clone)]
 struct FieldShape {
     /// The field's words with its slots, `between _ and _`; `None` for a
-    /// field marked `.`.
+    /// unnamed field.
     name: Option<String>,
-    /// The data type of a field marked `.`.
+    /// The data type of an unnamed field.
     unnamed_type: Option<String>,
     binders: Vec<String>,
     has_default: bool,
@@ -757,7 +758,7 @@ fn record_slots(record: &parser::Record) -> usize {
             .sum::<usize>()
 }
 
-/// A field's words (none for a field marked `.`), its
+/// A field's words (none for an unnamed field), its
 /// slots, and where it is written.
 pub(crate) fn field_parts(
     field: &parser::Field,
@@ -768,9 +769,8 @@ pub(crate) fn field_parts(
         }
     };
     match shape {
-        parser::FieldShape::Unnamed {
-            parameter, span, ..
-        } => (None, vec![parameter], *span),
+        parser::FieldShape::Documented { field, span, .. } => (None, vec![&field.value], *span),
+        parser::FieldShape::Unnamed(field) => (None, vec![&field.value], field.span),
         parser::FieldShape::Named(head) => {
             let (name, parameters) = head_parts(head);
             (Some(name), parameters, head.span())
@@ -1424,7 +1424,7 @@ impl<'source> Resolver<'source> {
         ))
     }
 
-    /// The data type a field marked `.` holds: an entry finds
+    /// The data type an unnamed field holds: an entry finds
     /// the field by its constructor.
     fn unnamed_type(
         &self,
@@ -1434,7 +1434,7 @@ impl<'source> Resolver<'source> {
         let parser::Expression::Name { name, .. } = &*slot.r#type else {
             return Err(LoweringError {
                 span: slot.r#type.span(),
-                message: "a field marked `.` holds a `DATA` named without arguments".to_owned(),
+                message: "an unnamed field holds a `DATA` named without arguments".to_owned(),
             });
         };
         if !self
@@ -1445,7 +1445,7 @@ impl<'source> Resolver<'source> {
             return Err(LoweringError {
                 span: name.span,
                 message: format!(
-                    "a field marked `.` holds a `DATA` with constructors; `{}` isn't one",
+                    "an unnamed field holds a `DATA` with constructors; `{}` isn't one",
                     name.text
                 ),
             });
@@ -1458,7 +1458,7 @@ impl<'source> Resolver<'source> {
             return Err(LoweringError {
                 span: name.span,
                 message: format!(
-                    "two fields marked `.` both hold `{}`, so an entry couldn't tell which it fills",
+                    "two unnamed fields both hold `{}`, so an entry couldn't tell which it fills",
                     name.text
                 ),
             });
@@ -1521,7 +1521,8 @@ impl<'source> Resolver<'source> {
                             arguments.push(self.term(value)?);
                         }
                     }
-                    parser::Entry::Named(entry) | parser::Entry::Unnamed { value: entry, .. } => {
+                    parser::Entry::Named(entry)
+                    | parser::Entry::Unnamed(parser::Spanned { value: entry, .. }) => {
                         arguments.push(self.term(entry)?)
                     }
                 },
@@ -1550,9 +1551,10 @@ impl<'source> Resolver<'source> {
     }
 
     /// Each record whose fields `entries` fill, and the field each entry
-    /// fills. An entry is a field's words, as in `between 1 and 3`, or `.`
-    /// and a value of the type a `.` field holds: a constructor call, as in
-    /// `.any case`, or a `{ }` value of another record.
+    /// fills. An entry is a field's words, as in `between 1 and 3`, or in
+    /// parentheses alone a value of the type an unnamed field holds: a
+    /// constructor call, as in `(any case)`, or a `{ }` value of another
+    /// record.
     fn fitting_records(
         &self,
         span: Span,
@@ -1567,10 +1569,10 @@ impl<'source> Resolver<'source> {
                 parser::Entry::Named(entry) => {
                     return Err(LoweringError {
                         span: entry.span(),
-                        message: "a record entry is a field as written, such as `between 1 and 3`, or `.` and a value, such as `.any case`".to_owned(),
+                        message: "a record entry is a field as written, such as `between 1 and 3`, or an unnamed field's value in parentheses, such as `(any case)`".to_owned(),
                     });
                 }
-                parser::Entry::Unnamed { value, span } => match value {
+                parser::Entry::Unnamed(parser::Spanned { value, span }) => match value {
                     parser::Expression::Call { name, .. }
                     | parser::Expression::Name { name, .. } => {
                         let datas: Vec<&str> = match self.overloads.get(name.text.as_str()) {
@@ -1591,7 +1593,7 @@ impl<'source> Resolver<'source> {
                                 return Err(LoweringError {
                                     span: *span,
                                     message: format!(
-                                        "`.` marks a value of a `.` field, but `{}` is no constructor",
+                                        "an entry in parentheses alone is the value of an unnamed field, but `{}` is no constructor",
                                         name.text
                                     ),
                                 });
@@ -1604,12 +1606,12 @@ impl<'source> Resolver<'source> {
                             _ => {
                                 return Err(LoweringError {
                                     span: *span,
-                                    message: "this `{ }` value fits more than one record, so `.` can't tell which field it fills; say which with an ascription, such as `.({ ... } AS Size)`".to_owned(),
+                                    message: "this `{ }` value fits more than one record, so it can't tell which unnamed field it fills; say which with an ascription, such as `({ ... } AS Size)`".to_owned(),
                                 });
                             }
                         }
                     }
-                    // `.({ width 3 } AS Size)`: a value of a field of that type.
+                    // `({ width 3 } AS Size)`: a value of a field of that type.
                     parser::Expression::Ascription { r#type, .. }
                         if matches!(&**r#type, parser::Expression::Name { .. }) =>
                     {
@@ -1621,7 +1623,7 @@ impl<'source> Resolver<'source> {
                     _ => {
                         return Err(LoweringError {
                             span: *span,
-                            message: "`.` marks a value of a `.` field: a constructor, such as `.any case`, or a `{ }` value".to_owned(),
+                            message: "an entry in parentheses alone is the value of an unnamed field: a constructor, such as `(any case)`, or a `{ }` value".to_owned(),
                         });
                     }
                 },
