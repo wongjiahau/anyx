@@ -2229,14 +2229,44 @@ impl<'source> Resolver<'source> {
                 message: format!("unknown constructor `{}`", name.text),
             });
         }
+        let mut written = arguments
+            .iter()
+            .map(|argument| self.pattern(argument, scope_start))
+            .collect::<Result<Vec<_>, _>>()?;
+        // A pattern, as a call, doesn't write implicit parameters: each
+        // binds a name no one can write.
+        match &candidates[..] {
+            [only] => {
+                if let Some(positions) = self.implicits.get(only).cloned() {
+                    let mut given = written.into_iter();
+                    written = positions
+                        .iter()
+                        .filter_map(|implicit| match implicit {
+                            true => Some(Pattern::Binding(self.new_binding(None))),
+                            false => given.next(),
+                        })
+                        .collect();
+                }
+            }
+            _ if candidates
+                .iter()
+                .any(|candidate| self.implicits.contains_key(candidate)) =>
+            {
+                return Err(LoweringError {
+                    span: name.span,
+                    message: format!(
+                        "`{}` is overloaded, so it can't have implicit parameters",
+                        name.text
+                    ),
+                });
+            }
+            _ => {}
+        }
         Ok(Pattern::Constructor {
             name: name.text.to_string(),
             id: (candidates.len() > 1).then(OverloadIdentifier::fresh),
             candidates,
-            arguments: arguments
-                .iter()
-                .map(|argument| self.pattern(argument, scope_start))
-                .collect::<Result<_, _>>()?,
+            arguments: written,
         })
     }
 }

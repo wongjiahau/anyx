@@ -99,3 +99,32 @@ fn an_implicit_is_worked_out_inside_a_match_branch() {
     ))
     .unwrap();
 }
+
+#[test]
+fn a_pattern_leaves_out_implicit_parameters_and_refines_their_types() {
+    // `because (proof)` binds the proof; the implicit `input` isn't written.
+    // Matching `rest` then refines the proof's type.
+    let source = "
+DATA (a: List of (Natural)) equals (b: List of (Natural)) : Type WITH [
+  same (numbers: List of (Natural)) : (numbers) equals (numbers),
+],
+DATA Kept from (input: List of (Natural)) : Type WITH [
+  kept (rest: List of (Natural))
+    because (proof: (rest) equals ((| input: List of (Natural) |))) : Kept from (input),
+],
+FUNCTION rebuilt (kept: Kept from ((| input: List of (Natural) |))) : Kept from (input) IS
+  ⁽MATCH kept WITH [
+    WHEN kept (rest) because (proof) THEN ⁽MATCH rest WITH [
+      WHEN empty list of (item) THEN kept (empty list of (Natural)) because (proof),
+      WHEN list of (item) starting (first) then (more) THEN
+        kept (list of (Natural) starting (first) then (more)) because (proof),
+    ],
+  ],
+";
+    check(source).unwrap();
+    let wrong = source.replace(
+        "kept (list of (Natural) starting (first) then (more)) because (proof)",
+        "kept (more) because (proof)",
+    );
+    assert!(check(&wrong).is_err());
+}
