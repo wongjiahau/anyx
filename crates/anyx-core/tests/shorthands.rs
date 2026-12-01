@@ -29,16 +29,16 @@ fn check(source: &str) -> Result<(), String> {
 fn a_shorthand_declares_what_the_full_spelling_does() {
     let short = "
         DATA Shape WITH [
-          circle (radius: Natural),
+          circle (radius AS Natural),
           square,
         ],
-        RECORD Version WITH [revision (revision: Natural)],";
+        RECORD Version WITH [revision (revision AS Natural)],";
     let full = "
-        DATA Shape : Type WITH [
-          circle (radius: Natural) : Shape,
-          square : Shape,
+        DATA Shape AS Type WITH [
+          circle (radius AS Natural) AS Shape,
+          square AS Shape,
         ],
-        RECORD Version : Type WITH [revision (revision: Natural)],";
+        RECORD Version AS Type WITH [revision (revision AS Natural)],";
     check(short).unwrap();
     let declarations = |source| -> Vec<Declaration> { lowered(source).unwrap().declarations };
     assert_eq!(declarations(short), declarations(full));
@@ -47,8 +47,8 @@ fn a_shorthand_declares_what_the_full_spelling_does() {
 #[test]
 fn constructors_with_and_without_returns_mix() {
     check(
-        "DATA Shape WITH [circle, square : Shape],
-         FUNCTION corners of (shape: Shape) : Natural IS (MATCH shape WITH [
+        "DATA Shape WITH [circle, square AS Shape],
+         FUNCTION corners of (shape AS Shape) AS Natural IS (MATCH shape WITH [
            WHEN circle THEN 0,
            WHEN square THEN 4,
          ]),",
@@ -58,7 +58,7 @@ fn constructors_with_and_without_returns_mix() {
 
 #[test]
 fn a_type_with_parameters_says_what_its_constructors_return() {
-    let error = check("DATA Box of (item: Type) WITH [empty],").unwrap_err();
+    let error = check("DATA Box of (item AS Type) WITH [empty],").unwrap_err();
     assert!(
         error.contains(
             "`Box of _` takes parameters, so each of its constructors says what it returns with `:`"
@@ -66,8 +66,8 @@ fn a_type_with_parameters_says_what_its_constructors_return() {
         "{error}"
     );
     check(
-        "DATA Box of (item: Type) WITH [
-           empty (item: Type) : Box of (item),
+        "DATA Box of (item AS Type) WITH [
+           empty (item AS Type) AS Box of (item),
          ],",
     )
     .unwrap();
@@ -77,8 +77,8 @@ fn a_type_with_parameters_says_what_its_constructors_return() {
 fn a_kind_is_still_written_out() {
     check(
         "DATA Effect WITH [reads, writes],
-         DATA Endpoint (effect: Effect) : Kind WITH [
-           ping : Endpoint (reads),
+         DATA Endpoint (effect AS Effect) AS Kind WITH [
+           ping AS Endpoint (reads),
          ],",
     )
     .unwrap();

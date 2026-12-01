@@ -118,13 +118,13 @@ pub enum Term {
         id: OverloadIdentifier,
         alternatives: Vec<(Term, Term)>,
     },
-    /// An argument a call doesn't write, `(| name: Type |)` in the callee's
+    /// An argument a call doesn't write, `(| name AS Type |)` in the callee's
     /// signature. Checking the call works it out from a later argument's
     /// type and records it by `id`.
     Implicit {
         id: OverloadIdentifier,
     },
-    /// `(red : Colour)`: `term`, checked against `type`, which is then its
+    /// `(red AS Colour)`: `term`, checked against `type`, which is then its
     /// type. It evaluates to `term`.
     Annotated {
         term: Box<Term>,
@@ -239,14 +239,14 @@ pub fn built_in_declarations() -> Vec<Declaration> {
                 result: Term::Type,
             },
             constructors: vec![
-                // `empty list of (item: Type) : List of (item)`
+                // `empty list of (item AS Type) AS List of (item)`
                 Signature {
                     name: EMPTY_LIST.to_owned(),
                     parameter_types: vec![Term::Type],
                     result: list_of(Term::Local(Index(0))),
                 },
-                // `list of (item: Type) starting (first: item)
-                //  then (rest: List of (item)) : List of (item)`
+                // `list of (item AS Type) starting (first AS item)
+                //  then (rest AS List of (item)) AS List of (item)`
                 Signature {
                     name: LIST_CELL.to_owned(),
                     parameter_types: vec![
@@ -269,8 +269,8 @@ pub const TIMES: &str = "_ * _";
 pub const ARITHMETIC: [&str; 2] = [PLUS, TIMES];
 pub const SUCCESSOR: &str = "successor of _";
 
-/// `DATA Natural : Type WITH [zero : Natural, successor of
-/// (number: Natural) : Natural]`, checked before every document.
+/// `DATA Natural AS Type WITH [zero AS Natural, successor of
+/// (number AS Natural) AS Natural]`, checked before every document.
 pub fn natural_declaration() -> Declaration {
     let natural = || {
         Term::Global(Global {

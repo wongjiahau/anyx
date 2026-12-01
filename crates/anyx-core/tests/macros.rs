@@ -10,7 +10,7 @@ MACRO (UNLESS (condition) THEN (yes) ELSE (no)) IS ⁽QUOTE (
     WHEN true THEN ⁽UNQUOTE (no),
   ]
 ),
-FUNCTION (n: Natural) is zero : Boolean IS ⁽MATCH n WITH [
+FUNCTION (n AS Natural) is zero AS Boolean IS ⁽MATCH n WITH [
   WHEN zero THEN true,
   WHEN successor of (k) THEN false,
 ],
@@ -27,7 +27,7 @@ fn a_macro_use_is_its_template_with_the_arguments_in_place() {
     // `IF` is the prelude's.
     check(&format!(
         "{UNLESS}
-         FUNCTION describe (n: Natural) : Natural IS
+         FUNCTION describe (n AS Natural) AS Natural IS
            ⁽IF (n) is zero THEN 100 ELSE ⁽UNLESS (n) is zero THEN n ELSE 0,"
     ))
     .unwrap();
@@ -38,7 +38,7 @@ fn an_error_in_an_expansion_points_at_the_use() {
     // The condition isn't a `Boolean`; the error is at the use, line 13.
     let error = check(&format!(
         "{UNLESS}
-FUNCTION wrong (n: Natural) : Natural IS ⁽IF n THEN 1 ELSE 2,"
+FUNCTION wrong (n AS Natural) AS Natural IS ⁽IF n THEN 1 ELSE 2,"
     ))
     .unwrap_err();
     assert!(error.starts_with("main.anyx:13:"), "{error}");
@@ -46,7 +46,7 @@ FUNCTION wrong (n: Natural) : Natural IS ⁽IF n THEN 1 ELSE 2,"
 
 #[test]
 fn a_call_whose_name_holds_a_keyword_needs_a_macro() {
-    let error = check("FUNCTION f : Natural IS ⁽NEVER 1 THEN 2,").unwrap_err();
+    let error = check("FUNCTION f AS Natural IS ⁽NEVER 1 THEN 2,").unwrap_err();
     assert!(
         error.contains("no macro is called `NEVER _ THEN _`"),
         "{error}"
@@ -55,7 +55,7 @@ fn a_call_whose_name_holds_a_keyword_needs_a_macro() {
 
 #[test]
 fn unquote_goes_only_in_a_template() {
-    let error = check("FUNCTION f (n: Natural) : Natural IS ⁽UNQUOTE (n),").unwrap_err();
+    let error = check("FUNCTION f (n AS Natural) AS Natural IS ⁽UNQUOTE (n),").unwrap_err();
     assert!(error.contains("only in a macro's template"), "{error}");
 }
 
@@ -69,7 +69,7 @@ fn a_template_unquotes_only_its_parameters() {
 fn a_macro_may_not_use_itself() {
     let error = check(
         "MACRO (FOREVER (x)) IS ⁽QUOTE (FOREVER (UNQUOTE (x))),
-         FUNCTION f : Natural IS ⁽FOREVER 1,",
+         FUNCTION f AS Natural IS ⁽FOREVER 1,",
     )
     .unwrap_err();
     assert!(error.contains("uses itself"), "{error}");
@@ -91,12 +91,12 @@ fn a_macro_is_named_like_a_function_across_files() {
     };
     load(
         "USE \"unless.anyx\",
-         FUNCTION f (n: Natural) : Natural IS ⁽UNLESS (n) is zero THEN 1 ELSE 2,",
+         FUNCTION f (n AS Natural) AS Natural IS ⁽UNLESS (n) is zero THEN 1 ELSE 2,",
     )
     .unwrap();
     let error = load(
         "USE \"private.anyx\",
-         FUNCTION f (n: Natural) : Natural IS ⁽UNLESS (n) is zero THEN 1 ELSE 2,",
+         FUNCTION f (n AS Natural) AS Natural IS ⁽UNLESS (n) is zero THEN 1 ELSE 2,",
     )
     .unwrap_err();
     assert!(error.contains("without `PUBLIC`"), "{error}");
@@ -142,7 +142,7 @@ MACRO (UNLESS ZERO (n) THEN (value)) IS ⁽QUOTE (
     WHEN successor of (first) THEN ⁽UNQUOTE (value),
   ]
 ),
-FUNCTION pick (first: Natural) (second: Natural) : Natural IS ⁽UNLESS ZERO (second) THEN first,
+FUNCTION pick (first AS Natural) (second AS Natural) AS Natural IS ⁽UNLESS ZERO (second) THEN first,
 ";
     assert_eq!(
         evaluate(one_file(source), "pick 7 3"),
@@ -154,13 +154,13 @@ FUNCTION pick (first: Natural) (second: Natural) : Natural IS ⁽UNLESS ZERO (se
 fn a_name_at_the_use_does_not_capture_one_in_the_template() {
     // The template means the function `ten`; the use has a local `ten`.
     let source = "
-FUNCTION ten : Natural IS 10,
-FUNCTION (a: Natural) plus (b: Natural) : Natural IS ⁽MATCH a WITH [
+FUNCTION ten AS Natural IS 10,
+FUNCTION (a AS Natural) plus (b AS Natural) AS Natural IS ⁽MATCH a WITH [
   WHEN zero THEN b,
   WHEN successor of (k) THEN successor of ((k) plus (b)),
 ],
 MACRO (TEN MORE THAN (n)) IS ⁽QUOTE ((UNQUOTE (n)) plus (ten)),
-FUNCTION more (ten: Natural) : Natural IS ⁽TEN MORE THAN (ten),
+FUNCTION more (ten AS Natural) AS Natural IS ⁽TEN MORE THAN (ten),
 ";
     assert_eq!(
         evaluate(one_file(source), "more 1"),
@@ -173,11 +173,11 @@ fn a_template_names_what_the_file_declaring_the_macro_names() {
     // `ten` isn't `PUBLIC`, yet the template, read in `ten.anyx`, names it.
     let read = |path: &str| match path {
         "main.anyx" => Ok("USE \"ten.anyx\",
-FUNCTION eleven : Natural IS ⁽TEN AFTER (1),"
+FUNCTION eleven AS Natural IS ⁽TEN AFTER (1),"
             .to_owned()),
         "ten.anyx" => Ok("
-FUNCTION ten : Natural IS 10,
-FUNCTION (a: Natural) plus (b: Natural) : Natural IS ⁽MATCH a WITH [
+FUNCTION ten AS Natural IS 10,
+FUNCTION (a AS Natural) plus (b AS Natural) AS Natural IS ⁽MATCH a WITH [
   WHEN zero THEN b,
   WHEN successor of (k) THEN successor of ((k) plus (b)),
 ],

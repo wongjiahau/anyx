@@ -5,7 +5,7 @@
 PUBLIC DATA File field WITH [name, size, path],
 
 ## The type of each field.
-PUBLIC FUNCTION Value of (field: File field) : Type IS ⁽MATCH field WITH [
+PUBLIC FUNCTION Value of (field AS File field) AS Type IS ⁽MATCH field WITH [
   WHEN name THEN Text,
   WHEN size THEN Natural,
   WHEN path THEN Text,
@@ -16,21 +16,21 @@ PUBLIC FUNCTION Value of (field: File field) : Type IS ⁽MATCH field WITH [
 ## say its item type.
 PUBLIC DATA Pick WITH [
   done,
-  (field: File field) then (rest: Pick),
+  (field AS File field) then (rest AS Pick),
 ],
 
 ## The value of one field picked, and of the fields picked after it.
-PUBLIC DATA Picked (first: Type) then (rest: Type) WITH [
-  picked (first: Type) then (rest: Type) is (value: first) and (others: rest)
-    : Picked (first) then (rest),
+PUBLIC DATA Picked (first AS Type) then (rest AS Type) WITH [
+  picked (first AS Type) then (rest AS Type) is (value AS first) and (others AS rest)
+    AS Picked (first) then (rest),
 ],
 
 ## What a pick holds for each file, in order.
-PUBLIC FUNCTION Shape of (pick: Pick) : Type IS ⁽MATCH pick WITH [
+PUBLIC FUNCTION Shape of (pick AS Pick) AS Type IS ⁽MATCH pick WITH [
   WHEN done THEN Nothing,
   WHEN (field) then (rest) THEN Picked (Value of (field)) then (Shape of (rest)),
 ],
 
 ## The server resolves a pick. Its type depends on the pick, so each pick
 ## an operation makes is a server method of its own.
-PUBLIC SERVER FUNCTION files picking (pick: Pick) : List of (Shape of (pick)),
+PUBLIC SERVER FUNCTION files picking (pick AS Pick) AS List of (Shape of (pick)),

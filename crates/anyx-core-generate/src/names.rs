@@ -1,9 +1,12 @@
 //! Spelling anyx names as identifiers: a name's words, without its slots.
 
 /// The words of a name, lowercased, without slots or punctuation.
+/// The words of a name, leaving out keywords: an overload's name is written
+/// `parse (Text) AS Colour`, and only the core's own words are in capitals.
 fn words(name: &str) -> Vec<String> {
     name.split(|character: char| !character.is_alphanumeric())
         .filter(|word| !word.is_empty())
+        .filter(|word| !anyx::is_keyword(word))
         .map(str::to_lowercase)
         .collect()
 }

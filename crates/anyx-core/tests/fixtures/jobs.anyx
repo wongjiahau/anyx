@@ -1,30 +1,30 @@
 ## A job scheduler's config, the example in `core/README.md`.
 
 DATA Weekday WITH [monday, tuesday, wednesday, thursday, friday, saturday, sunday],
-DATA Time WITH [(hour: Natural) am, (hour: Natural) pm],
+DATA Time WITH [(hour AS Natural) am, (hour AS Natural) pm],
 DATA Schedule WITH [
-  every (interval: Duration),
-  every (day: Weekday) at (time: Time),
-  weekdays at (time: Time),
+  every (interval AS Duration),
+  every (day AS Weekday) at (time AS Time),
+  weekdays at (time AS Time),
 ],
 DATA Retry WITH [
   never retry,
-  retry (times: Natural) times waiting (first: Duration) then doubling up to (longest: Duration),
+  retry (times AS Natural) times waiting (first AS Duration) then doubling up to (longest AS Duration),
 ],
 DATA Team WITH [ops, platform],
 DATA Metric WITH [error rate, latency, queue depth],
 DATA Alert WITH [
-  page (team: Team) when (metric: Metric) stays above (limit: Natural) for (duration: Duration),
+  page (team AS Team) when (metric AS Metric) stays above (limit AS Natural) for (duration AS Duration),
 ],
 RECORD Job WITH [
-  runs (schedule: Schedule),
-  .(retry: Retry) DEFAULT never retry,
-  alerts (alerts: List of (Alert)) DEFAULT alerts [],
+  runs (schedule AS Schedule),
+  .(retry AS Retry) DEFAULT never retry,
+  alerts (alerts AS List of (Alert)) DEFAULT alerts [],
 ],
 
-FUNCTION nightly backup : Job IS {
+FUNCTION nightly backup AS Job IS {
   runs ⁽every (sunday) at (2 am),
   .retry 3 times waiting (30 seconds) then doubling up to (10 minutes),
   alerts [page (ops) when (error rate) stays above 5 for (10 minutes)],
 },
-FUNCTION report : Job IS { runs ⁽weekdays at (9 am) },
+FUNCTION report AS Job IS { runs ⁽weekdays at (9 am) },

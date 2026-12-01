@@ -631,13 +631,18 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
       custom closer not mirrored, a word not reversed.
 
 48. Structural records, `LET`, and keywords for the core's symbols.
-    Designed, not built; each part needs no new kernel rule.
-    - Symbol words belong to users; the core's constructs are keywords.
+    Each part needs no new kernel rule.
+    - (done) Symbol words belong to users; the core's constructs are keywords.
       `:` becomes `AS`, `->` becomes `TO`, and `_ : _`, `_ -> _` and
       `_ = _` are free for user functions. Brackets, `,`, `_`, `₎` and
       `⁽` are punctuation, not words, and stay.
       `FUNCTION retry of (job AS Job) AS Retry IS ...`,
       `(n AS Natural) TO Vector of (item) length (n)`.
+      Keywords bind looser than symbol words, so `FUNCTION f (n AS
+      Natural) AS Natural IS ...` is one call, `FUNCTION _ AS _ IS _`, and
+      the grammar spells it out rather than nesting a `_ : _`. An
+      overload is known as `parse (Text) AS Colour`; generators leave the
+      keyword out of the names they make.
     - `RECORD { ... }` is a record type, written anywhere a type is. Its
       fields form a telescope: order matters, and a field's type may name
       an earlier field, so `{ x, y }` and `{ y, x }` differ. It needs the

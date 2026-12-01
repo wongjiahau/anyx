@@ -128,7 +128,7 @@ impl fmt::Display for CheckingError {
             }
             Self::OverloadArgumentNeedsType { name, position } => write!(
                 formatter,
-                "argument {} of `{name}` picks among its overloads, so it needs a type of its own: write one with an ascription, as in `(red : Colour)`",
+                "argument {} of `{name}` picks among its overloads, so it needs a type of its own: write one with an ascription, as in `(red AS Colour)`",
                 position + 1
             ),
             Self::NoOverloadFits { name, types } => write!(
@@ -138,7 +138,7 @@ impl fmt::Display for CheckingError {
             ),
             Self::AmbiguousOverload { name, candidates } => write!(
                 formatter,
-                "`{name}` could be {}; say which with an ascription, such as `({name} : {})`",
+                "`{name}` could be {}; say which with an ascription, such as `({name} AS {})`",
                 candidates
                     .iter()
                     .map(|candidate| format!("`{candidate}`"))
@@ -146,12 +146,12 @@ impl fmt::Display for CheckingError {
                     .join(" or "),
                 candidates
                     .first()
-                    .and_then(|candidate| candidate.rsplit_once(" : "))
+                    .and_then(|candidate| candidate.rsplit_once(" AS "))
                     .map_or("Type", |(_, result)| result)
             ),
             Self::AmbiguousRecord { records } => write!(
                 formatter,
-                "these entries fit {}; say which with an ascription, such as `({{ ... }} : {})`",
+                "these entries fit {}; say which with an ascription, such as `({{ ... }} AS {})`",
                 records
                     .iter()
                     .map(|record| format!("`{record}`"))
@@ -161,7 +161,7 @@ impl fmt::Display for CheckingError {
             ),
             Self::ImplicitNotFound => write!(
                 formatter,
-                "this call's implicit arguments can't be worked out from the type of the argument after them; write that argument's type with an ascription, as in `(x : T)`"
+                "this call's implicit arguments can't be worked out from the type of the argument after them; write that argument's type with an ascription, as in `(x AS T)`"
             ),
             Self::OverloadPickedTwice(name) => write!(
                 formatter,
@@ -203,7 +203,7 @@ pub enum DeclarationCheckingError {
     },
     ServedFunctionMustReturnAValue(String),
     /// A `SERVER` function whose type has no evident value: it could prove
-    /// anything, as `SERVER FUNCTION oops : Never` would.
+    /// anything, as `SERVER FUNCTION oops AS Never` would.
     ServerFunctionMayBeEmpty(String),
     /// A `CALLABLE` function's type reaches something `SERVER`, by name
     /// or through the fields of the data in `through`.

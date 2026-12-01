@@ -3,40 +3,40 @@
 ## concrete: it answers each table with its own method.
 
 PUBLIC DATA File WITH [
-  file at (path: Text) owned by (owner: Text) at revision (revision: Natural),
+  file at (path AS Text) owned by (owner AS Text) at revision (revision AS Natural),
 ],
 
 PUBLIC DATA Key WITH [
-  key starting (prefix: Text) owned by (owner: Text),
+  key starting (prefix AS Text) owned by (owner AS Text),
 ],
 
 PUBLIC DATA Table WITH [files, keys],
 
 ## What a row of each table is.
-PUBLIC FUNCTION Row of (table: Table) : Type IS ⁽MATCH table WITH [
+PUBLIC FUNCTION Row of (table AS Table) AS Type IS ⁽MATCH table WITH [
   WHEN files THEN File,
   WHEN keys THEN Key,
 ],
 
 ## A table's columns, by what they hold.
-PUBLIC DATA Text column of (table: Table) WITH [
-  path : Text column of (files),
-  file owner : Text column of (files),
-  key prefix : Text column of (keys),
-  key owner : Text column of (keys),
+PUBLIC DATA Text column of (table AS Table) WITH [
+  path AS Text column of (files),
+  file owner AS Text column of (files),
+  key prefix AS Text column of (keys),
+  key owner AS Text column of (keys),
 ],
-PUBLIC DATA Number column of (table: Table) WITH [
-  revision : Number column of (files),
+PUBLIC DATA Number column of (table AS Table) WITH [
+  revision AS Number column of (files),
 ],
 
-PUBLIC DATA Condition on (table: Table) WITH [
-  on (table: Table) where (column: Text column of (table)) is (value: Text)
-    : Condition on (table),
-  on (table: Table) where (column: Number column of (table)) is at least (value: Natural)
-    : Condition on (table),
+PUBLIC DATA Condition on (table AS Table) WITH [
+  on (table AS Table) where (column AS Text column of (table)) is (value AS Text)
+    AS Condition on (table),
+  on (table AS Table) where (column AS Number column of (table)) is at least (value AS Natural)
+    AS Condition on (table),
 ],
 
 ## The server runs a query, one method per table. A client can't call
 ## this: it calls the operations built on it.
-PUBLIC SERVER FUNCTION rows of (table: Table) where (conditions: List of (Condition on (table)))
-  : List of (Row of (table)),
+PUBLIC SERVER FUNCTION rows of (table AS Table) where (conditions AS List of (Condition on (table)))
+  AS List of (Row of (table)),

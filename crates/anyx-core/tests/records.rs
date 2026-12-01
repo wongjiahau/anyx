@@ -7,22 +7,22 @@ use anyx_core::{
 };
 
 const DATA: &str = "
-    DATA Case : Type WITH [smart case : Case, any case : Case],
-    DATA Hidden files : Type WITH [hidden : Hidden files, skip hidden : Hidden files],
-    DATA Vector of (length: Natural) : Type WITH [
-        empty : Vector of (zero),
-        prepend length (length: Natural) value (first: Natural) tail (rest: Vector of (length))
-            : Vector of (successor of (length)),
+    DATA Case AS Type WITH [smart case AS Case, any case AS Case],
+    DATA Hidden files AS Type WITH [hidden AS Hidden files, skip hidden AS Hidden files],
+    DATA Vector of (length AS Natural) AS Type WITH [
+        empty AS Vector of (zero),
+        prepend length (length AS Natural) value (first AS Natural) tail (rest AS Vector of (length))
+            AS Vector of (successor of (length)),
     ],
-    RECORD Search : Type WITH [
-        .(case: Case) DEFAULT smart case,
-        .(hidden: Hidden files) DEFAULT skip hidden,
-        between (low: Natural) and (high: Natural) DEFAULT between (zero) and (zero),
-        max depth (max depth: Natural),
+    RECORD Search AS Type WITH [
+        .(case AS Case) DEFAULT smart case,
+        .(hidden AS Hidden files) DEFAULT skip hidden,
+        between (low AS Natural) and (high AS Natural) DEFAULT between (zero) and (zero),
+        max depth (max depth AS Natural),
     ],
-    RECORD Sized list : Type WITH [
-        length (length: Natural),
-        items (items: Vector of (length)),
+    RECORD Sized list AS Type WITH [
+        length (length AS Natural),
+        items (items AS Vector of (length)),
     ],";
 
 fn lowered(source: &str) -> Result<Document, String> {
@@ -63,8 +63,8 @@ fn bodies(source: &str) -> Vec<(String, anyx_core::kernel::Term)> {
 #[test]
 fn a_value_fills_its_fields_in_declaration_order_and_defaults_the_rest() {
     let bodies = bodies(
-        "FUNCTION written : Search IS { max depth (zero), .any case },
-         FUNCTION spelled out : Search
+        "FUNCTION written AS Search IS { max depth (zero), .any case },
+         FUNCTION spelled out AS Search
            IS (search (any case) (skip hidden) (zero) (zero) (zero)),",
     );
     let body = |name: &str| &bodies.iter().find(|(found, _)| found == name).unwrap().1;
@@ -75,7 +75,7 @@ fn a_value_fills_its_fields_in_declaration_order_and_defaults_the_rest() {
 fn a_field_s_type_can_name_an_earlier_field() {
     assert_eq!(
         check(
-            "FUNCTION one item : Sized list IS {
+            "FUNCTION one item AS Sized list IS {
                items (prepend length (zero) value (zero) tail (empty)),
                length (successor of (zero)),
              },"
@@ -83,7 +83,7 @@ fn a_field_s_type_can_name_an_earlier_field() {
         Ok(())
     );
     assert!(
-        check("FUNCTION wrong : Sized list IS { items (empty), length (successor of (zero)) },")
+        check("FUNCTION wrong AS Sized list IS { items (empty), length (successor of (zero)) },")
             .unwrap_err()
             .contains("expected type")
     );
@@ -92,7 +92,7 @@ fn a_field_s_type_can_name_an_earlier_field() {
 #[test]
 fn a_value_must_give_every_field_without_a_default() {
     assert_eq!(
-        check("FUNCTION wrong : Search IS { .any case },"),
+        check("FUNCTION wrong AS Search IS { .any case },"),
         Err("no record has exactly these fields".to_owned())
     );
 }
@@ -100,7 +100,7 @@ fn a_value_must_give_every_field_without_a_default() {
 #[test]
 fn a_default_is_checked_against_its_field() {
     assert!(
-        check("RECORD Pick : Type WITH [.(case: Case) DEFAULT hidden],")
+        check("RECORD Pick AS Type WITH [.(case AS Case) DEFAULT hidden],")
             .unwrap_err()
             .contains("default case of Pick")
     );
@@ -110,9 +110,9 @@ fn a_default_is_checked_against_its_field() {
 fn a_field_that_depends_on_another_has_no_default() {
     assert_eq!(
         check(
-            "RECORD Pair : Type WITH [
-               length (size: Natural),
-               items (elements: Vector of (size)) DEFAULT items (empty),
+            "RECORD Pair AS Type WITH [
+               length (size AS Natural),
+               items (elements AS Vector of (size)) DEFAULT items (empty),
              ],"
         ),
         Err("`elements` depends on the field `size`, so it has no `DEFAULT`".to_owned())
@@ -122,7 +122,7 @@ fn a_field_that_depends_on_another_has_no_default() {
 #[test]
 fn an_entry_finds_one_field_only() {
     assert_eq!(
-        check("RECORD Pair : Type WITH [.(first: Case), .(second: Case)],"),
+        check("RECORD Pair AS Type WITH [.(first AS Case), .(second AS Case)],"),
         Err(
             "two fields marked `.` both hold `Case`, so an entry couldn't tell which it fills"
                 .to_owned()
@@ -131,18 +131,18 @@ fn an_entry_finds_one_field_only() {
     // `.` tells a value from a field's words, so they may be the same.
     assert_eq!(
         check(
-            "DATA Step WITH [next of (n: Natural)],
-             RECORD Pair WITH [next of (x: Natural), .(step: Step)],
-             FUNCTION both : Pair IS { next of 1, .next of 2 },"
+            "DATA Step WITH [next of (n AS Natural)],
+             RECORD Pair WITH [next of (x AS Natural), .(step AS Step)],
+             FUNCTION both AS Pair IS { next of 1, .next of 2 },"
         ),
         Ok(())
     );
     assert_eq!(
-        check("RECORD Pair : Type WITH [successor of (x: Natural)],"),
+        check("RECORD Pair AS Type WITH [successor of (x AS Natural)],"),
         Ok(())
     );
     assert_eq!(
-        check("RECORD Pair : Type WITH [first (x: Natural), second (x: Natural)],"),
+        check("RECORD Pair AS Type WITH [first (x AS Natural), second (x AS Natural)],"),
         Err("duplicate binding of `x`".to_owned())
     );
 }
@@ -151,8 +151,8 @@ fn an_entry_finds_one_field_only() {
 fn a_record_s_parameters_come_first_in_its_constructor() {
     assert_eq!(
         check(
-            "RECORD Box of (item: Type) : Kind WITH [content (content: item)],
-             FUNCTION boxed : Box of (Natural) IS (box of (Natural) (zero)),"
+            "RECORD Box of (item AS Type) AS Kind WITH [content (content AS item)],
+             FUNCTION boxed AS Box of (Natural) IS (box of (Natural) (zero)),"
         ),
         Ok(())
     );
@@ -160,10 +160,10 @@ fn a_record_s_parameters_come_first_in_its_constructor() {
 
 #[test]
 fn a_record_can_be_an_unnamed_field() {
-    let source = "RECORD Span : Type WITH [from (low: Natural) to (high: Natural)],
-         RECORD Labelled : Type WITH [.(span: Span), labelled (label: Case)],
-         FUNCTION nested : Labelled IS { labelled (any case), .{ from 1 to 2 } },
-         FUNCTION explicit : Labelled
+    let source = "RECORD Span AS Type WITH [from (low AS Natural) to (high AS Natural)],
+         RECORD Labelled AS Type WITH [.(span AS Span), labelled (label AS Case)],
+         FUNCTION nested AS Labelled IS { labelled (any case), .{ from 1 to 2 } },
+         FUNCTION explicit AS Labelled
             IS labelled (span (1) (2)) (any case),";
     check(source).unwrap();
     let bodies = bodies(source);
@@ -173,11 +173,11 @@ fn a_record_can_be_an_unnamed_field() {
 #[test]
 fn a_value_of_a_dot_field_is_marked_with_a_dot() {
     assert_eq!(
-        check("FUNCTION wrong : Search IS { max depth (zero), any case },"),
+        check("FUNCTION wrong AS Search IS { max depth (zero), any case },"),
         Err("no record has exactly these fields".to_owned())
     );
     assert_eq!(
-        check("FUNCTION wrong : Search IS { max depth (zero), .max depth (zero) },"),
+        check("FUNCTION wrong AS Search IS { max depth (zero), .max depth (zero) },"),
         Err("`.` marks a value of a `.` field, but `max depth _` is no constructor".to_owned())
     );
 }

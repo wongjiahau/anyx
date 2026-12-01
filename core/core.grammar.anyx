@@ -1,5 +1,8 @@
-## The core has Type and Kind, dependent function types with ->, holes as
+## The core has Type and Kind, dependent function types with TO, holes as
 ## anonymous functions, calls, FUNCTION, DATA and MATCH.
+
+## Every construct of the core is marked by a keyword. Symbol words, such as
+## `:`, `->` and `+`, are free for names a file declares.
 
 ## A file is its declarations, separated by commas.
 ENTRY [ZERO OR MORE ⁽declaration],
@@ -25,26 +28,26 @@ use ⁽ANYFIX CALL [WORD "USE", path ⁽STRING],
 ## of a constructor or a field: `# Every file this account owns.`. The
 ## generators write it into the code. `##` is a comment, which they don't.
 
-## `DATA Natural : Type WITH [zero : Natural, ...]`. Without
-## `:` it is a `Type`: `DATA Shape WITH [circle, square]`.
+## `DATA Natural AS Type WITH [zero AS Natural, ...]`. Without
+## `AS` it is a `Type`: `DATA Shape WITH [circle, square]`.
 data ⁽ANYFIX CALL [
   doc ⁽OPTIONAL ⁽LINE STRING,
   public ⁽OPTIONAL ⁽WORD "PUBLIC",
-  WORD "DATA", declared,
+  WORD "DATA", head, result ⁽OPTIONAL [WORD "AS", signature result],
   WORD "WITH", constructors ⁽SQUARE BRACKET ⁽ZERO OR MORE ⁽constructor,
 ] FORMAT [BREAK BEFORE WORD "WITH"],
 
-## `RECORD Range : Type WITH [between (low: Natural) and (high: Natural),
-## .(order: Order) DEFAULT newest first]`: one constructor whose fields are
+## `RECORD Range WITH [between (low AS Natural) and (high AS Natural),
+## .(order AS Order) DEFAULT newest first]`: one constructor whose fields are
 ## written in any order, `{ .newest first, between 1 and 3 }`. A field is a
 ## head whose every slot names its binder; a field marked `.` is a single
 ## slot, written as `.` and its value alone. `DEFAULT` holds the field as
 ## written.
-## Without `:` it is a `Type`.
+## Without `AS` it is a `Type`.
 record ⁽ANYFIX CALL [
   doc ⁽OPTIONAL ⁽LINE STRING,
   public ⁽OPTIONAL ⁽WORD "PUBLIC",
-  WORD "RECORD", declared,
+  WORD "RECORD", head, result ⁽OPTIONAL [WORD "AS", signature result],
   WORD "WITH", fields ⁽SQUARE BRACKET ⁽ZERO OR MORE ⁽field,
 ] FORMAT [BREAK BEFORE WORD "WITH"],
 
@@ -53,38 +56,38 @@ field ⁽ONE OF [
   field shape,
 ],
 
-## `.(case: Case)` is written as `.` and its value alone, `.any case`; any
+## `.(case AS Case)` is written as `.` and its value alone, `.any case`; any
 ## other field is written as its head, `between 1 and 3`.
 field shape ⁽ONE OF [
   unnamed ⁽ANYFIX CALL [doc ⁽OPTIONAL ⁽LINE STRING, WORD ".", parameter],
   named ⁽head,
 ],
 
-## `successor of (n: Natural) : Natural`. Without `:` it returns
+## `successor of (n AS Natural) AS Natural`. Without `AS` it returns
 ## the type being declared, written as its head: `circle` in
 ## `DATA Shape WITH [circle, square]`.
 constructor ⁽ONE OF [
-  returning ⁽ANYFIX CALL [head, WORD ":", type ⁽expression],
+  returning ⁽ANYFIX CALL [head, WORD "AS", type ⁽expression],
   head,
 ],
 
-## `FUNCTION (m: Natural) plus (n: Natural) : Natural IS ⁽...`. A
+## `FUNCTION (m AS Natural) plus (n AS Natural) AS Natural IS ⁽...`. A
 ## `CALLABLE` function is one a client may call. Its body runs on the
 ## server, and its type can't mention what is `SERVER`.
 function ⁽ANYFIX CALL [
   doc ⁽OPTIONAL ⁽LINE STRING,
   public ⁽OPTIONAL ⁽WORD "PUBLIC",
   callable ⁽OPTIONAL ⁽WORD "CALLABLE",
-  WORD "FUNCTION", typed head,
+  WORD "FUNCTION", head, WORD "AS", result ⁽signature result,
   WORD "IS", body ⁽expression,
 ] FORMAT [BREAK BEFORE WORD "IS"],
 
-## `SERVER FUNCTION read (path: Path) : Document`: no body, so the server
+## `SERVER FUNCTION read (path AS Path) AS Document`: no body, so the server
 ## implements it.
 served function ⁽ANYFIX CALL [
   doc ⁽OPTIONAL ⁽LINE STRING,
   public ⁽OPTIONAL ⁽WORD "PUBLIC",
-  WORD "SERVER", WORD "FUNCTION", typed head,
+  WORD "SERVER", WORD "FUNCTION", head, WORD "AS", result ⁽signature result,
 ],
 
 ## `SERVER DATA Account`: no constructors, so the server chooses how to
@@ -92,7 +95,7 @@ served function ⁽ANYFIX CALL [
 server data ⁽ANYFIX CALL [
   doc ⁽OPTIONAL ⁽LINE STRING,
   public ⁽OPTIONAL ⁽WORD "PUBLIC",
-  WORD "SERVER", WORD "DATA", declared,
+  WORD "SERVER", WORD "DATA", head, result ⁽OPTIONAL [WORD "AS", signature result],
 ],
 
 ## `MACRO (IF (condition) THEN (yes) ELSE (no)) IS ⁽QUOTE (...)`: a call
@@ -114,22 +117,12 @@ macro head ⁽ANYFIX CALL [
 
 quote ⁽ANYFIX CALL [WORD "QUOTE", expression],
 
-## What a `DATA` or `RECORD` declares: its head, and what it is unless it is
-## a `Type`.
-declared ⁽ONE OF [typed head, head],
-
-## A head and what it is: `successor of (n: Natural) : Natural`. `:` is a
-## symbol word, so this is the call `_ : _` inside the declaration.
-typed head ⁽ANYFIX CALL [head, WORD ":", result ⁽signature result],
-
 signature result ⁽ONE OF [WORD "Kind", expression],
 
 ## What is declared: a name, with a typed parameter in each slot.
 head ⁽ONE OF [
-  ## No word of its name is `:` or `->`, which a typed head and a function
-  ## type hold.
   with parameters ⁽ANYFIX CALL [
-    NAME [NO KEYWORD, MATCHING REGEX "_", MATCHING REGEX "^(?:[^ :-][^ ]*|-|-[^ >][^ ]*|->[^ ]+|:[^ ]+)(?: (?:[^ :-][^ ]*|-|-[^ >][^ ]*|->[^ ]+|:[^ ]+))*$"],
+    NAME [NO KEYWORD, MATCHING REGEX "_"],
     ARGUMENTS ⁽ONE OR MORE ⁽head argument,
   ],
   plain ⁽ANYFIX CALL [NAME [NO KEYWORD, MATCHING REGEX "^[^_]+$"], NO ARGUMENTS],
@@ -139,7 +132,7 @@ head argument ⁽ONE OF [
   ## A constructor's or a field's doc, its head's first slot.
   doc ⁽LINE STRING,
   parameter,
-  ## `[in (paths: List of (Text)) DEFAULT in []]`: a part a call may leave
+  ## `[in (paths AS List of (Text)) DEFAULT in []]`: a part a call may leave
   ## out, as in `find "x"`, which is `find "x" in []`. Only a function or a
   ## constructor has one, and `DEFAULT` holds the part as written.
   optional part ⁽SQUARE BRACKET ⁽ANYFIX CALL [
@@ -149,45 +142,43 @@ head argument ⁽ONE OF [
   ],
 ],
 
-## `(n: Natural)` is the call `_ : _` with the binder and its type.
-parameter ⁽ANYFIX CALL [binder, WORD ":", type ⁽expression],
+## `(n AS Natural)` is the call `_ AS _` with the binder and its type.
+parameter ⁽ANYFIX CALL [binder, WORD "AS", type ⁽expression],
 
 binder ⁽ANYFIX CALL [name ⁽WORDS [NO KEYWORD]],
 
 expression ⁽ONE OF [
-  ## `(n: Natural) -> Vector of (item) length (n)`.
-  function type ⁽ANYFIX CALL [parameter, WORD "->", result ⁽expression],
+  ## `(n AS Natural) TO Vector of (item) length (n)`.
+  function type ⁽ANYFIX CALL [parameter, WORD "TO", result ⁽expression],
   match ⁽ANYFIX CALL [
     WORD "MATCH", subject ⁽expression,
     WORD "WITH", cases ⁽SQUARE BRACKET ⁽ZERO OR MORE ⁽case,
   ],
-  ## `(red : Colour)`: `red`, checked against `Colour`, where nothing else
+  ## `(red AS Colour)`: `red`, checked against `Colour`, where nothing else
   ## says which overload of `red` is meant.
-  ascription ⁽ANYFIX CALL [value ⁽expression, WORD ":", type ⁽expression],
+  ascription ⁽ANYFIX CALL [value ⁽expression, WORD "AS", type ⁽expression],
   ## `UNQUOTE (condition)`, only in a macro's template: what the use of the
   ## macro wrote in that slot.
   unquote ⁽ANYFIX CALL [WORD "UNQUOTE", binder],
   ## A use of a macro: a call whose name holds a keyword, as
-  ## `IF (n) is (0) THEN 1 ELSE n`, that doesn't start with `MATCH`, which is
-  ## the core's own, or `UNQUOTE`.
+  ## `IF (n) is (0) THEN 1 ELSE n`, that isn't one of the core's own:
+  ## `MATCH`, `UNQUOTE`, `_ AS _` and `_ TO _`.
   macro use ⁽ANYFIX CALL [
     NAME [
       MATCHING REGEX "_",
       MATCHING REGEX "(?:^| )[A-Z][A-Z0-9]*(?: |$)",
-      NOT MATCHING REGEX "^(?:MATCH|UNQUOTE)(?: |$)",
+      NOT MATCHING REGEX "^(?:(?:MATCH|UNQUOTE)(?: |$)|_ (?:AS|TO) _$)",
     ],
     ARGUMENTS ⁽ONE OR MORE ⁽expression,
   ],
   ## A call of a function or constructor: `successor of (k)`, `_ plus _`.
-  ## No word of its name is `:` or `->`, which an ascription and a function
-  ## type hold.
   call ⁽ANYFIX CALL [
-    NAME [NO KEYWORD, MATCHING REGEX "_", MATCHING REGEX "^(?:[^ :-][^ ]*|-|-[^ >][^ ]*|->[^ ]+|:[^ ]+)(?: (?:[^ :-][^ ]*|-|-[^ >][^ ]*|->[^ ]+|:[^ ]+))*$"],
+    NAME [NO KEYWORD, MATCHING REGEX "_"],
     ARGUMENTS ⁽ONE OR MORE ⁽expression,
   ],
   ## A name alone: a variable, a constant, `Type`.
   name ⁽ANYFIX CALL [NAME [NO KEYWORD, MATCHING REGEX "^[^_]+$"], NO ARGUMENTS],
-  ## `(| access: Access |)`, only inside a parameter's type: a parameter the
+  ## `(| access AS Access |)`, only inside a parameter's type: a parameter the
   ## checker works out from that argument's type at each call, so a call
   ## never writes it.
   implicit ⁽BRACKET ⁽"(|" ⁽parameter,

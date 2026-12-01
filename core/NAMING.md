@@ -25,8 +25,8 @@ Often that is first, followed by its unit.
 ```
 30 seconds
 1 hours 30 minutes
-(milliseconds: Integer) milliseconds since the epoch   ## not: milliseconds since epoch (milliseconds)
-(paths: List of (Text)) taken by other files
+(milliseconds AS Integer) milliseconds since the epoch   ## not: milliseconds since epoch (milliseconds)
+(paths AS List of (Text)) taken by other files
 ```
 
 ## 3. Describing values are adjectives before the noun
@@ -51,19 +51,19 @@ constructor is whichever the value reads as.
 write (content) to file (id) at revision (revision)   ## not: write file (id) ... content (content)
 create file (id) at (path) containing (content)
 RECORD Shared file WITH [named (name), containing (content)]
-DATA Shared WITH [ended, file (file: Shared file), folder (folder: Shared folder)]
+DATA Shared WITH [ended, file (file AS Shared file), folder (folder AS Shared folder)]
 ```
 
 ## 5. Spell words out
 
 `PARENTHESIS`, not `PARENS`. `milliseconds`, not `ms`, in a name. A short
-binder, such as `(h: Natural) hours`, is fine when the word after it says
+binder, such as `(h AS Natural) hours`, is fine when the word after it says
 what it is.
 
 ## 6. Don't make a call repeat what a type already says
 
 A value that follows from another argument's type is an implicit
-parameter, `(| name: Type |)`, which a call never writes (step 43 of
+parameter, `(| name AS Type |)`, which a call never writes (step 43 of
 `TODO.md`).
 
 ```

@@ -3,9 +3,9 @@
 USE "schema.anyx",
 
 # Every file, by name and size.
-CALLABLE FUNCTION file sizes : List of (Shape of ⁽(name) then ⁽(size) then ⁽done) IS
+CALLABLE FUNCTION file sizes AS List of (Shape of ⁽(name) then ⁽(size) then ⁽done) IS
   files picking ⁽(name) then ⁽(size) then ⁽done,
 
 # Every file's path.
-CALLABLE FUNCTION file paths : List of (Shape of ⁽(path) then ⁽done) IS
+CALLABLE FUNCTION file paths AS List of (Shape of ⁽(path) then ⁽done) IS
   files picking ⁽(path) then ⁽done,
