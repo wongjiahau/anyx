@@ -46,10 +46,6 @@ DATA Symbol WITH [less than, greater than, coded (code: Natural)],
 ## Equality. The core has no built-in one, so `_ is _` on `Natural` counts
 ## down both sides.
 
-FUNCTION (a: Boolean) and (b: Boolean) : Boolean IS ⁽IF a THEN b ELSE false,
-
-FUNCTION not (a: Boolean) : Boolean IS ⁽IF a THEN false ELSE true,
-
 FUNCTION (a: Natural) is (b: Natural) : Boolean IS ⁽MATCH a WITH [
   WHEN zero THEN ⁽MATCH b WITH [
     WHEN zero THEN true,

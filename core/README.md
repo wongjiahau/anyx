@@ -77,7 +77,7 @@ PUBLIC MACRO (IF (condition) THEN (yes) ELSE (no)) IS ⁽QUOTE (
     WHEN false THEN ⁽UNQUOTE (no),
   ]
 ),
-FUNCTION (a: Boolean) and (b: Boolean) : Boolean IS ⁽IF a THEN b ELSE false,
+PUBLIC FUNCTION (a: Boolean) and (b: Boolean) : Boolean IS ⁽IF a THEN b ELSE false,
 ```
 
 As a function, `IF` would evaluate both branches; as a macro, only the one

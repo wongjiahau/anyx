@@ -731,7 +731,10 @@ impl Compiler<'_> {
                     self.locals.truncate(scope);
                     arms.push(format!("{pattern} => {{ {result} }}"));
                 }
-                arms.push("_ => unreachable!(\"the checker ruled this case out\")".into());
+                // Rust checks a match that names every constructor is exhaustive.
+                if !covers_every_constructor(self.schema, cases) {
+                    arms.push("_ => unreachable!(\"the checker ruled this case out\")".into());
+                }
                 Ok(format!(
                     "match {subject} {{\n        {}\n    }}",
                     arms.join(",\n        ")
@@ -1953,4 +1956,35 @@ fn closed(term: &Term) -> bool {
         Term::Function { .. } | Term::Match { .. } => false,
         _ => true,
     }
+}
+
+/// Whether `cases` take every value apart with no nested pattern: one binds
+/// any value, or together they name each constructor of a data type.
+fn covers_every_constructor(schema: &Schema, cases: &[lowering::Case]) -> bool {
+    let mut named = Vec::new();
+    for case in cases {
+        match &case.pattern {
+            lowering::Pattern::Binding(_) => return true,
+            lowering::Pattern::Constructor {
+                candidates,
+                arguments,
+                ..
+            } => {
+                if !arguments
+                    .iter()
+                    .all(|argument| matches!(argument, lowering::Pattern::Binding(_)))
+                {
+                    return false;
+                }
+                named.extend(candidates.iter().map(String::as_str));
+            }
+        }
+    }
+    schema.datas.iter().any(|data| {
+        !data.constructors.is_empty()
+            && data
+                .constructors
+                .iter()
+                .all(|constructor| named.contains(&constructor.name.as_str()))
+    })
 }

@@ -13,6 +13,13 @@ PUBLIC MACRO (IF (condition) THEN (yes) ELSE (no)) IS ⁽QUOTE (
   ]
 ),
 
+## As functions, these evaluate both sides; `IF` evaluates only one.
+PUBLIC FUNCTION (a: Boolean) and (b: Boolean) : Boolean IS ⁽IF a THEN b ELSE false,
+
+PUBLIC FUNCTION (a: Boolean) or (b: Boolean) : Boolean IS ⁽IF a THEN true ELSE b,
+
+PUBLIC FUNCTION not (a: Boolean) : Boolean IS ⁽IF a THEN false ELSE true,
+
 ## The one value of a call that answers nothing more.
 PUBLIC DATA Nothing WITH [nothing],
 
