@@ -595,6 +595,27 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
     - The grammar tells a use from `MATCH` and `UNQUOTE` with the
       generator's `NOT MATCHING REGEX`.
 
+46. Prove the core's parser lossless: the tree, written out, then the
+    tokens left, are the tokens read. (done)
+    - Each `Parsed … from (input)` holds the proof, so the checker refuses
+      any part that drops, repeats or invents a token; planting each of
+      those bugs was refused.
+    - Equality of token lists is data: `same (tokens)`. The lemmas are
+      functions: `with _ in front`, `behind _`, `and so`, `regrouping`.
+    - Writing the proof found a loss: `Expressions` dropped a trailing
+      `,`, so `a` and `a,` built one tree. It now keeps each `,` as
+      `crates/anyx` does, and only the last expression may lack one.
+    - `⁽` became plain recursion, the same tree without a stack of waiting
+      left sides, which was hard to prove things about.
+    - Needed in the core: patterns leave implicit parameters out, and
+      overloads may share implicits in the same places.
+    - Not proved: that fuel never runs out, so nothing is left over. The
+      test checks it on every input. Proving it needs recursion on
+      something other than direct structure.
+    - Next worth proving: the lexer loses nothing but whitespace, which
+      needs `mirrored` to undo itself, so a proof about `_ is _` on
+      `Natural`.
+
 ## Later
 
 - Record projections: each field of a record without parameters gets

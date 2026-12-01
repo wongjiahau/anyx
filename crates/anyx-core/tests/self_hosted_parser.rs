@@ -45,6 +45,9 @@ fn compare() {
         "a, b",
         "a,,b",
         "a,",
+        ",",
+        "a ⁽b₎ c ⁽d",
+        "(a, b,)",
         "sum of (x) + 1",
         "1₎ + 1₎ + 2",
         "f ⁽x",
@@ -69,6 +72,16 @@ fn compare() {
             actual,
             evaluate(&expected, "Expressions"),
             "for {input:?}, crates/anyx builds {expected}"
+        );
+        // The types prove the tree and what is left over are the tokens;
+        // that fuel never runs out, so nothing is left over, is tested.
+        assert_eq!(
+            evaluate(
+                &format!("left over of (parsing ({}))", characters(input)),
+                "List of (Token)"
+            ),
+            evaluate("empty list of (Token)", "List of (Token)"),
+            "for {input:?}, tokens are left over"
         );
     }
 }
@@ -120,14 +133,27 @@ fn list(item: &str, items: impl DoubleEndedIterator<Item = String>) -> String {
         })
 }
 
+/// The core's `Expressions`: each element with its `,`, or, only for the
+/// last, without one.
 fn expressions(sequence: &Sequence) -> String {
-    sequence
-        .elements
-        .iter()
-        .rev()
-        .fold("no expressions".to_owned(), |rest, element| {
-            format!("({}) then ({rest})", expression(&element.expression))
-        })
+    let last = sequence.elements.len();
+    sequence.elements.iter().enumerate().rev().fold(
+        "no expressions".to_owned(),
+        |rest, (index, element)| match &element.comma {
+            Some(_) => format!(
+                "({}) and comma then ({rest})",
+                expression(&element.expression)
+            ),
+            None => {
+                assert_eq!(
+                    index + 1,
+                    last,
+                    "only the last element goes without a comma"
+                );
+                format!("({}) at the end", expression(&element.expression))
+            }
+        },
+    )
 }
 
 fn expression(expression: &Expression) -> String {

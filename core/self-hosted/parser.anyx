@@ -2,6 +2,12 @@
 ## of runs and groups `crates/anyx` builds out. A first pass (step 44 of
 ## `core/TODO.md`): no trivia, comments, strings, spans or error messages,
 ## and only decimal numbers.
+##
+## It is proved lossless (step 46): every part's result is typed by the
+## tokens it read, and holds the proof that the tree it built, written out,
+## then the tokens it left, are those tokens. See `Parsed items from _` and
+## `parsing _ loses no token`. Rust's types can't say that; `crates/anyx`
+## tests it.
 
 ## ---------------------------------------------------------------------------
 ## Characters, as the parser tells them apart. The host reads text into these:
@@ -301,13 +307,126 @@ DATA Expression WITH [
   (left: Expression) before grouped (right: Expression),
 ],
 
-DATA Expressions WITH [no expressions, (expression: Expression) then (rest: Expressions)],
+## Comma-separated expressions. Only the last may go without a `,` after it,
+## so the tree keeps whether a sequence ends with one: `a` and `a,` differ.
+DATA Expressions WITH [
+  no expressions,
+  (expression: Expression) at the end,
+  (expression: Expression) and comma then (rest: Expressions),
+],
 
-## What a part of the parser read, and the tokens after it.
-DATA Parsed items WITH [(items: Items) leaving (rest: List of (Token))],
-DATA Parsed item WITH [(item: Item) leaving (rest: List of (Token))],
-DATA Parsed expression WITH [(expression: Expression) leaving (rest: List of (Token))],
-DATA Parsed expressions WITH [(expressions: Expressions) leaving (rest: List of (Token))],
+## ---------------------------------------------------------------------------
+## A tree written out: the tokens it holds, in order. A bracket's opener is
+## its kind, and `₎`, `⁽` and `,` are where the tree has them.
+
+FUNCTION tokens in (item: Item) : List of (Token) IS ⁽MATCH item WITH [
+  WHEN atom (token) THEN just (token),
+  WHEN (kind) group holding (elements) closed by (closer) THEN
+    list of (Token) starting (opening (kind)) then ((tokens in (elements)) followed by (just (closer))),
+  WHEN unclosed (kind) group holding (elements) THEN
+    list of (Token) starting (opening (kind)) then (tokens in (elements)),
+  WHEN stray (closer) THEN just (closer),
+],
+
+FUNCTION tokens in (items: Items) : List of (Token) IS ⁽MATCH items WITH [
+  WHEN no items THEN no tokens,
+  WHEN (item) then (rest) THEN (tokens in (item)) followed by (tokens in (rest)),
+],
+
+FUNCTION tokens in (expression: Expression) : List of (Token) IS ⁽MATCH expression WITH [
+  WHEN run (items) THEN tokens in (items),
+  WHEN (left) grouped before (right) THEN
+    (tokens in (left)) followed by (list of (Token) starting (left group) then (tokens in (right))),
+  WHEN (left) before grouped (right) THEN
+    (tokens in (left)) followed by (list of (Token) starting (right group) then (tokens in (right))),
+],
+
+FUNCTION tokens in (expressions: Expressions) : List of (Token) IS ⁽MATCH expressions WITH [
+  WHEN no expressions THEN no tokens,
+  WHEN (expression) at the end THEN tokens in (expression),
+  WHEN (expression) and comma then (rest) THEN
+    (tokens in (expression)) followed by (list of (Token) starting (comma) then (tokens in (rest))),
+],
+
+## ---------------------------------------------------------------------------
+## Equality of token lists, to say what the parser keeps. `same` is its one
+## proof: a list equals itself. Each lemma below is a step of an argument.
+
+DATA (a: List of (Token)) equals (b: List of (Token)) : Type WITH [
+  same (tokens: List of (Token)) : (tokens) equals (tokens),
+],
+
+FUNCTION (proof: ((| a: List of (Token) |)) equals ((| b: List of (Token) |))) with (token: Token) in front
+  : (list of (Token) starting (token) then (a)) equals (list of (Token) starting (token) then (b)) IS
+  ⁽MATCH proof WITH [WHEN same (tokens) THEN same (list of (Token) starting (token) then (tokens))],
+
+FUNCTION (proof: ((| a: List of (Token) |)) equals ((| b: List of (Token) |))) behind (prefix: List of (Token))
+  : ((prefix) followed by (a)) equals ((prefix) followed by (b)) IS
+  ⁽MATCH proof WITH [WHEN same (tokens) THEN same ((prefix) followed by (tokens))],
+
+FUNCTION (first: ((| a: List of (Token) |)) equals ((| b: List of (Token) |)))
+  and so (second: (b) equals ((| c: List of (Token) |))) : (a) equals (c) IS
+  ⁽MATCH first WITH [WHEN same (tokens) THEN second],
+
+## Joining three lists gives the same list whichever two are joined first.
+FUNCTION regrouping (a: List of (Token)) then (b: List of (Token)) then (c: List of (Token))
+  : (((a) followed by (b)) followed by (c)) equals ((a) followed by ((b) followed by (c))) IS
+  ⁽MATCH a WITH [
+    WHEN empty list of (item) THEN same ((b) followed by (c)),
+    WHEN list of (item) starting (token) then (rest) THEN
+      (regrouping (rest) then (b) then (c)) with (token) in front,
+  ],
+
+## `written`, `mark`, then `read` and `left`, as `a, b` and what follows,
+## are `written`, `mark` and `rest`, when `read` then `left` are `rest`.
+FUNCTION keeping (written: List of (Token)) then (mark: Token) then (read: List of (Token))
+  then (left: List of (Token)) by (kept: ((read) followed by (left)) equals ((| rest: List of (Token) |)))
+  : (((written) followed by (list of (Token) starting (mark) then (read))) followed by (left))
+    equals ((written) followed by (list of (Token) starting (mark) then (rest))) IS
+  (regrouping (written) then (list of (Token) starting (mark) then (read)) then (left))
+    and so (((kept) with (mark) in front) behind (written)),
+
+## ---------------------------------------------------------------------------
+## Parsing. What each part reads is typed by the tokens it reads from, and
+## holds the proof that it lost none: the tree, written out, then the tokens
+## left, are those tokens. No part can drop a token, skip one, or make one up,
+## so the checker proves the tree holds the input exactly, which the Rust
+## parser in `crates/anyx` only tests.
+
+DATA Parsed items from (input: List of (Token)) : Type WITH [
+  (items: Items) leaving (rest: List of (Token))
+    because (kept: ((tokens in (items)) followed by (rest)) equals ((| input: List of (Token) |)))
+    : Parsed items from (input),
+],
+DATA Parsed item from (input: List of (Token)) : Type WITH [
+  (item: Item) leaving (rest: List of (Token))
+    because (kept: ((tokens in (item)) followed by (rest)) equals ((| input: List of (Token) |)))
+    : Parsed item from (input),
+],
+DATA Parsed expression from (input: List of (Token)) : Type WITH [
+  (expression: Expression) leaving (rest: List of (Token))
+    because (kept: ((tokens in (expression)) followed by (rest)) equals ((| input: List of (Token) |)))
+    : Parsed expression from (input),
+],
+DATA Parsed expressions from (input: List of (Token)) : Type WITH [
+  (expressions: Expressions) leaving (rest: List of (Token))
+    because (kept: ((tokens in (expressions)) followed by (rest)) equals ((| input: List of (Token) |)))
+    : Parsed expressions from (input),
+],
+
+## What was read from `a` was read from `b`, when they are the same tokens.
+FUNCTION items (parsed: Parsed items from ((| a: List of (Token) |)))
+  given (proof: (a) equals ((| b: List of (Token) |))) : Parsed items from (b) IS
+  ⁽MATCH parsed WITH [
+    WHEN (items) leaving (rest) because (kept) THEN (items) leaving (rest) because ((kept) and so (proof)),
+  ],
+
+FUNCTION expressions (parsed: Parsed expressions from ((| a: List of (Token) |)))
+  given (proof: (a) equals ((| b: List of (Token) |))) : Parsed expressions from (b) IS
+  ⁽MATCH parsed WITH [
+    WHEN (expressions) leaving (rest) because (kept) THEN
+      (expressions) leaving (rest) because ((kept) and so (proof)),
+  ],
 
 FUNCTION (kind: Group kind) is open in (open: List of (Group kind)) : Boolean IS
   ⁽MATCH open WITH [
@@ -321,108 +440,127 @@ FUNCTION (open: List of (Group kind)) is empty : Boolean IS ⁽MATCH open WITH [
   WHEN list of (item) starting (outer) then (rest) THEN false,
 ],
 
-## ---------------------------------------------------------------------------
-## Parsing. Each part reads from the tokens left, and a part that reads a
-## bracket hands what is after it back, which isn't a smaller piece of what it
-## was given. So each takes `fuel`, which every call spends: the core accepts
-## recursion only on something smaller.
+## Each part reads from the tokens left, and a part that reads a bracket hands
+## what is after it back, which isn't a smaller piece of what it was given. So
+## each takes `fuel`, which every call spends: the core accepts recursion only
+## on something smaller. Out of fuel, a part reads nothing, which loses
+## nothing either: what it was given is left.
 
 ## Items side by side, up to a `,`, `₎`, `⁽`, or a closer when a bracket is open.
 FUNCTION run (fuel: Natural) of (tokens: List of (Token)) inside (open: List of (Group kind))
-  : Parsed items IS ⁽MATCH fuel WITH [
-    WHEN zero THEN (no items) leaving (tokens),
+  : Parsed items from (tokens) IS ⁽MATCH fuel WITH [
+    WHEN zero THEN (no items) leaving (tokens) because (same (tokens)),
     WHEN successor of (less) THEN ⁽MATCH tokens WITH [
-      WHEN empty list of (item) THEN (no items) leaving (tokens),
+      WHEN empty list of (item) THEN (no items) leaving (tokens) because (same (tokens)),
       WHEN list of (item) starting (token) then (rest) THEN ⁽MATCH token WITH [
         WHEN word (text) THEN (atom (token)) ahead of (run (less) of (rest) inside (open)),
         WHEN number (text) THEN (atom (token)) ahead of (run (less) of (rest) inside (open)),
         WHEN opening (kind) THEN ⁽MATCH group (less) of (kind) in (rest) inside (open) WITH [
-          WHEN (group) leaving (after) THEN (group) ahead of (run (less) of (after) inside (open)),
+          WHEN (group) leaving (after) because (kept) THEN
+            items ((group) ahead of (run (less) of (after) inside (open))) given (kept),
         ],
         WHEN closing (kind) THEN ⁽IF (open) is empty
           THEN (stray (token)) ahead of (run (less) of (rest) inside (open))
-          ELSE (no items) leaving (tokens),
-        WHEN other THEN (no items) leaving (tokens),
+          ELSE (no items) leaving (tokens) because (same (tokens)),
+        WHEN other THEN (no items) leaving (tokens) because (same (tokens)),
       ],
     ],
   ],
 
-FUNCTION (item: Item) ahead of (parsed: Parsed items) : Parsed items IS ⁽MATCH parsed WITH [
-  WHEN (items) leaving (rest) THEN ((item) then (items)) leaving (rest),
-],
+## `item`, then the items read after it.
+FUNCTION (item: Item) ahead of (parsed: Parsed items from ((| input: List of (Token) |)))
+  : Parsed items from ((tokens in (item)) followed by (input)) IS ⁽MATCH parsed WITH [
+    WHEN (items) leaving (rest) because (kept) THEN
+      ((item) then (items)) leaving (rest)
+        because ((regrouping (tokens in (item)) then (tokens in (items)) then (rest))
+          and so ((kept) behind (tokens in (item)))),
+  ],
 
-## A bracket's contents and its closer. A closer of a bracket open further out
-## ends this one unclosed, and is left for that bracket.
+## A bracket's contents and its closer, read from what follows its opener. A
+## closer of a bracket open further out ends this one unclosed, and is left
+## for that bracket.
 FUNCTION group (fuel: Natural) of (kind: Group kind) in (tokens: List of (Token))
-  inside (open: List of (Group kind)) : Parsed item IS ⁽MATCH fuel WITH [
-    WHEN zero THEN (unclosed (kind) group holding (no expressions)) leaving (tokens),
+  inside (open: List of (Group kind))
+  : Parsed item from (list of (Token) starting (opening (kind)) then (tokens)) IS ⁽MATCH fuel WITH [
+    WHEN zero THEN (unclosed (kind) group holding (no expressions)) leaving (tokens)
+      because (same (list of (Token) starting (opening (kind)) then (tokens))),
     WHEN successor of (less) THEN
       ⁽MATCH sequence (less) of (tokens) inside (list of (Group kind) starting (kind) then (open)) WITH [
-        WHEN (elements) leaving (after) THEN ⁽MATCH after WITH [
+        WHEN (elements) leaving (after) because (kept) THEN ⁽MATCH after WITH [
           WHEN list of (item) starting (token) then (rest) THEN ⁽MATCH token WITH [
             ## A closer of a bracket open further out leaves this one
             ## unclosed; any other closes it, even a mismatched one.
             WHEN closing (found) THEN
               ⁽IF ((found) is open in (open)) and (not ((found) is (kind)))
               THEN (unclosed (kind) group holding (elements)) leaving (after)
-              ELSE ((kind) group holding (elements) closed by (token)) leaving (rest),
-            WHEN other THEN (unclosed (kind) group holding (elements)) leaving (after),
+                because ((kept) with (opening (kind)) in front)
+              ELSE ((kind) group holding (elements) closed by (token)) leaving (rest)
+                because (((regrouping (tokens in (elements)) then (just (token)) then (rest))
+                  and so (kept)) with (opening (kind)) in front),
+            WHEN other THEN (unclosed (kind) group holding (elements)) leaving (after)
+              because ((kept) with (opening (kind)) in front),
           ],
-          WHEN empty list of (item) THEN (unclosed (kind) group holding (elements)) leaving (after),
+          WHEN empty list of (item) THEN (unclosed (kind) group holding (elements)) leaving (after)
+            because ((kept) with (opening (kind)) in front),
         ],
       ],
   ],
 
-## Runs joined by `₎` and `⁽`: `₎` groups what came before it with the run
-## after it; `⁽` waits, and groups its left side with all that follows.
+## Runs joined by `₎` and `⁽`. `₎` groups what came before it with the run
+## after it; `⁽` groups what came before it with all that follows.
 FUNCTION expression (fuel: Natural) of (tokens: List of (Token)) inside (open: List of (Group kind))
-  : Parsed expression IS ⁽MATCH fuel WITH [
-    WHEN zero THEN (run (no items)) leaving (tokens),
+  : Parsed expression from (tokens) IS ⁽MATCH fuel WITH [
+    WHEN zero THEN (run (no items)) leaving (tokens) because (same (tokens)),
     WHEN successor of (less) THEN ⁽MATCH run (less) of (tokens) inside (open) WITH [
-      WHEN (items) leaving (after) THEN
-        more (less) after (run (items)) waiting (no expressions) in (after) inside (open),
+      WHEN (items) leaving (after) because (kept) THEN
+        expression (more (less) after (run (items)) in (after) inside (open)) given (kept),
     ],
   ],
 
-## `waiting` holds each left side of a `⁽` seen so far, the latest first.
-FUNCTION more (fuel: Natural) after (current: Expression) waiting (lefts: Expressions)
-  in (tokens: List of (Token)) inside (open: List of (Group kind)) : Parsed expression IS
+FUNCTION expression (parsed: Parsed expression from ((| a: List of (Token) |)))
+  given (proof: (a) equals ((| b: List of (Token) |))) : Parsed expression from (b) IS
+  ⁽MATCH parsed WITH [
+    WHEN (expression) leaving (rest) because (kept) THEN
+      (expression) leaving (rest) because ((kept) and so (proof)),
+  ],
+
+## What follows `current`, read so far, in its expression.
+FUNCTION more (fuel: Natural) after (current: Expression) in (tokens: List of (Token))
+  inside (open: List of (Group kind))
+  : Parsed expression from ((tokens in (current)) followed by (tokens)) IS
   ⁽MATCH fuel WITH [
-    WHEN zero THEN ((lefts) around (current)) leaving (tokens),
+    WHEN zero THEN (current) leaving (tokens) because (same ((tokens in (current)) followed by (tokens))),
     WHEN successor of (less) THEN ⁽MATCH tokens WITH [
       WHEN list of (item) starting (token) then (rest) THEN ⁽MATCH token WITH [
         WHEN left group THEN ⁽MATCH run (less) of (rest) inside (open) WITH [
-          WHEN (items) leaving (after) THEN
-            more (less) after ((current) grouped before (run (items))) waiting (lefts) in (after) inside (open),
+          WHEN (items) leaving (after) because (kept) THEN
+            expression (more (less) after ((current) grouped before (run (items))) in (after) inside (open))
+              given (keeping (tokens in (current)) then (left group) then (tokens in (items)) then (after) by (kept)),
         ],
-        WHEN right group THEN ⁽MATCH run (less) of (rest) inside (open) WITH [
-          WHEN (items) leaving (after) THEN
-            more (less) after (run (items)) waiting ((current) then (lefts)) in (after) inside (open),
+        WHEN right group THEN ⁽MATCH expression (less) of (rest) inside (open) WITH [
+          WHEN (right) leaving (after) because (kept) THEN
+            ((current) before grouped (right)) leaving (after)
+              because (keeping (tokens in (current)) then (right group) then (tokens in (right)) then (after) by (kept)),
         ],
-        WHEN other THEN ((lefts) around (current)) leaving (tokens),
+        WHEN other THEN (current) leaving (tokens) because (same ((tokens in (current)) followed by (tokens))),
       ],
-      WHEN empty list of (item) THEN ((lefts) around (current)) leaving (tokens),
+      WHEN empty list of (item) THEN
+        (current) leaving (tokens) because (same ((tokens in (current)) followed by (tokens))),
     ],
   ],
-
-## Each waiting left side, latest first, grouped with everything after it.
-FUNCTION (lefts: Expressions) around (right: Expression) : Expression IS ⁽MATCH lefts WITH [
-  WHEN no expressions THEN right,
-  WHEN (left) then (rest) THEN (rest) around ((left) before grouped (right)),
-],
 
 ## Comma-separated expressions, up to the end or a closer when a bracket is
 ## open. A `,` with nothing before it makes an empty run, as `a,,b` does.
 FUNCTION sequence (fuel: Natural) of (tokens: List of (Token)) inside (open: List of (Group kind))
-  : Parsed expressions IS ⁽MATCH fuel WITH [
-    WHEN zero THEN (no expressions) leaving (tokens),
+  : Parsed expressions from (tokens) IS ⁽MATCH fuel WITH [
+    WHEN zero THEN (no expressions) leaving (tokens) because (same (tokens)),
     WHEN successor of (less) THEN ⁽MATCH tokens WITH [
-      WHEN empty list of (item) THEN (no expressions) leaving (tokens),
+      WHEN empty list of (item) THEN (no expressions) leaving (tokens) because (same (tokens)),
       WHEN list of (item) starting (token) then (rest) THEN ⁽MATCH token WITH [
-        WHEN comma THEN (run (no items)) and then (sequence (less) of (rest) inside (open)),
+        WHEN comma THEN (run (no items)) and comma before (sequence (less) of (rest) inside (open)),
         WHEN closing (kind) THEN ⁽IF (open) is empty
           THEN element (less) of (tokens) inside (open)
-          ELSE (no expressions) leaving (tokens),
+          ELSE (no expressions) leaving (tokens) because (same (tokens)),
         WHEN other THEN element (less) of (tokens) inside (open),
       ],
     ],
@@ -430,22 +568,27 @@ FUNCTION sequence (fuel: Natural) of (tokens: List of (Token)) inside (open: Lis
 
 ## One expression, then the rest of the sequence if a `,` follows it.
 FUNCTION element (fuel: Natural) of (tokens: List of (Token)) inside (open: List of (Group kind))
-  : Parsed expressions IS ⁽MATCH fuel WITH [
-    WHEN zero THEN (no expressions) leaving (tokens),
+  : Parsed expressions from (tokens) IS ⁽MATCH fuel WITH [
+    WHEN zero THEN (no expressions) leaving (tokens) because (same (tokens)),
     WHEN successor of (less) THEN ⁽MATCH expression (less) of (tokens) inside (open) WITH [
-      WHEN (expression) leaving (after) THEN ⁽MATCH after WITH [
+      WHEN (expression) leaving (after) because (kept) THEN ⁽MATCH after WITH [
         WHEN list of (item) starting (token) then (rest) THEN ⁽MATCH token WITH [
-          WHEN comma THEN (expression) and then (sequence (less) of (rest) inside (open)),
-          WHEN other THEN ((expression) then (no expressions)) leaving (after),
+          WHEN comma THEN
+            expressions ((expression) and comma before (sequence (less) of (rest) inside (open))) given (kept),
+          WHEN other THEN ((expression) at the end) leaving (after) because (kept),
         ],
-        WHEN empty list of (item) THEN ((expression) then (no expressions)) leaving (after),
+        WHEN empty list of (item) THEN ((expression) at the end) leaving (after) because (kept),
       ],
     ],
   ],
 
-FUNCTION (expression: Expression) and then (parsed: Parsed expressions) : Parsed expressions IS
+## `expression` and the `,` after it, then the expressions read after that.
+FUNCTION (expression: Expression) and comma before (parsed: Parsed expressions from ((| input: List of (Token) |)))
+  : Parsed expressions from ((tokens in (expression)) followed by (list of (Token) starting (comma) then (input))) IS
   ⁽MATCH parsed WITH [
-    WHEN (expressions) leaving (rest) THEN ((expression) then (expressions)) leaving (rest),
+    WHEN (expressions) leaving (rest) because (kept) THEN
+      ((expression) and comma then (expressions)) leaving (rest)
+        because (keeping (tokens in (expression)) then (comma) then (tokens in (expressions)) then (rest) by (kept)),
   ],
 
 FUNCTION length of (tokens: List of (Token)) : Natural IS ⁽MATCH tokens WITH [
@@ -453,14 +596,30 @@ FUNCTION length of (tokens: List of (Token)) : Natural IS ⁽MATCH tokens WITH [
   WHEN list of (item) starting (token) then (rest) THEN 1 + (length of (rest)),
 ],
 
+## ---------------------------------------------------------------------------
 ## A document: its top-level sequence. Every call reads a token or opens a
 ## part that will, so four calls a token, and a few more, is fuel enough.
-FUNCTION parse (characters: List of (Character)) : Expressions IS
-  ⁽MATCH tokens of (characters) WITH [
-    WHEN empty list of (item) THEN no expressions,
-    WHEN list of (item) starting (first) then (rest) THEN
-      ⁽MATCH sequence (4 * (length of (tokens of (characters)))₎ + 4) of (tokens of (characters))
-        inside (empty list of (Group kind)) WITH [
-        WHEN (expressions) leaving (left over) THEN expressions,
-      ],
-  ],
+
+FUNCTION parsing (characters: List of (Character)) : Parsed expressions from (tokens of (characters)) IS
+  sequence (4 * (length of (tokens of (characters)))₎ + 4) of (tokens of (characters))
+    inside (empty list of (Group kind)),
+
+FUNCTION parse (characters: List of (Character)) : Expressions IS ⁽MATCH parsing (characters) WITH [
+  WHEN (expressions) leaving (left over) because (kept) THEN expressions,
+],
+
+FUNCTION expressions of (parsed: Parsed expressions from ((| input: List of (Token) |))) : Expressions IS
+  ⁽MATCH parsed WITH [WHEN (expressions) leaving (rest) because (kept) THEN expressions],
+
+FUNCTION left over of (parsed: Parsed expressions from ((| input: List of (Token) |))) : List of (Token) IS
+  ⁽MATCH parsed WITH [WHEN (expressions) leaving (rest) because (kept) THEN rest],
+
+## The theorem the types above prove, stated on its own: for any input, the
+## tree written out, then the tokens left over, are the tokens read.
+FUNCTION parsing (characters: List of (Character)) loses no token
+  : ((tokens in (expressions of (parsing (characters)))) followed by (left over of (parsing (characters))))
+    equals (tokens of (characters)) IS kept by (parsing (characters)),
+
+FUNCTION kept by (parsed: Parsed expressions from ((| input: List of (Token) |)))
+  : ((tokens in (expressions of (parsed))) followed by (left over of (parsed))) equals (input) IS
+  ⁽MATCH parsed WITH [WHEN (expressions) leaving (rest) because (kept) THEN kept],
