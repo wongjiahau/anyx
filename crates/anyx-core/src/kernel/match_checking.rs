@@ -1,6 +1,6 @@
 //! Check constructor patterns and coverage at the subject's indices.
 
-use super::super::{Case, Neutral, Pattern, Signature, Term, Value};
+use super::super::{Case, Neutral, Pattern, RecordEntry, Signature, Term, Value};
 use super::index_unification::data_application;
 use super::{CheckingError, Scope};
 use std::collections::HashMap;
@@ -75,9 +75,16 @@ impl Scope<'_> {
         expected: &Value,
     ) -> Result<(), CheckingError> {
         let subject_type = self.synthesize_value(subject)?;
-        self.data_families
-            .family(&subject_type)
-            .ok_or(CheckingError::MatchNeedsData)?;
+        // A case that only binds, as `LET total BE ... IN`, takes any value.
+        let takes_apart = cases.is_empty()
+            || cases
+                .iter()
+                .any(|case| !matches!(case.pattern, Pattern::Binding));
+        if takes_apart && !matches!(subject_type, Value::RecordType { .. }) {
+            self.data_families
+                .family(&subject_type)
+                .ok_or(CheckingError::MatchNeedsData)?;
+        }
         let mut coverage = self.clone();
         let column = Column {
             value: coverage.fresh_value(),
@@ -127,15 +134,45 @@ impl Scope<'_> {
 
     fn check_pattern(&mut self, pattern: &Pattern, column: &Column) -> Result<(), CheckingError> {
         let value_type = self.refine(&column.value_type)?;
-        let Pattern::Constructor {
-            name,
-            candidates,
-            id,
-            arguments,
-        } = pattern
-        else {
-            self.bind_parameter(value_type, self.refine(&column.value)?);
-            return Ok(());
+        let (name, candidates, id, arguments) = match pattern {
+            Pattern::Binding => {
+                self.bind_parameter(value_type, self.refine(&column.value)?);
+                return Ok(());
+            }
+            Pattern::Record { id, entries, rest } => {
+                let Value::RecordType {
+                    environment,
+                    fields,
+                } = &value_type
+                else {
+                    return Err(CheckingError::MatchNeedsData);
+                };
+                let taken = self.record_pattern_slots(entries, *rest, fields)?;
+                let record_type = self
+                    .definitions
+                    .read_back(&value_type, self.refinements.len())?;
+                self.definitions.5.borrow_mut().insert(
+                    *id,
+                    super::super::RecordPatternLayout {
+                        taken: taken.clone(),
+                        record_type,
+                    },
+                );
+                let slots = self
+                    .open_record(&column.value, environment, fields)?
+                    .ok_or_else(|| CheckingError::ImpossiblePattern("{ }".to_owned()))?;
+                for (pattern, slot) in Pattern::record_patterns(entries).zip(taken) {
+                    let (value, value_type) = slots[slot].clone();
+                    self.check_pattern(pattern, &Column { value, value_type })?;
+                }
+                return Ok(());
+            }
+            Pattern::Constructor {
+                name,
+                candidates,
+                id,
+                arguments,
+            } => (name, candidates, id, arguments),
         };
         let (family, _) = self
             .data_families
@@ -231,6 +268,59 @@ impl Scope<'_> {
         };
         let column = &columns[0];
         let value_type = self.refine(&column.value_type)?;
+        if let Value::RecordType {
+            environment,
+            fields,
+        } = &value_type
+            && (matches!(first, Pattern::Record { .. })
+                || earlier
+                    .iter()
+                    .any(|row| matches!(row[0], Pattern::Record { .. })))
+        {
+            // A record has one way to be made: take every slot apart.
+            let mut scope = self.clone();
+            let Some(slots) = scope.open_record(&column.value, environment, fields)? else {
+                return Ok(None);
+            };
+            let count = slots.len();
+            let mut specialized_columns: Vec<_> = slots
+                .into_iter()
+                .map(|(value, value_type)| Column { value, value_type })
+                .collect();
+            specialized_columns.extend_from_slice(&columns[1..]);
+            let specialized: Vec<Vec<&Pattern>> = earlier
+                .iter()
+                .map(|row| {
+                    let mut fields = self.record_arguments(row[0], count);
+                    fields.extend_from_slice(&row[1..]);
+                    fields
+                })
+                .collect();
+            let mut candidate = self.record_arguments(first, count);
+            candidate.extend_from_slice(remaining);
+            return Ok(scope
+                .uncovered(&specialized, &candidate, &specialized_columns, false)?
+                .map(|mut witness| {
+                    let mut slots = witness.drain(..count);
+                    let entries = fields
+                        .iter()
+                        .map(|field| RecordEntry {
+                            name: field.name.clone(),
+                            values: slots.by_ref().take(field.types.len()).collect(),
+                        })
+                        .collect();
+                    drop(slots);
+                    witness.insert(
+                        0,
+                        Pattern::Record {
+                            id: crate::lowering::OverloadIdentifier::fresh(),
+                            entries,
+                            rest: false,
+                        },
+                    );
+                    witness
+                }));
+        }
         let family = self.data_families.family(&value_type);
 
         if let Pattern::Constructor {
@@ -264,7 +354,7 @@ impl Scope<'_> {
             .iter()
             .filter_map(|row| match row[0] {
                 Pattern::Constructor { candidates, .. } => Some(candidates),
-                Pattern::Binding => None,
+                Pattern::Binding | Pattern::Record { .. } => None,
             })
             .collect();
         if (match_subject || !heads.is_empty())
@@ -327,6 +417,24 @@ impl Scope<'_> {
             }))
     }
 
+    /// What a pattern says of each of a record's `count` slots: what its
+    /// entries take apart, and a binding for any other.
+    fn record_arguments<'pattern>(
+        &self,
+        pattern: &'pattern Pattern,
+        count: usize,
+    ) -> Vec<&'pattern Pattern> {
+        let mut arguments = vec![&Pattern::Binding; count];
+        if let Pattern::Record { id, entries, .. } = pattern
+            && let Some(layout) = self.definitions.5.borrow().get(id)
+        {
+            for (pattern, slot) in Pattern::record_patterns(entries).zip(&layout.taken) {
+                arguments[*slot] = pattern;
+            }
+        }
+        arguments
+    }
+
     fn uncovered_constructor<'pattern>(
         &self,
         earlier: &[Vec<&Pattern>],
@@ -377,7 +485,7 @@ fn specialize<'pattern>(
                 } if candidates.iter().any(|candidate| candidate == constructor) => {
                     arguments.iter().collect()
                 }
-                Pattern::Constructor { .. } => return None,
+                Pattern::Constructor { .. } | Pattern::Record { .. } => return None,
             };
             Some(fields.into_iter().chain(row[1..].iter().copied()).collect())
         })
@@ -403,6 +511,36 @@ fn format_pattern(pattern: &Pattern, binding_names: &mut impl Iterator<Item = St
                 })
                 .collect::<Vec<_>>()
                 .join(" ")
+        }
+        Pattern::Record { entries, rest, .. } => {
+            let mut written: Vec<_> = entries
+                .iter()
+                .map(|entry| {
+                    let mut values = entry.values.iter();
+                    let mut value = || {
+                        format!(
+                            "({})",
+                            format_pattern(values.next().expect("record slot"), binding_names)
+                        )
+                    };
+                    entry
+                        .name
+                        .split(' ')
+                        .map(|part| {
+                            if part == "_" {
+                                value()
+                            } else {
+                                part.to_owned()
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
+                .collect();
+            if *rest {
+                written.push("ETC".to_owned());
+            }
+            format!("{{ {} }}", written.join(", "))
         }
     }
 }

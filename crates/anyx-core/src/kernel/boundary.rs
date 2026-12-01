@@ -63,6 +63,11 @@ pub(super) fn inhabited(
     match ty {
         Term::Type | Term::Kind => true,
         Term::FunctionType { result, .. } => inhabited(families, normalize, result, unfolding),
+        // A record has a value when each slot has one.
+        Term::RecordType(fields) => fields
+            .iter()
+            .flat_map(|field| &field.types)
+            .all(|slot| inhabited(families, normalize, slot, unfolding)),
         _ => {
             let (head, arguments) = spine(ty);
             let Term::Global(Global {
@@ -194,6 +199,11 @@ fn named_data(term: &Term) -> Vec<&str> {
             names.extend(named_data(result));
             names
         }
+        Term::RecordType(fields) => fields
+            .iter()
+            .flat_map(|field| &field.types)
+            .flat_map(named_data)
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -224,6 +234,18 @@ pub(super) fn mentioned<'term>(term: &'term Term, server: &HashSet<&str>) -> Opt
         Term::Annotated { term, r#type } => {
             mentioned(term, server).or_else(|| mentioned(r#type, server))
         }
+        Term::RecordType(fields) => fields.iter().find_map(|field| {
+            field
+                .types
+                .iter()
+                .chain(field.default.iter().flatten())
+                .find_map(|term| mentioned(term, server))
+        }),
+        Term::Record { entries, .. } => entries
+            .iter()
+            .flat_map(|entry| &entry.values)
+            .find_map(|value| mentioned(value, server)),
+        Term::Fields(values) => values.iter().find_map(|value| mentioned(value, server)),
         _ => None,
     }
 }
@@ -249,8 +271,10 @@ fn closed(term: &Term) -> bool {
             parameter_type,
             result,
         } => closed(parameter_type) && closed(result),
-        Term::List(items) => items.iter().all(closed),
-        Term::Function { .. } | Term::Match { .. } => false,
+        Term::List(items) | Term::Fields(items) => items.iter().all(closed),
+        Term::Function { .. } | Term::Match { .. } | Term::RecordType(_) | Term::Record { .. } => {
+            false
+        }
         _ => true,
     }
 }

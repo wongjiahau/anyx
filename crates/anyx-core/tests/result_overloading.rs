@@ -161,35 +161,23 @@ fn one_type_has_one_constructor_of_a_name() {
     );
 }
 
-const SIZES: &str = "
-    RECORD Size WITH [width (w AS Natural), height (h AS Natural)],
-    RECORD Gap WITH [width (w AS Natural), height (h AS Natural)],
-    FUNCTION area of (size AS Size) AS Natural IS 1,
-    FUNCTION area of (gap AS Gap) AS Natural IS 2,";
-
 #[test]
-fn the_expected_type_picks_among_records_with_the_same_fields() {
-    let source = format!(
-        "{SIZES}
-         FUNCTION s AS Size IS {{ width 3, height 4 }},
-         FUNCTION g AS Gap IS {{ width 3, height 4 }},
-         FUNCTION n AS Natural IS area of ({{ width 3, height 4 }} AS Gap),"
-    );
-    assert_eq!(check(&source), Ok(()));
-    assert_eq!(body(&source, "n"), Term::Natural(2));
-}
-
-#[test]
-fn a_record_value_without_an_expected_type_says_which() {
-    let error = check(&format!(
-        "{SIZES} FUNCTION n AS Natural IS area of {{ width 3, height 4 }},"
-    ))
+fn records_with_the_same_fields_are_one_type_so_their_overloads_clash() {
+    let error = check(
+        "RECORD Size WITH [width (w AS Natural), height (h AS Natural)],
+         RECORD Gap WITH [width (w AS Natural), height (h AS Natural)],
+         FUNCTION area of (size AS Size) AS Natural IS 1,
+         FUNCTION area of (gap AS Gap) AS Natural IS 2,",
+    )
     .unwrap_err();
-    assert!(error.contains("ascription"), "{error}");
+    assert!(
+        error.contains("must take or return different types"),
+        "{error}"
+    );
 }
 
 #[test]
-fn a_dot_entry_may_be_an_overloaded_constructor() {
+fn an_unnamed_entry_may_be_an_overloaded_constructor() {
     assert_eq!(
         check(
             "RECORD Paint WITH [(colour AS Colour), coats (n AS Natural)],

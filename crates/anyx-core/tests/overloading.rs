@@ -11,9 +11,9 @@ const RECORDS: &str = "
     RECORD Details AS Type WITH [path (path AS Text), size (size AS Natural) bytes],
     RECORD Link AS Type WITH [path (path AS Text), target (target AS Text)],
     FUNCTION path of (details AS Details) AS Text
-      IS (MATCH details WITH [WHEN details (path) (size) THEN path]),
+      IS (MATCH details WITH [WHEN { path (path), ETC } THEN path]),
     FUNCTION path of (link AS Link) AS Text
-      IS (MATCH link WITH [WHEN link (path) (target) THEN target]),";
+      IS (MATCH link WITH [WHEN { path (path), target (target) } THEN target]),";
 
 fn lowered(source: &str) -> Result<Document, String> {
     let parsed = parse_document(&format!("{RECORDS}\n{source}"));

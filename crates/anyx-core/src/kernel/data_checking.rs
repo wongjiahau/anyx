@@ -78,6 +78,8 @@ pub(super) fn unfold_constructor_results<'document>(
         Default::default(),
         Default::default(),
         Default::default(),
+        Default::default(),
+        Default::default(),
     );
 
     declarations
@@ -297,9 +299,25 @@ fn visit_global_references<'term>(
             visit_global_references(term, positive, visit);
             visit_global_references(r#type, false, visit);
         }
-        Term::Alternatives { alternatives, .. } => {
-            for (record, value) in alternatives {
-                visit_global_references(record, false, visit);
+        // A record's slots are where its type is used, so they keep the
+        // record's polarity, as a constructor's fields do.
+        Term::RecordType(fields) => {
+            for field in fields {
+                for slot_type in &field.types {
+                    visit_global_references(slot_type, positive, visit);
+                }
+                for default in field.default.iter().flatten() {
+                    visit_global_references(default, false, visit);
+                }
+            }
+        }
+        Term::Record { entries, .. } => {
+            for value in entries.iter().flat_map(|entry| &entry.values) {
+                visit_global_references(value, false, visit);
+            }
+        }
+        Term::Fields(values) => {
+            for value in values {
                 visit_global_references(value, false, visit);
             }
         }
@@ -440,9 +458,25 @@ fn visit_occurrences(
             visit_occurrences(term, data, depth, visit);
             visit_occurrences(r#type, data, depth, visit);
         }
-        Term::Alternatives { alternatives, .. } => {
-            for (record, value) in alternatives {
-                visit_occurrences(record, data, depth, visit);
+        Term::RecordType(fields) => {
+            let mut slots = 0;
+            for field in fields {
+                for default in field.default.iter().flatten() {
+                    visit_occurrences(default, data, depth + slots, visit);
+                }
+                for slot_type in &field.types {
+                    visit_occurrences(slot_type, data, depth + slots, visit);
+                    slots += 1;
+                }
+            }
+        }
+        Term::Record { entries, .. } => {
+            for value in entries.iter().flat_map(|entry| &entry.values) {
+                visit_occurrences(value, data, depth, visit);
+            }
+        }
+        Term::Fields(values) => {
+            for value in values {
                 visit_occurrences(value, data, depth, visit);
             }
         }
@@ -458,8 +492,5 @@ fn visit_occurrences(
 }
 
 fn pattern_binders(pattern: &Pattern) -> usize {
-    match pattern {
-        Pattern::Binding => 1,
-        Pattern::Constructor { arguments, .. } => arguments.iter().map(pattern_binders).sum(),
-    }
+    pattern.binding_count()
 }

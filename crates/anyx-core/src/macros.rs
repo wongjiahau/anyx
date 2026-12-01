@@ -107,6 +107,20 @@ fn unquoted(expression: &Expression) -> Vec<&parser::Binder> {
                 pending.extend(cases.value.iter().map(|case| &case.result));
             }
             Expression::Ascription { value, r#type, .. } => pending.extend([&**value, &**r#type]),
+            Expression::Let { value, body, .. } => pending.extend([&**value, &**body]),
+            Expression::RecordType { fields, .. } => {
+                for field in &fields.value {
+                    pending.extend(
+                        crate::lowering::field_parts(field)
+                            .1
+                            .into_iter()
+                            .map(|slot| &*slot.r#type),
+                    );
+                    if let parser::Field::Defaulted { entry, .. } = field {
+                        pending.push(entry);
+                    }
+                }
+            }
             Expression::MacroUse { arguments, .. } | Expression::Call { arguments, .. } => {
                 pending.extend(arguments);
             }

@@ -630,8 +630,10 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
     - Planted bugs refused: a lexer dropping a letter or a comma, a
       custom closer not mirrored, a word not reversed.
 
-48. Structural records, `LET`, and keywords for the core's symbols.
-    Each part needs no new kernel rule.
+48. (done) Structural records, `LET`, and keywords for the core's symbols.
+    Records are a kernel primitive: the user chose that over elaborating
+    each shape to a generated `DATA`, which can't type `{ }` without an
+    expected type, since field types are only known to the checker.
     - (done) Symbol words belong to users; the core's constructs are keywords.
       `:` becomes `AS`, `->` becomes `TO`, and `_ : _`, `_ -> _` and
       `_ = _` are free for user functions. Brackets, `,`, `_`, `₎` and
@@ -643,14 +645,15 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
       the grammar spells it out rather than nesting a `_ : _`. An
       overload is known as `parse (Text) AS Colour`; generators leave the
       keyword out of the names they make.
-    - `RECORD { ... }` is a record type, written anywhere a type is. Its
-      fields form a telescope: order matters, and a field's type may name
-      an earlier field, so `{ x, y }` and `{ y, x }` differ. It needs the
-      keyword because types are values: `{ (n AS Natural) items }` as a
+    - (done) `RECORD { ... }` is a record type, written anywhere a type is.
+      Its fields form a telescope: order matters, and a field's type may
+      name an earlier field, so `{ x, y }` and `{ y, x }` differ. It needs
+      the keyword because types are values: `{ (n AS Natural) items }` as a
       value ascribes an outer `n`, as a type binds one, and lowering must
-      know which before checking runs.
-      `RECORD Job WITH [...]` is an alias, `FUNCTION Job : Type IS
-      RECORD { ... }`. Nominal types are `DATA` only.
+      know which before checking runs. `RECORD Job WITH [...]` is an alias,
+      `FUNCTION Job AS Type IS RECORD { ... }`. Nominal types are `DATA`
+      only. A keyword construct inside another is grouped:
+      `IS ⁽LET ...`, `(f AS ⁽RECORD { ... })`.
     - (done) An unnamed field is an entry wholly in parentheses, alike in
       types, values and patterns: `RECORD { runs (schedule AS Schedule),
       (retry AS Retry) }`, `{ runs (...), (never retry) }`. It replaces
@@ -660,57 +663,68 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
       other rule looks past it. `₎` and `⁽` need a run on both sides, so
       only `( )` can make a whole entry a group, and `{ ⁽x }` is a syntax
       error rather than a second spelling.
-    - `{ }` checked against a record type fills its defaults, as now;
-      with no expected type it has exactly the fields written.
-      `Term::Alternatives`, picking a declared record, goes.
-    - `LET (pattern) BE (value) IN (body)` takes a record apart:
+    - (done) A field written as its value alone isn't a special case: it is
+      the degenerate field name, `_`, with no name parts, and
+      `(x AS Flag) (y AS Flag)` is a field `_ _` with two slots. Fields may
+      share a name, as overloads do, when some slot's types are ground and
+      different: `width (w AS Natural)` and `width (label AS Text)`. An
+      entry fills the first field, in the type's order, of its name whose
+      types its values fit. Two fields of one name and one type are
+      refused.
+    - (done) `{ }` checked against a record type fills its defaults; with no
+      expected type it has exactly the fields written.
+      `Term::Alternatives`, picking a declared record, is gone.
+    - (done) `LET (pattern) BE (value) IN (body)` is a `MATCH` of one case:
       `⁽LET { for (customer), lines (lines), ETC } BE order IN ...`.
-      Unnamed fields bind by position. Without `ETC`, a pattern missing a
-      field is an error, so adding a field shows every pattern that
-      didn't expect it. `ETC` goes last only, so positions count from
-      the start. A plain name binds a computed value:
-      `⁽LET total BE (subtotal of (lines)) discounted for (tier) IN ...`.
-    - Why it's sound, part by part:
-      - A record type elaborates to a generated one-constructor `DATA`,
-        one per shape up to renaming of binders, shared by every file,
-        and taking the shape's free locals as parameters, so
-        `RECORD { items (xs AS Vector of (n)) }` inside a function of `n`
-        is that `DATA` applied to `n`. The kernel sees only `DATA`, so
-        the record gains the checks every `DATA` has: strict positivity
-        and universes. A record with a field of type `Type` is a `Kind`;
-        one with a field of type `Kind` is refused, as `Type : Type`
-        would prove anything (Girard).
-      - A record can't mention itself: an alias is a function returning
-        `Type`, and the termination checker refuses one that calls
-        itself. A recursive type is a `DATA`.
-      - `LET` is lowered as `MATCH (value) WITH [WHEN (pattern) THEN
-        (body)]`, so it refines types as a `MATCH` does. A record has one
-        constructor, but a field's pattern may still fail, as
-        `{ (true) }` does on `false`; coverage checking refuses that
-        `LET`, as for any `MATCH`. `ETC` is lowering filling in fresh
-        bindings.
-      - No subtyping between records and no row polymorphism: two record
-        types are the same type or unrelated, so the subtyping relation
-        of #60 is unchanged.
-      - Keywords and parenthesized entries are grammar only.
-    - Defaults are part of a record type's identity:
-      `RECORD { (retry AS Retry) DEFAULT never retry }` and the same
-      without the default are different types. They have to be: the kernel
-      compares types by their normal forms, so if the two were one type,
-      which default `{ }` fills in would hang on which form the checker
-      happened to hold. A default may name earlier fields.
-    - No eta for records yet: a record doesn't equal its fields put back
-      together. Eta is sound for a one-constructor, non-recursive type, as
-      in Agda and Lean, but it's a new rule in the kernel's conversion. It
-      can be added later without breaking anything, if proofs need it.
-    - Generators name a record type by the alias it was declared through.
-      A shape reached through several aliases is one type: it takes the
-      first alias's name, in file order, and the others become aliases of
-      it (`type B = A;`). A schema whose generated code needs an anonymous
-      shape is refused, with an error asking for an alias, rather than
-      named from its fields.
+      Fields are written in the type's order, so fields sharing a name are
+      told apart by position. Without `ETC`, a pattern missing a field is
+      an error. `ETC` goes last only. A case that only binds takes any
+      value, so `LET total BE (subtotal of (lines)) IN ...` binds one; the
+      body sees `total` as opaque, not as its value.
+    - Why it's sound, part by part. The kernel gains a record type, a
+      record value and a record pattern, the rules of a dependent pair
+      (Σ) type generalized to a telescope with names:
+      - Formation: each slot's type is checked in a context of the slots
+        before it. A record with a slot of type `Type` is a `Kind`; a slot
+        of type `Kind` is refused, as `Type : Type` would prove anything
+        (Girard).
+      - Introduction: each slot's value is checked against its type with
+        the values before it substituted. A `DEFAULT` is checked against
+        its field when the type is formed, in scope of the slots before it
+        only; naming anything else is refused, so its value is the same
+        wherever it is filled in.
+      - Elimination is by pattern only, through `MATCH`: the subject is
+        unified with a record of fresh slots, so types refine as for a
+        constructor. Coverage treats a record as one constructor with a
+        column per slot, so a `LET` whose pattern can fail is refused.
+      - Equality: two record types are equal when their normal forms are:
+        names, order, slot types and defaults. Defaults count, or which
+        default `{ }` fills in would hang on which form the checker held.
+        Two records are equal slot by slot. No subtyping and no row
+        polymorphism, so the subtyping of #60 is unchanged.
+      - Positivity and termination see through records: a slot keeps the
+        polarity of where the record is, and a slot taken apart is smaller
+        than the record, as a constructor's field is.
+      - A record can't mention itself: an alias is a function, and the
+        termination checker refuses one that calls itself. A recursive type
+        is a `DATA`.
+    - No eta for records yet: a record doesn't equal its slots put back
+      together. Eta is sound for a non-recursive record, as in Agda and
+      Lean, but it's another conversion rule. Add it if proofs need it.
+    - (done) Generators spell a record type by the first `RECORD` naming
+      it, in file order, as a struct. A schema whose generated code needs a
+      record type no `RECORD` names is refused, rather than named from its
+      fields. A record alias with parameters has no spelling yet.
+    - Open: when fields share a name, an entry is tried against each, and
+      a failed try can leave an overload choice recorded, so an overloaded
+      value there may be refused as picked twice.
 
 ## Later
+
+- Discuss: a do-expression, or Idris's `!`-expression, for sequencing.
+- Discuss: performance.
+- Discuss: traits or type classes, or first-order ML modules with
+  dictionary passing.
 
 - Record projections: each field of a record without parameters gets
   `id of (summary)`, defined by a `MATCH`, as an overload (step 24).

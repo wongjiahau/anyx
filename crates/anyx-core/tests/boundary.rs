@@ -101,7 +101,7 @@ fn a_callable_type_cant_reach_the_server_through_a_field() {
     .unwrap_err();
     assert!(
         error.contains(
-            "`Account` is `SERVER`, so the type of `me`, which is `CALLABLE`, can't reach it, as it does through `Answer`, then `Profile`"
+            "`Account` is `SERVER`, so the type of `me`, which is `CALLABLE`, can't reach it, as it does through `Answer`"
         ),
         "{error}"
     );

@@ -72,15 +72,40 @@ pub(super) fn reindex(
             arguments: shift_all(arguments, cutoff)?,
         },
         Term::List(items) => Term::List(shift_all(items, cutoff)?),
-        Term::Alternatives { id, alternatives } => Term::Alternatives {
+        Term::RecordType(fields) => {
+            let mut slots = 0;
+            let mut shifted = Vec::new();
+            for field in fields {
+                let default = match &field.default {
+                    Some(values) => Some(shift_all(values, cutoff + slots)?),
+                    None => None,
+                };
+                let mut types = Vec::new();
+                for slot_type in &field.types {
+                    types.push(shift(slot_type, by, cutoff + slots)?);
+                    slots += 1;
+                }
+                shifted.push(super::RecordField {
+                    name: field.name.clone(),
+                    types,
+                    default,
+                });
+            }
+            Term::RecordType(shifted)
+        }
+        Term::Record { id, entries } => Term::Record {
             id: *id,
-            alternatives: alternatives
+            entries: entries
                 .iter()
-                .map(|(record, value)| {
-                    Some((shift(record, by, cutoff)?, shift(value, by, cutoff)?))
+                .map(|entry| {
+                    Some(super::RecordEntry {
+                        name: entry.name.clone(),
+                        values: shift_all(&entry.values, cutoff)?,
+                    })
                 })
                 .collect::<Option<_>>()?,
         },
+        Term::Fields(values) => Term::Fields(shift_all(values, cutoff)?),
         Term::Annotated { term, r#type } => Term::Annotated {
             term: Box::new(shift(term, by, cutoff)?),
             r#type: Box::new(shift(r#type, by, cutoff)?),
@@ -91,10 +116,7 @@ pub(super) fn reindex(
 
 /// How many locals a pattern binds.
 fn bound(pattern: &Pattern) -> usize {
-    match pattern {
-        Pattern::Binding => 1,
-        Pattern::Constructor { arguments, .. } => arguments.iter().map(bound).sum(),
-    }
+    pattern.binding_count()
 }
 
 /// Match `pattern`, a parameter's type in a scope of `count` implicit

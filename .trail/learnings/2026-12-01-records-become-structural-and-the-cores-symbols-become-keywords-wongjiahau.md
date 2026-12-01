@@ -16,9 +16,19 @@ src: agent
   isn't a word and stays.
 - Records are structural, as a telescope: field order is part of the
   type so a field may depend on an earlier one. No subtyping and no row
-  polymorphism, so the kernel needs no new rule: a shape elaborates to a
-  generated one-constructor `DATA`. `RECORD Name WITH [...]` becomes an
-  alias; `DATA` is the only nominal type.
+  polymorphism. `RECORD Name WITH [...]` is an alias; `DATA` is the only
+  nominal type.
+- Records are a kernel primitive (a named Σ telescope), chosen by the
+  user over elaborating each shape to a generated `DATA`. Elaboration
+  can't type `{ }` with no expected type, since field types are only
+  known to the checker, nor handle universes cleanly. The soundness
+  argument is now per rule (formation, introduction, `MATCH`
+  elimination, equality of normal forms), in TODO step 48.
+- A field written as its value alone is no special case: its name is
+  `_`, a mixfix name with no name parts, and `(x AS T) (y AS T)` is a
+  field `_ _`. Fields may share a name, as overloads do, when some
+  slot's types are ground and different; an entry fills the first, in
+  order, whose types fit. Patterns tell them apart by position.
 - A record type is written `RECORD { ... }`: types are values, so the
   parser must tell a binder from an ascription before checking runs.
 - An unnamed field is an entry wholly in parentheses, the same in types,
@@ -26,7 +36,8 @@ src: agent
   visibly its own construct, as `(| |)` already is, and unnamed fields
   exist to read cleanly. `⁽` covering a whole entry is refused.
 - Destructuring is `LET (pattern) BE (value) IN (body)`, a one-case
-  `MATCH`. `ETC`, last only, ignores the rest; without it a missing
+  `MATCH`. Nested in another keyword construct it is grouped,
+  `IS ⁽LET ...`, since keyword runs join into one call. `ETC`, last only, ignores the rest; without it a missing
   field is an error, like Rust's `..`.
 
 - Defaults count toward a record type's identity. If they didn't, two
@@ -58,7 +69,11 @@ src: agent
   field is refused, or `Type : Type` comes back.
 - A `LET` whose field pattern can fail must be refused by coverage, not
   waved through because records have one constructor.
-- A record shape inside a function closes over its locals: the generated
-  `DATA` takes them as parameters.
+- A `DEFAULT` may name only earlier fields of its record, never an outer
+  local, so the value it fills in is the same wherever it is filled.
+- Trying an entry against several fields of one name can leave an
+  overload choice recorded from a failed try.
 
-In the code: the plan is TODO step 48 in `core/TODO.md`.
+In the code: TODO step 48 in `core/TODO.md`; `kernel/record_checking.rs`
+(formation, `{ }`, patterns), `Term::RecordType`/`Record`/`Fields`,
+`Value::Record`, `Pattern::Record`; the generators' `Schema::records`.

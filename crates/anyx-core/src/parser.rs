@@ -16,7 +16,7 @@ static REGEX_3: std::sync::LazyLock<regex::Regex> =
     std::sync::LazyLock::new(|| regex::Regex::new("^[^_]+$").expect("the generator checked it"));
 
 static REGEX_4: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-    regex::Regex::new("^(?:(?:MATCH|UNQUOTE)(?: |$)|_ (?:AS|TO) _$)")
+    regex::Regex::new("^(?:(?:MATCH|UNQUOTE|RECORD|LET)(?: |$)|_ (?:AS|TO) _$)")
         .expect("the generator checked it")
 });
 
@@ -204,6 +204,16 @@ pub enum Expression {
         cases: Spanned<Vec<Case>>,
         span: Span,
     },
+    RecordType {
+        fields: Spanned<Vec<Field>>,
+        span: Span,
+    },
+    Let {
+        pattern: Pattern,
+        value: Box<Expression>,
+        body: Box<Expression>,
+        span: Span,
+    },
     Ascription {
         value: Box<Expression>,
         r#type: Box<Expression>,
@@ -261,6 +271,14 @@ pub enum Pattern {
         arguments: Vec<Node>,
         span: Span,
     },
+    Record(Spanned<Vec<FieldPattern>>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum FieldPattern {
+    Rest(Span),
+    Unnamed(Spanned<Pattern>),
+    Named(Pattern),
 }
 
 impl Declaration {
@@ -337,6 +355,8 @@ impl Expression {
         match self {
             Expression::FunctionType { span, .. }
             | Expression::Match { span, .. }
+            | Expression::RecordType { span, .. }
+            | Expression::Let { span, .. }
             | Expression::Ascription { span, .. }
             | Expression::Unquote { span, .. }
             | Expression::MacroUse { span, .. }
@@ -365,6 +385,17 @@ impl Pattern {
     pub fn span(&self) -> Span {
         match self {
             Pattern::Constructor { span, .. } | Pattern::Name { span, .. } => *span,
+            Pattern::Record(value) => value.span,
+        }
+    }
+}
+
+impl FieldPattern {
+    pub fn span(&self) -> Span {
+        match self {
+            FieldPattern::Rest(span) => *span,
+            FieldPattern::Unnamed(value) => value.span,
+            FieldPattern::Named(value) => value.span(),
         }
     }
 }
@@ -576,6 +607,19 @@ impl support::Errors for Expression {
                 support::Errors::errors(subject, found);
                 support::Errors::errors(cases, found);
             }
+            Expression::RecordType { fields, .. } => {
+                support::Errors::errors(fields, found);
+            }
+            Expression::Let {
+                pattern,
+                value,
+                body,
+                ..
+            } => {
+                support::Errors::errors(pattern, found);
+                support::Errors::errors(value, found);
+                support::Errors::errors(body, found);
+            }
             Expression::Ascription { value, r#type, .. } => {
                 support::Errors::errors(value, found);
                 support::Errors::errors(r#type, found);
@@ -642,6 +686,17 @@ impl support::Errors for Pattern {
                 support::Errors::errors(name, found);
                 support::Errors::errors(arguments, found);
             }
+            Pattern::Record(value) => support::Errors::errors(value, found),
+        }
+    }
+}
+
+impl support::Errors for FieldPattern {
+    fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
+        match self {
+            FieldPattern::Rest(_) => {}
+            FieldPattern::Unnamed(value) => support::Errors::errors(value, found),
+            FieldPattern::Named(value) => support::Errors::errors(value, found),
         }
     }
 }
@@ -1092,6 +1147,8 @@ pub fn decode_binder(node: &Node) -> Result<Binder, DecodeError> {
 pub fn decode_expression(node: &Node) -> Result<Expression, DecodeError> {
     decode_expression_function_type(node)
         .or_else(|error| error.or(decode_expression_match(node)))
+        .or_else(|error| error.or(decode_expression_record_type(node)))
+        .or_else(|error| error.or(decode_expression_let(node)))
         .or_else(|error| error.or(decode_expression_ascription(node)))
         .or_else(|error| error.or(decode_expression_unquote(node)))
         .or_else(|error| error.or(decode_expression_macro_use(node)))
@@ -1159,6 +1216,46 @@ fn decode_expression_match_cases(node: &Node) -> Result<Spanned<Vec<Case>>, Deco
     })
 }
 
+fn decode_expression_record_type(node: &Node) -> Result<Expression, DecodeError> {
+    let mut parts = support::call(node, "the call `RECORD _`")?;
+    let decoded = Expression::RecordType {
+        fields: parts
+            .word("RECORD")?
+            .one(decode_expression_record_type_fields, "`{...}`")?,
+        span: node.span,
+    };
+    parts.finish()?;
+    Ok(decoded)
+}
+
+fn decode_expression_record_type_fields(node: &Node) -> Result<Spanned<Vec<Field>>, DecodeError> {
+    let mut elements = support::curly_brace(node)?;
+    let value = elements.zero_or_more(decode_field);
+    elements.finish()?;
+    Ok(Spanned {
+        value,
+        span: node.span,
+    })
+}
+
+fn decode_expression_let(node: &Node) -> Result<Expression, DecodeError> {
+    let mut parts = support::call(node, "the call `LET _ BE _ IN _`")?;
+    let decoded = Expression::Let {
+        pattern: parts.word("LET")?.one(decode_pattern, "a pattern")?,
+        value: parts.word("BE")?.one(
+            |node| decode_expression(node).map(Box::new),
+            "an expression",
+        )?,
+        body: parts.word("IN")?.one(
+            |node| decode_expression(node).map(Box::new),
+            "an expression",
+        )?,
+        span: node.span,
+    };
+    parts.finish()?;
+    Ok(decoded)
+}
+
 fn decode_expression_ascription(node: &Node) -> Result<Expression, DecodeError> {
     let mut parts = support::call(node, "the call `_ AS _`")?;
     let decoded = Expression::Ascription {
@@ -1190,7 +1287,7 @@ fn decode_expression_macro_use(node: &Node) -> Result<Expression, DecodeError> {
     let (name, arguments) = support::any_call(
         node,
         |name| REGEX_1.is_match(name) && REGEX_2.is_match(name) && !REGEX_4.is_match(name),
-        "a call whose name matches the regex `_`, matches the regex `(?:^| )[A-Z][A-Z0-9]*(?: |$)` and doesn't match the regex `^(?:(?:MATCH|UNQUOTE)(?: |$)|_ (?:AS|TO) _$)`",
+        "a call whose name matches the regex `_`, matches the regex `(?:^| )[A-Z][A-Z0-9]*(?: |$)` and doesn't match the regex `^(?:(?:MATCH|UNQUOTE|RECORD|LET)(?: |$)|_ (?:AS|TO) _$)`",
     )?;
     let mut arguments = support::arguments(node, arguments);
     let decoded = Expression::MacroUse {
@@ -1295,7 +1392,9 @@ pub fn decode_case(node: &Node) -> Result<Case, DecodeError> {
 }
 
 pub fn decode_pattern(node: &Node) -> Result<Pattern, DecodeError> {
-    decode_pattern_constructor(node).or_else(|error| error.or(decode_pattern_name(node)))
+    decode_pattern_constructor(node)
+        .or_else(|error| error.or(decode_pattern_name(node)))
+        .or_else(|error| error.or(decode_pattern_record(node).map(Pattern::Record)))
 }
 
 fn decode_pattern_constructor(node: &Node) -> Result<Pattern, DecodeError> {
@@ -1331,6 +1430,33 @@ fn decode_pattern_name(node: &Node) -> Result<Pattern, DecodeError> {
     })
 }
 
+fn decode_pattern_record(node: &Node) -> Result<Spanned<Vec<FieldPattern>>, DecodeError> {
+    let mut elements = support::curly_brace(node)?;
+    let value = elements.zero_or_more(decode_field_pattern);
+    elements.finish()?;
+    Ok(Spanned {
+        value,
+        span: node.span,
+    })
+}
+
+pub fn decode_field_pattern(node: &Node) -> Result<FieldPattern, DecodeError> {
+    support::word(node, "ETC")
+        .map(FieldPattern::Rest)
+        .or_else(|error| error.or(decode_field_pattern_unnamed(node).map(FieldPattern::Unnamed)))
+        .or_else(|error| error.or(decode_pattern(node).map(FieldPattern::Named)))
+}
+
+fn decode_field_pattern_unnamed(node: &Node) -> Result<Spanned<Pattern>, DecodeError> {
+    let mut elements = support::parenthesis(node)?;
+    let value = elements.one(decode_pattern, "a pattern")?;
+    elements.finish()?;
+    Ok(Spanned {
+        value,
+        span: node.span,
+    })
+}
+
 /// Parses `source` with anyx and decodes its document.
 pub fn parse_document(source: &str) -> support::Parsed<Document> {
     support::parse(source, decode_document)
@@ -1357,6 +1483,10 @@ pub const LAYOUT: &[support::LayoutRule] = &[
     support::LayoutRule {
         words: &["MACRO", "IS"],
         break_before: &["IS"],
+    },
+    support::LayoutRule {
+        words: &["LET", "BE", "IN"],
+        break_before: &["IN"],
     },
     support::LayoutRule {
         words: &["WHEN", "THEN"],

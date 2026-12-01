@@ -65,7 +65,37 @@ pub(super) struct Definitions(
     /// The value checking worked out for each implicit argument, in the
     /// scope of its call.
     pub std::cell::RefCell<HashMap<OverloadIdentifier, Term>>,
+    /// How each `{ }` value fills its record type's slots, by its id.
+    pub std::cell::RefCell<HashMap<OverloadIdentifier, RecordLayout>>,
+    /// The slot each written pattern of a record pattern takes apart, by
+    /// the pattern's id.
+    pub std::cell::RefCell<HashMap<OverloadIdentifier, RecordPatternLayout>>,
 );
+
+/// How a checked `{ }` value fills its record type: where each slot's
+/// value comes from, and the type, in the scope it was checked in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RecordLayout {
+    pub slots: Vec<RecordSlot>,
+    pub record_type: Term,
+}
+
+/// Which slot each pattern of a checked record pattern takes apart, in
+/// order, and the record type, in the scope it was checked in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RecordPatternLayout {
+    pub taken: Vec<usize>,
+    pub record_type: Term,
+}
+
+/// Where a record's value for one slot comes from.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RecordSlot {
+    /// The `value`th value of the `entry`th entry as written.
+    Entry { entry: usize, value: usize },
+    /// The field's `DEFAULT`, in scope of the slots before its field only.
+    Default(Term),
+}
 
 /// The `SERVER` functions, by their parameter counts, and the calls each
 /// scope being read back has bound so far, innermost last.
@@ -161,6 +191,35 @@ impl Definitions {
                     .collect::<Result<_, _>>()?,
             ),
             Term::Annotated { term, .. } => self.evaluate(term, environment)?,
+            Term::RecordType(fields) => Value::RecordType {
+                environment: environment.to_vec(),
+                fields: fields.clone(),
+            },
+            Term::Record { id, entries } => {
+                let layout = self
+                    .4
+                    .borrow()
+                    .get(id)
+                    .map(|layout| layout.slots.clone())
+                    .ok_or(EvaluationError::UnresolvedOverload)?;
+                let mut values = Vec::new();
+                for slot in layout {
+                    let value = match slot {
+                        RecordSlot::Entry { entry, value } => {
+                            self.evaluate(&entries[entry].values[value], environment)?
+                        }
+                        RecordSlot::Default(default) => self.evaluate(&default, &values)?,
+                    };
+                    values.push(value);
+                }
+                Value::Record(values)
+            }
+            Term::Fields(values) => Value::Record(
+                values
+                    .iter()
+                    .map(|value| self.evaluate(value, environment))
+                    .collect::<Result<_, _>>()?,
+            ),
             Term::Implicit { id } => {
                 let solved = self
                     .3
@@ -169,19 +228,6 @@ impl Definitions {
                     .cloned()
                     .ok_or(EvaluationError::UnresolvedOverload)?;
                 self.evaluate(&solved, environment)?
-            }
-            Term::Alternatives { id, alternatives } => {
-                let chosen = self
-                    .1
-                    .borrow()
-                    .get(id)
-                    .cloned()
-                    .ok_or(EvaluationError::UnresolvedOverload)?;
-                let (_, value) = alternatives
-                    .iter()
-                    .find(|(record, _)| matches!(record, Term::Global(global) if *global == chosen))
-                    .ok_or(EvaluationError::UnresolvedOverload)?;
-                self.evaluate(value, environment)?
             }
         })
     }
@@ -355,7 +401,7 @@ impl Definitions {
 
         for (case_index, case) in cases.iter().enumerate() {
             let mut bindings = Vec::new();
-            match match_pattern(&case.pattern, &subject, &mut bindings) {
+            match self.match_pattern(&case.pattern, &subject, &mut bindings) {
                 PatternMatch::Matched => {
                     let mut environment = environment.to_vec();
                     environment.extend(bindings);
@@ -390,44 +436,120 @@ enum PatternMatch {
     Blocked,
 }
 
-fn match_pattern(pattern: &Pattern, subject: &Value, bindings: &mut Environment) -> PatternMatch {
-    let Pattern::Constructor {
-        candidates,
-        arguments: patterns,
-        ..
-    } = pattern
-    else {
-        bindings.push(subject.clone());
-        return PatternMatch::Matched;
-    };
-    match subject.peeled().as_ref() {
-        Value::Constructor { global, arguments }
-            if candidates.contains(&global.name) && patterns.len() == arguments.len() =>
-        {
-            let mut result = PatternMatch::Matched;
-            for (pattern, argument) in patterns.iter().zip(arguments) {
-                match match_pattern(pattern, argument, bindings) {
-                    PatternMatch::Matched => {}
-                    PatternMatch::Mismatched => return PatternMatch::Mismatched,
-                    PatternMatch::Blocked => result = PatternMatch::Blocked,
-                }
-            }
-            result
-        }
-        Value::Neutral(_) => PatternMatch::Blocked,
-        // A `[ ]` literal doesn't say its item type, which the list
-        // constructors take, so it isn't taken apart: the match waits.
-        Value::List(_) => PatternMatch::Blocked,
-        _ => PatternMatch::Mismatched,
-    }
-}
-
 /// Reify a value under the given number of enclosing binders.
 pub fn read_back(value: &Value, depth: usize) -> Result<Term, EvaluationError> {
     Definitions::default().read_back(value, depth)
 }
 
 impl Definitions {
+    fn match_pattern(
+        &self,
+        pattern: &Pattern,
+        subject: &Value,
+        bindings: &mut Environment,
+    ) -> PatternMatch {
+        match pattern {
+            Pattern::Binding => {
+                bindings.push(subject.clone());
+                PatternMatch::Matched
+            }
+            Pattern::Constructor {
+                candidates,
+                arguments: patterns,
+                ..
+            } => match subject.peeled().as_ref() {
+                Value::Constructor { global, arguments }
+                    if candidates.contains(&global.name) && patterns.len() == arguments.len() =>
+                {
+                    self.match_all(patterns.iter().zip(arguments), bindings)
+                }
+                Value::Neutral(_) => PatternMatch::Blocked,
+                // A `[ ]` literal doesn't say its item type, which the list
+                // constructors take, so it isn't taken apart: the match waits.
+                Value::List(_) => PatternMatch::Blocked,
+                _ => PatternMatch::Mismatched,
+            },
+            Pattern::Record { id, entries, .. } => match subject {
+                Value::Record(values) => {
+                    let Some(slots) = self.5.borrow().get(id).map(|layout| layout.taken.clone())
+                    else {
+                        return PatternMatch::Blocked;
+                    };
+                    let Some(arguments) = slots
+                        .iter()
+                        .map(|slot| values.get(*slot))
+                        .collect::<Option<Vec<_>>>()
+                    else {
+                        return PatternMatch::Mismatched;
+                    };
+                    self.match_all(Pattern::record_patterns(entries).zip(arguments), bindings)
+                }
+                Value::Neutral(_) => PatternMatch::Blocked,
+                _ => PatternMatch::Mismatched,
+            },
+        }
+    }
+
+    fn match_all<'a>(
+        &self,
+        pairs: impl Iterator<Item = (&'a Pattern, &'a Value)>,
+        bindings: &mut Environment,
+    ) -> PatternMatch {
+        let mut result = PatternMatch::Matched;
+        for (pattern, argument) in pairs {
+            match self.match_pattern(pattern, argument, bindings) {
+                PatternMatch::Matched => {}
+                PatternMatch::Mismatched => return PatternMatch::Mismatched,
+                PatternMatch::Blocked => result = PatternMatch::Blocked,
+            }
+        }
+        result
+    }
+
+    /// A record type's fields read back under `depth` binders: each slot's
+    /// type under the slots before it, and each default under the slots
+    /// before its field.
+    fn read_back_record_type(
+        &self,
+        environment: &[Value],
+        fields: &[super::RecordField],
+        depth: usize,
+    ) -> Result<Vec<super::RecordField>, EvaluationError> {
+        let mut environment = environment.to_vec();
+        let mut slots = 0;
+        let mut read = Vec::new();
+        for field in fields {
+            let default = field
+                .default
+                .as_ref()
+                .map(|values| {
+                    values
+                        .iter()
+                        .map(|value| {
+                            self.read_back_scope(depth + slots, || {
+                                self.evaluate(value, &environment)
+                            })
+                        })
+                        .collect::<Result<Vec<_>, _>>()
+                })
+                .transpose()?;
+            let mut types = Vec::new();
+            for slot_type in &field.types {
+                types.push(
+                    self.read_back_scope(depth + slots, || self.evaluate(slot_type, &environment))?,
+                );
+                environment.push(fresh_local(depth + slots));
+                slots += 1;
+            }
+            read.push(super::RecordField {
+                name: field.name.clone(),
+                types,
+                default,
+            });
+        }
+        Ok(read)
+    }
+
     pub fn read_back(&self, value: &Value, depth: usize) -> Result<Term, EvaluationError> {
         Ok(match value {
             Value::Type => Term::Type,
@@ -450,6 +572,11 @@ impl Definitions {
             Value::Natural(number) => Term::Natural(*number),
             Value::Integer(number) => Term::Integer(*number),
             Value::Text(text) => Term::Text(text.clone()),
+            Value::RecordType {
+                environment,
+                fields,
+            } => Term::RecordType(self.read_back_record_type(environment, fields, depth)?),
+            Value::Record(values) => Term::Fields(self.read_back_values(values, depth)?),
         })
     }
 
@@ -542,6 +669,11 @@ fn bind_pattern_locals(pattern: &Pattern, environment: &mut Environment, depth: 
         Pattern::Constructor { arguments, .. } => {
             for argument in arguments {
                 bind_pattern_locals(argument, environment, depth);
+            }
+        }
+        Pattern::Record { entries, .. } => {
+            for pattern in Pattern::record_patterns(entries) {
+                bind_pattern_locals(pattern, environment, depth);
             }
         }
     }

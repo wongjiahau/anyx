@@ -157,7 +157,7 @@ fn details_and_any_match() {
     let details = answer(directory.path(), r#"details of "lib""#);
     assert!(
         details
-            .starts_with(r#"answered [{ path "src/lib.rs", .file, size 14 bytes, modified at { "#),
+            .starts_with(r#"answered [{ path "src/lib.rs", (file), size 14 bytes, modified at { "#),
         "{details}"
     );
     assert!(
@@ -186,15 +186,24 @@ fn mistakes_are_failures_or_invalid_requests() {
             .starts_with(r#"failed (invalid glob ""#)
     );
     // A search says each thing once, so it can't contradict itself.
-    for request in [
-        r#"find "x" with { (glob pattern), (fixed text pattern) }"#,
-        r#"find "x" with { (hidden), (hidden) }"#,
-        r#"find "x" with { glob }"#,
+    for (request, message) in [
+        (
+            r#"find "x" with { (glob pattern), (fixed text pattern) }"#,
+            "an entry finds no field `_` left to fill",
+        ),
+        (
+            r#"find "x" with { (hidden), (hidden) }"#,
+            "an entry finds no field `_` left to fill",
+        ),
+        (
+            r#"find "x" with { glob }"#,
+            "a record entry is a field as written",
+        ),
     ] {
-        assert_eq!(
-            answer(directory.path(), request),
-            "INVALID: no record has exactly these fields",
-            "{request}"
+        let answered = answer(directory.path(), request);
+        assert!(
+            answered.starts_with("INVALID: ") && answered.contains(message),
+            "{request}: {answered}"
         );
     }
     assert!(answer(directory.path(), r#"find 3"#).starts_with("INVALID: "));
@@ -240,7 +249,7 @@ fn the_shell_brings_in_the_program_and_calls_it() {
     assert!(
         problem
             .message
-            .contains("no record has exactly these fields"),
+            .contains("an entry finds no field `_` left to fill"),
         "{}",
         problem.message
     );

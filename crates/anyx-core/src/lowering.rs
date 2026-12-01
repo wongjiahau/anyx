@@ -85,7 +85,7 @@ pub struct BindingIdentifier(usize);
 pub struct OverloadIdentifier(u64);
 
 impl OverloadIdentifier {
-    fn fresh() -> Self {
+    pub(crate) fn fresh() -> Self {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         Self(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
     }
@@ -139,11 +139,14 @@ pub enum Term {
         arguments: Vec<Term>,
     },
     List(Vec<Term>),
-    /// A `{ }` value whose entries fit several records: each record's
-    /// type and the value of it. The type it is checked against picks.
-    Alternatives {
+    /// `RECORD { ... }`: a record type, its fields in order, each slot
+    /// binding a name the slots and defaults after it see.
+    RecordType(Vec<RecordTypeField>),
+    /// A `{ }` value as written; the checker finds the field each entry
+    /// fills.
+    Record {
         id: OverloadIdentifier,
-        alternatives: Vec<(Term, Term)>,
+        entries: Vec<RecordEntry<Term>>,
     },
     /// An argument the call doesn't write: the callee's `(| name AS Type |)`,
     /// which the checker works out from a later argument's type.
@@ -185,6 +188,30 @@ pub enum Pattern {
         arguments: Vec<Pattern>,
     },
     Binding(Binding),
+    /// `{ for (customer), (tier), ETC }`, in the record type's order.
+    Record {
+        id: OverloadIdentifier,
+        entries: Vec<RecordEntry<Pattern>>,
+        rest: bool,
+    },
+}
+
+/// A field of `RECORD { ... }`: its name, `between _ and _`, or `_` for one
+/// written as its value alone; a parameter for each slot; and a `DEFAULT`'s
+/// values.
+#[derive(Debug, PartialEq)]
+pub struct RecordTypeField {
+    pub name: String,
+    pub slots: Vec<Parameter>,
+    pub default: Option<Vec<Term>>,
+}
+
+/// An entry of a `{ }` value or pattern: the field's name and what fills
+/// each slot.
+#[derive(Debug, PartialEq)]
+pub struct RecordEntry<T> {
+    pub name: String,
+    pub values: Vec<T>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -205,9 +232,9 @@ impl std::error::Error for LoweringError {}
 /// A record's field, as a `{ }` value writes it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RecordField {
-    /// The field's words with a `_` in each slot, `between _ and _`, or
-    /// `None` for an unnamed field.
-    pub name: Option<String>,
+    /// The field's name, with a `_` in each slot: `between _ and _`, or `_`
+    /// for a field written as its value alone.
+    pub name: String,
     /// The binder of each slot.
     pub binders: Vec<String>,
 }
@@ -218,20 +245,25 @@ pub fn record_fields(document: &parser::Document) -> HashMap<String, Vec<RecordF
         .declaration
         .iter()
         .filter_map(|declaration| match declaration {
-            parser::Declaration::Record(record) => {
-                let shape = shape_of(record);
-                Some((
-                    shape.name,
-                    shape
-                        .fields
-                        .into_iter()
-                        .map(|field| RecordField {
-                            name: field.name,
-                            binders: field.binders,
-                        })
-                        .collect(),
-                ))
-            }
+            parser::Declaration::Record(record) => Some((
+                head_parts(&record.head).0.text.into_owned(),
+                record
+                    .fields
+                    .value
+                    .iter()
+                    .map(|field| {
+                        let (name, slots, _) = field_parts(field);
+                        RecordField {
+                            name: name
+                                .map_or_else(|| "_".to_owned(), |name| name.text.into_owned()),
+                            binders: slots
+                                .iter()
+                                .map(|slot| slot.binder.name.value.clone())
+                                .collect(),
+                        }
+                    })
+                    .collect(),
+            )),
             _ => None,
         })
         .collect()
@@ -408,10 +440,13 @@ impl<'source> Resolver<'source> {
                     });
                     declarations.extend(defaults);
                 }
+                // A name for a record type: a function returning it.
                 parser::Declaration::Record(record) => {
-                    let (data, defaults) = resolver.record(record)?;
-                    declarations.push(data);
-                    declarations.extend(defaults);
+                    let signature =
+                        resolver.declaration_signature(&record.head, record.result.as_ref())?;
+                    let body = resolver.record_type(&record.fields.value)?;
+                    resolver.locals.clear();
+                    declarations.push(Declaration::Function { signature, body });
                 }
                 parser::Declaration::Function(function) => {
                     let mut signature =
@@ -646,9 +681,8 @@ struct Resolver<'source> {
     globals: HashMap<&'source str, GlobalKind>,
     locals: Vec<(&'source str, BindingIdentifier)>,
     next_binding: usize,
-    /// The data type of each constructor, to find an unnamed field.
+    /// The data type of each constructor.
     constructor_data: HashMap<&'source str, &'source str>,
-    records: Vec<RecordShape>,
     /// Each way to call a function or constructor that leaves out some of
     /// its optional parts, by how it is written: `find _` for
     /// `find _ in _ with _`.
@@ -691,71 +725,16 @@ struct Expansion<'source> {
     outer: Option<Box<Expansion<'source>>>,
 }
 
-/// What a record entry is known by.
-enum Key<'entry> {
-    /// The words of a field, `between _ and _`.
-    Field(&'entry str),
-    /// The type of an unnamed entry's value: its constructor's, or the record a
-    /// nested `{ }` value is. An overloaded constructor may be of several.
-    Data(Vec<&'entry str>),
-}
-
-/// What a `{ }` value needs to know about a record.
-#[derive(Clone)]
-struct RecordShape {
-    name: String,
-    constructor: String,
-    has_parameters: bool,
-    fields: Vec<FieldShape>,
-}
-
-#[derive(Clone)]
-struct FieldShape {
-    /// The field's words with its slots, `between _ and _`; `None` for a
-    /// unnamed field.
-    name: Option<String>,
-    /// The data type of an unnamed field.
-    unnamed_type: Option<String>,
-    binders: Vec<String>,
-    has_default: bool,
-}
-
-/// The name of a record's constructor: its words, then a slot for each of
-/// its parameters and binders. `File summary` with four fields is
-/// `file summary _ _ _ _`.
-pub fn record_constructor_name(record: &str, slots: usize) -> String {
-    let words: Vec<&str> = record
-        .split_whitespace()
-        .filter(|word| *word != "_")
-        .collect();
-    let mut name = words.join(" ").to_lowercase();
-    for _ in 0..slots {
-        name.push_str(" _");
-    }
-    name
-}
-
-/// The function that holds one slot of a field's `DEFAULT`.
-pub fn default_name(record: &str, binder: &str) -> String {
+/// The function that holds one slot of an optional part's `DEFAULT`.
+pub fn default_name(declaration: &str, binder: &str) -> String {
     format!(
         "default {binder} of {}",
-        record
+        declaration
             .replace('_', "")
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ")
     )
-}
-
-fn record_slots(record: &parser::Record) -> usize {
-    let (_, parameters) = head_parts(&record.head);
-    parameters.len()
-        + record
-            .fields
-            .value
-            .iter()
-            .map(|field| field_parts(field).1.len())
-            .sum::<usize>()
 }
 
 /// A field's words (none for an unnamed field), its
@@ -775,38 +754,6 @@ pub(crate) fn field_parts(
             let (name, parameters) = head_parts(head);
             (Some(name), parameters, head.span())
         }
-    }
-}
-
-fn shape_of(record: &parser::Record) -> RecordShape {
-    let (name, parameters) = head_parts(&record.head);
-    RecordShape {
-        name: name.text.to_string(),
-        constructor: record_constructor_name(&name.text, record_slots(record)),
-        has_parameters: !parameters.is_empty(),
-        fields: record
-            .fields
-            .value
-            .iter()
-            .map(|field| {
-                let (field_name, slots, _) = field_parts(field);
-                let unnamed = field_name.is_none();
-                FieldShape {
-                    name: field_name.map(|name| name.text.into_owned()),
-                    unnamed_type: match slots.first().map(|slot| &*slot.r#type) {
-                        Some(parser::Expression::Name { name, .. }) if unnamed => {
-                            Some(name.text.clone())
-                        }
-                        _ => None,
-                    },
-                    binders: slots
-                        .iter()
-                        .map(|slot| slot.binder.name.value.clone())
-                        .collect(),
-                    has_default: matches!(field, parser::Field::Defaulted { .. }),
-                }
-            })
-            .collect(),
     }
 }
 
@@ -931,43 +878,7 @@ impl<'source> Resolver<'source> {
                         }
                     }
                     parser::Declaration::Record(record) => {
-                        self.register(&record.head, GlobalKind::Data)?;
-                        for field in &record.fields.value {
-                            let (parser::Field::Defaulted { field_shape, .. }
-                            | parser::Field::FieldShape(field_shape)) = field;
-                            if let parser::FieldShape::Named(head) = field_shape
-                                && let Some(part) = optional_parts(head).first()
-                            {
-                                return Err(LoweringError {
-                                    span: part.span,
-                                    message: "a field has no optional parts: give it a `DEFAULT`"
-                                        .to_owned(),
-                                });
-                            }
-                        }
-                        let (name, _) = head_parts(&record.head);
-                        let constructor = record_constructor_name(&name.text, record_slots(record));
-                        let constructor = self.register_generated(
-                            &constructor,
-                            name.span,
-                            GlobalKind::Constructor,
-                        )?;
-                        // A record is a `DATA`, so it can be an unnamed field.
-                        self.constructor_data.insert(constructor, name.interned());
-                        self.records.push(shape_of(record));
-                        for field in &record.fields.value {
-                            if let parser::Field::Defaulted { .. } = field {
-                                for parameter in field_parts(field).1 {
-                                    let default =
-                                        default_name(&name.text, &parameter.binder.name.value);
-                                    self.register_generated(
-                                        &default,
-                                        name.span,
-                                        GlobalKind::Function,
-                                    )?;
-                                }
-                            }
-                        }
+                        self.register(&record.head, GlobalKind::Function)?;
                     }
                     parser::Declaration::Function(parser::Function { head, .. })
                     | parser::Declaration::ServedFunction(parser::ServedFunction {
@@ -1251,7 +1162,8 @@ impl<'source> Resolver<'source> {
         Ok(defaults)
     }
 
-    /// A global the source names only through a record.
+    /// A global the source names only through what declares it, such as an
+    /// optional part's `DEFAULT`.
     fn register_generated(
         &mut self,
         name: &str,
@@ -1266,406 +1178,6 @@ impl<'source> Resolver<'source> {
             });
         }
         Ok(name)
-    }
-
-    /// A record as a data type with one constructor, and a function for each
-    /// slot of each `DEFAULT`.
-    fn record(
-        &mut self,
-        record: &'source parser::Record,
-    ) -> Result<(Declaration, Vec<Declaration>), LoweringError> {
-        let (name, record_parameters) = head_parts(&record.head);
-        let signature = self.declaration_signature(&record.head, record.result.as_ref())?;
-        self.locals.clear();
-
-        // The constructor: the record's parameters, then every field's slots.
-        let mut parameters = Vec::new();
-        for parameter in &record_parameters {
-            parameters.push(self.parameter(parameter, 0)?);
-        }
-        let mut shape = RecordShape {
-            name: name.text.to_string(),
-            constructor: record_constructor_name(&name.text, record_slots(record)),
-            has_parameters: !record_parameters.is_empty(),
-            fields: Vec::new(),
-        };
-        for field in &record.fields.value {
-            let (field_name, slots, field_span) = field_parts(field);
-            let unnamed_type = match &field_name {
-                None => Some(self.unnamed_type(slots[0], &shape)?),
-                Some(field_name) if slots.is_empty() => {
-                    return Err(LoweringError {
-                        span: field_span,
-                        message: format!(
-                            "the field `{0}` holds nothing: give it a slot, as in `{0} (name AS Type)`",
-                            field_name.text
-                        ),
-                    });
-                }
-                Some(field_name) => {
-                    if shape
-                        .fields
-                        .iter()
-                        .any(|other| other.name.as_deref() == Some(&field_name.text))
-                    {
-                        return Err(LoweringError {
-                            span: field_name.span,
-                            message: format!(
-                                "`{}` already names another field, so an entry couldn't tell which it fills",
-                                field_name.text
-                            ),
-                        });
-                    }
-                    None
-                }
-            };
-            for slot in &slots {
-                parameters.push(self.parameter(slot, 0)?);
-            }
-            shape.fields.push(FieldShape {
-                name: field_name.map(|name| name.text.into_owned()),
-                unnamed_type,
-                binders: slots
-                    .iter()
-                    .map(|slot| slot.binder.name.value.clone())
-                    .collect(),
-                has_default: matches!(field, parser::Field::Defaulted { .. }),
-            });
-        }
-        let record_type = Term::Global {
-            name: name.text.to_string(),
-            kind: GlobalKind::Data,
-        };
-        let result = if record_parameters.is_empty() {
-            record_type
-        } else {
-            Term::Apply {
-                function: Box::new(record_type),
-                arguments: parameters[..record_parameters.len()]
-                    .iter()
-                    .map(|parameter| Term::Local(parameter.binding.identifier))
-                    .collect(),
-            }
-        };
-        let constructor = Signature {
-            name: shape.constructor.clone(),
-            parameters,
-            result,
-        };
-        self.locals.clear();
-
-        // Each default slot is checked on its own, so it may name no field.
-        let mut defaults = Vec::new();
-        for field in &record.fields.value {
-            let parser::Field::Defaulted { entry, .. } = field else {
-                continue;
-            };
-            let (field_name, slots, _) = field_parts(field);
-            let values: Vec<&parser::Expression> = match field_name {
-                None => vec![entry],
-                Some(field_name) => match entry {
-                    parser::Expression::Call {
-                        name: entry_name,
-                        arguments,
-                        ..
-                    } if entry_name.text == field_name.text => arguments.iter().collect(),
-                    _ => {
-                        return Err(LoweringError {
-                            span: entry.span(),
-                            message: format!(
-                                "a `DEFAULT` is the field as written: `{}` with a value in each slot",
-                                field_name.text
-                            ),
-                        });
-                    }
-                },
-            };
-            for (slot, value) in slots.iter().zip(values) {
-                let result = self.term(&slot.r#type).map_err(|error| {
-                    let binders = || {
-                        record
-                            .fields
-                            .value
-                            .iter()
-                            .flat_map(|field| field_parts(field).1)
-                            .map(|slot| slot.binder.name.value.as_str())
-                    };
-                    match binders()
-                        .find(|binder| error.message == format!("unknown name `{binder}`"))
-                    {
-                        Some(binder) => LoweringError {
-                            span: entry.span(),
-                            message: format!(
-                                "`{}` depends on the field `{binder}`, so it has no `DEFAULT`",
-                                slot.binder.name.value
-                            ),
-                        },
-                        None => error,
-                    }
-                })?;
-                let body = self.term(value)?;
-                defaults.push(Declaration::Default {
-                    signature: Signature {
-                        name: default_name(&name.text, &slot.binder.name.value),
-                        parameters: Vec::new(),
-                        result,
-                    },
-                    body,
-                });
-            }
-        }
-        Ok((
-            Declaration::Data {
-                signature,
-                constructors: vec![constructor],
-                record: true,
-            },
-            defaults,
-        ))
-    }
-
-    /// The data type an unnamed field holds: an entry finds
-    /// the field by its constructor.
-    fn unnamed_type(
-        &self,
-        slot: &parser::Parameter,
-        shape: &RecordShape,
-    ) -> Result<String, LoweringError> {
-        let parser::Expression::Name { name, .. } = &*slot.r#type else {
-            return Err(LoweringError {
-                span: slot.r#type.span(),
-                message: "an unnamed field holds a `DATA` named without arguments".to_owned(),
-            });
-        };
-        if !self
-            .constructor_data
-            .values()
-            .any(|data| *data == name.text)
-        {
-            return Err(LoweringError {
-                span: name.span,
-                message: format!(
-                    "an unnamed field holds a `DATA` with constructors; `{}` isn't one",
-                    name.text
-                ),
-            });
-        }
-        if shape
-            .fields
-            .iter()
-            .any(|field| field.unnamed_type.as_deref() == Some(&name.text))
-        {
-            return Err(LoweringError {
-                span: name.span,
-                message: format!(
-                    "two unnamed fields both hold `{}`, so an entry couldn't tell which it fills",
-                    name.text
-                ),
-            });
-        }
-        Ok(name.text.clone())
-    }
-
-    /// `{ entries }`: the one record whose fields the entries fill, built in
-    /// its fields' order, with each left-out field's `DEFAULT`.
-    fn record_value(
-        &mut self,
-        span: Span,
-        entries: &'source [parser::Entry],
-    ) -> Result<Term, LoweringError> {
-        let fits = self.fitting_records(span, entries)?;
-        if let [(record, filled)] = fits.as_slice() {
-            return self.record_of(span, entries, *record, filled);
-        }
-        // The type the value is checked against picks the record.
-        let mut alternatives = Vec::new();
-        for (record, filled) in &fits {
-            let record_type = Term::Global {
-                name: self.records[*record].name.clone(),
-                kind: GlobalKind::Data,
-            };
-            alternatives.push((record_type, self.record_of(span, entries, *record, filled)?));
-        }
-        Ok(Term::Alternatives {
-            id: OverloadIdentifier::fresh(),
-            alternatives,
-        })
-    }
-
-    /// A value of `record` with `entries` filling the fields `filled`.
-    fn record_of(
-        &mut self,
-        span: Span,
-        entries: &'source [parser::Entry],
-        record: usize,
-        filled: &[usize],
-    ) -> Result<Term, LoweringError> {
-        if self.records[record].has_parameters {
-            return Err(LoweringError {
-                span,
-                message: format!(
-                    "`{}` has parameters, and a `{{ }}` value can't give them yet",
-                    self.records[record].name
-                ),
-            });
-        }
-        let shape = self.records[record].clone();
-        let mut arguments = Vec::new();
-        for (field_index, field) in shape.fields.iter().enumerate() {
-            match filled.iter().position(|filled| *filled == field_index) {
-                Some(entry_index) => match &entries[entry_index] {
-                    parser::Entry::Named(parser::Expression::Call {
-                        arguments: values, ..
-                    }) => {
-                        for value in values {
-                            arguments.push(self.term(value)?);
-                        }
-                    }
-                    parser::Entry::Named(entry)
-                    | parser::Entry::Unnamed(parser::Spanned { value: entry, .. }) => {
-                        arguments.push(self.term(entry)?)
-                    }
-                },
-                None => {
-                    for binder in &field.binders {
-                        arguments.push(Term::Global {
-                            name: default_name(&shape.name, binder),
-                            kind: GlobalKind::Function,
-                        });
-                    }
-                }
-            }
-        }
-        let constructor = Term::Global {
-            name: shape.constructor.clone(),
-            kind: GlobalKind::Constructor,
-        };
-        Ok(if arguments.is_empty() {
-            constructor
-        } else {
-            Term::Apply {
-                function: Box::new(constructor),
-                arguments,
-            }
-        })
-    }
-
-    /// Each record whose fields `entries` fill, and the field each entry
-    /// fills. An entry is a field's words, as in `between 1 and 3`, or in
-    /// parentheses alone a value of the type an unnamed field holds: a
-    /// constructor call, as in `(any case)`, or a `{ }` value of another
-    /// record.
-    fn fitting_records(
-        &self,
-        span: Span,
-        entries: &[parser::Entry],
-    ) -> Result<Vec<(usize, Vec<usize>)>, LoweringError> {
-        let mut keys = Vec::new();
-        for entry in entries {
-            keys.push(match entry {
-                parser::Entry::Named(
-                    parser::Expression::Call { name, .. } | parser::Expression::Name { name, .. },
-                ) => Key::Field(name.text.as_str()),
-                parser::Entry::Named(entry) => {
-                    return Err(LoweringError {
-                        span: entry.span(),
-                        message: "a record entry is a field as written, such as `between 1 and 3`, or an unnamed field's value in parentheses, such as `(any case)`".to_owned(),
-                    });
-                }
-                parser::Entry::Unnamed(parser::Spanned { value, span }) => match value {
-                    parser::Expression::Call { name, .. }
-                    | parser::Expression::Name { name, .. } => {
-                        let datas: Vec<&str> = match self.overloads.get(name.text.as_str()) {
-                            Some(members) => members
-                                .iter()
-                                .filter_map(|member| self.constructor_data.get(member).copied())
-                                .collect(),
-                            None => self
-                                .constructor_data
-                                .get(name.text.as_str())
-                                .copied()
-                                .into_iter()
-                                .collect(),
-                        };
-                        match datas.is_empty() {
-                            false => Key::Data(datas),
-                            true => {
-                                return Err(LoweringError {
-                                    span: *span,
-                                    message: format!(
-                                        "an entry in parentheses alone is the value of an unnamed field, but `{}` is no constructor",
-                                        name.text
-                                    ),
-                                });
-                            }
-                        }
-                    }
-                    parser::Expression::RecordValue(nested) => {
-                        match self.fitting_records(value.span(), &nested.value)?.as_slice() {
-                            [(record, _)] => Key::Data(vec![self.records[*record].name.as_str()]),
-                            _ => {
-                                return Err(LoweringError {
-                                    span: *span,
-                                    message: "this `{ }` value fits more than one record, so it can't tell which unnamed field it fills; say which with an ascription, such as `({ ... } AS Size)`".to_owned(),
-                                });
-                            }
-                        }
-                    }
-                    // `({ width 3 } AS Size)`: a value of a field of that type.
-                    parser::Expression::Ascription { r#type, .. }
-                        if matches!(&**r#type, parser::Expression::Name { .. }) =>
-                    {
-                        let parser::Expression::Name { name, .. } = &**r#type else {
-                            unreachable!("matched above");
-                        };
-                        Key::Data(vec![name.text.as_str()])
-                    }
-                    _ => {
-                        return Err(LoweringError {
-                            span: *span,
-                            message: "an entry in parentheses alone is the value of an unnamed field: a constructor, such as `(any case)`, or a `{ }` value".to_owned(),
-                        });
-                    }
-                },
-            });
-        }
-        let fits: Vec<(usize, Vec<usize>)> = self
-            .records
-            .iter()
-            .enumerate()
-            .filter(|(_, record)| self.hidden(&record.name, &record.name).is_none())
-            .filter_map(|(index, record)| self.fill(record, &keys).map(|filled| (index, filled)))
-            .collect();
-        if fits.is_empty() {
-            return Err(LoweringError {
-                span,
-                message: "no record has exactly these fields".to_owned(),
-            });
-        }
-        Ok(fits)
-    }
-
-    fn fill(&self, record: &RecordShape, keys: &[Key]) -> Option<Vec<usize>> {
-        let mut filled = Vec::new();
-        for key in keys {
-            let field = record.fields.iter().position(|field| match key {
-                Key::Field(name) => field.name.as_deref() == Some(*name),
-                Key::Data(datas) => field
-                    .unnamed_type
-                    .as_deref()
-                    .is_some_and(|data| datas.contains(&data)),
-            })?;
-            if filled.contains(&field) {
-                return None;
-            }
-            filled.push(field);
-        }
-        record
-            .fields
-            .iter()
-            .enumerate()
-            .all(|(index, field)| field.has_default || filled.contains(&index))
-            .then_some(filled)
     }
 
     /// A declaration's signature. One written without `:` is a `Type`.
@@ -1943,8 +1455,31 @@ impl<'source> Resolver<'source> {
                 term: Box::new(self.term(value)?),
                 r#type: Box::new(self.term(r#type)?),
             },
-            parser::Expression::RecordValue(entries) => {
-                self.record_value(entries.span, &entries.value)?
+            parser::Expression::RecordType { fields, .. } => self.record_type(&fields.value)?,
+            parser::Expression::RecordValue(entries) => Term::Record {
+                id: OverloadIdentifier::fresh(),
+                entries: entries
+                    .value
+                    .iter()
+                    .map(|entry| self.record_entry(entry))
+                    .collect::<Result<_, _>>()?,
+            },
+            // A `MATCH` of one case; the value doesn't see what it binds.
+            parser::Expression::Let {
+                pattern,
+                value,
+                body,
+                ..
+            } => {
+                let subject = Box::new(self.term(value)?);
+                let scope_start = self.locals.len();
+                let pattern = self.pattern(pattern, scope_start)?;
+                let result = self.term(body)?;
+                self.locals.truncate(scope_start);
+                Term::Match {
+                    subject,
+                    cases: vec![Case { pattern, result }],
+                }
             }
             parser::Expression::List(elements) => Term::List(
                 elements
@@ -1953,6 +1488,107 @@ impl<'source> Resolver<'source> {
                     .map(|element| self.term(element))
                     .collect::<Result<_, _>>()?,
             ),
+        })
+    }
+
+    /// `RECORD { ... }`: each field's slots are in scope of the fields
+    /// after it, and its `DEFAULT` in scope of the fields before it.
+    fn record_type(&mut self, fields: &'source [parser::Field]) -> Result<Term, LoweringError> {
+        let scope_start = self.locals.len();
+        let mut lowered: Vec<RecordTypeField> = Vec::new();
+        for field in fields {
+            let (field_name, slots, field_span) = field_parts(field);
+            if let Some(field_name) = &field_name
+                && slots.is_empty()
+            {
+                return Err(LoweringError {
+                    span: field_span,
+                    message: format!(
+                        "the field `{0}` holds nothing: give it a slot, as in `{0} (name AS Type)`",
+                        field_name.text
+                    ),
+                });
+            }
+            let (parser::Field::Defaulted { field_shape, .. }
+            | parser::Field::FieldShape(field_shape)) = field;
+            if let parser::FieldShape::Named(head) = field_shape
+                && let Some(part) = optional_parts(head).first()
+            {
+                return Err(LoweringError {
+                    span: part.span,
+                    message: "a field has no optional parts: give it a `DEFAULT`".to_owned(),
+                });
+            }
+            let default = match field {
+                parser::Field::Defaulted { entry, .. } => {
+                    let values: Vec<&parser::Expression> = match &field_name {
+                        None => vec![entry],
+                        Some(field_name) => match entry {
+                            parser::Expression::Call {
+                                name: entry_name,
+                                arguments,
+                                ..
+                            } if entry_name.text == field_name.text => arguments.iter().collect(),
+                            _ => {
+                                return Err(LoweringError {
+                                    span: entry.span(),
+                                    message: format!(
+                                        "a `DEFAULT` is the field as written: `{}` with a value in each slot",
+                                        field_name.text
+                                    ),
+                                });
+                            }
+                        },
+                    };
+                    Some(
+                        values
+                            .into_iter()
+                            .map(|value| self.term(value))
+                            .collect::<Result<Vec<_>, _>>()?,
+                    )
+                }
+                parser::Field::FieldShape(_) => None,
+            };
+            let mut parameters = Vec::new();
+            for slot in &slots {
+                parameters.push(self.parameter(slot, scope_start)?);
+            }
+            lowered.push(RecordTypeField {
+                name: field_name.map_or_else(|| "_".to_owned(), |name| name.text.into_owned()),
+                slots: parameters,
+                default,
+            });
+        }
+        self.locals.truncate(scope_start);
+        Ok(Term::RecordType(lowered))
+    }
+
+    /// An entry of `{ }`: a field as written, `between 1 and 3`, or an
+    /// unnamed field's value in parentheses alone, `(any case)`.
+    fn record_entry(
+        &mut self,
+        entry: &'source parser::Entry,
+    ) -> Result<RecordEntry<Term>, LoweringError> {
+        Ok(match entry {
+            parser::Entry::Named(parser::Expression::Call {
+                name, arguments, ..
+            }) => RecordEntry {
+                name: name.text.clone(),
+                values: arguments
+                    .iter()
+                    .map(|value| self.term(value))
+                    .collect::<Result<_, _>>()?,
+            },
+            parser::Entry::Named(entry) => {
+                return Err(LoweringError {
+                    span: entry.span(),
+                    message: "a record entry is a field as written, such as `between 1 and 3`, or an unnamed field's value in parentheses, such as `(any case)`".to_owned(),
+                });
+            }
+            parser::Entry::Unnamed(parser::Spanned { value, .. }) => RecordEntry {
+                name: "_".to_owned(),
+                values: vec![self.term(value)?],
+            },
         })
     }
 
@@ -2191,6 +1827,9 @@ impl<'source> Resolver<'source> {
             }
         };
         let (name, arguments) = match pattern {
+            parser::Pattern::Record(entries) => {
+                return self.record_pattern(&entries.value, scope_start);
+            }
             parser::Pattern::Name { name, .. } if constructors(&name.text).is_empty() => {
                 return Ok(Pattern::Binding(self.named_binding(
                     &name.text,
@@ -2236,6 +1875,61 @@ impl<'source> Resolver<'source> {
             id: (candidates.len() > 1).then(OverloadIdentifier::fresh),
             candidates,
             arguments: written,
+        })
+    }
+}
+
+impl<'source> Resolver<'source> {
+    /// `{ for (customer), (tier), ETC }`, in the record type's order.
+    fn record_pattern(
+        &mut self,
+        entries: &'source [parser::FieldPattern],
+        scope_start: usize,
+    ) -> Result<Pattern, LoweringError> {
+        let mut lowered = Vec::new();
+        let mut rest = false;
+        for (position, entry) in entries.iter().enumerate() {
+            match entry {
+                parser::FieldPattern::Rest(span) => {
+                    if position + 1 != entries.len() {
+                        return Err(LoweringError {
+                            span: *span,
+                            message:
+                                "`ETC` goes last, so the fields before it count from the start"
+                                    .to_owned(),
+                        });
+                    }
+                    rest = true;
+                }
+                parser::FieldPattern::Unnamed(parser::Spanned { value, .. }) => {
+                    lowered.push(RecordEntry {
+                        name: "_".to_owned(),
+                        values: vec![self.pattern(value, scope_start)?],
+                    });
+                }
+                parser::FieldPattern::Named(parser::Pattern::Constructor {
+                    name,
+                    arguments,
+                    ..
+                }) => lowered.push(RecordEntry {
+                    name: name.text.clone(),
+                    values: arguments
+                        .iter()
+                        .map(|argument| self.pattern(argument, scope_start))
+                        .collect::<Result<_, _>>()?,
+                }),
+                parser::FieldPattern::Named(pattern) => {
+                    return Err(LoweringError {
+                        span: pattern.span(),
+                        message: "a record pattern's entry is a field as written, such as `for (customer)`, or an unnamed field's pattern in parentheses, such as `(tier)`".to_owned(),
+                    });
+                }
+            }
+        }
+        Ok(Pattern::Record {
+            id: OverloadIdentifier::fresh(),
+            entries: lowered,
+            rest,
         })
     }
 }

@@ -98,6 +98,15 @@ impl Scope<'_> {
             if is_literal(&left) && is_literal(&right) {
                 return Ok(false);
             }
+            if let Some((left_values, right_values)) = record_values(&left, &right) {
+                pending.extend(
+                    left_values
+                        .iter()
+                        .cloned()
+                        .zip(right_values.iter().cloned()),
+                );
+                continue;
+            }
             let (left_peeled, right_peeled) = (left.peeled(), right.peeled());
             if let (Some((left_head, left_arguments)), Some((right_head, right_arguments))) = (
                 rigid_application(&left_peeled),
@@ -120,6 +129,19 @@ impl Scope<'_> {
         }
         self.blocked_indices = blocked;
         Ok(true)
+    }
+}
+
+/// Two records of one type are equal when their values are, slot by slot.
+fn record_values<'value>(
+    left: &'value Value,
+    right: &'value Value,
+) -> Option<(&'value [Value], &'value [Value])> {
+    match (left, right) {
+        (Value::Record(left), Value::Record(right)) if left.len() == right.len() => {
+            Some((left, right))
+        }
+        _ => None,
     }
 }
 
@@ -174,9 +196,27 @@ fn mentions_local(term: &Term, index: Index) -> bool {
         Term::Annotated { term, r#type } => {
             mentions_local(term, index) || mentions_local(r#type, index)
         }
-        Term::Alternatives { alternatives, .. } => alternatives
+        Term::RecordType(fields) => {
+            let mut slots = 0;
+            fields.iter().any(|field| {
+                let default = field
+                    .default
+                    .iter()
+                    .flatten()
+                    .any(|value| mentions_local(value, Index(index.0 + slots)));
+                default
+                    || field.types.iter().any(|slot_type| {
+                        let mentions = mentions_local(slot_type, Index(index.0 + slots));
+                        slots += 1;
+                        mentions
+                    })
+            })
+        }
+        Term::Record { entries, .. } => entries
             .iter()
-            .any(|(record, value)| mentions_local(record, index) || mentions_local(value, index)),
+            .flat_map(|entry| &entry.values)
+            .any(|value| mentions_local(value, index)),
+        Term::Fields(values) => values.iter().any(|value| mentions_local(value, index)),
         Term::Type
         | Term::Kind
         | Term::Global(_)
@@ -188,10 +228,7 @@ fn mentions_local(term: &Term, index: Index) -> bool {
 }
 
 fn binding_count(pattern: &Pattern) -> usize {
-    match pattern {
-        Pattern::Binding => 1,
-        Pattern::Constructor { arguments, .. } => arguments.iter().map(binding_count).sum(),
-    }
+    pattern.binding_count()
 }
 
 fn is_literal(value: &Value) -> bool {

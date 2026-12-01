@@ -64,6 +64,15 @@ fn primitive(name: &str) -> Option<Primitive> {
     })
 }
 
+/// The prelude's time types, records the targets spell as their own.
+fn time_primitive(constructor: &str) -> Option<Primitive> {
+    match constructor {
+        "instant _" => Some(Primitive::Instant),
+        "duration _" => Some(Primitive::Duration),
+        _ => None,
+    }
+}
+
 const LIST: &str = "List of _";
 const OPTIONAL: &str = "Optional _";
 
@@ -105,7 +114,7 @@ pub struct Binder {
     /// `None` for an erased binder of `Type`.
     pub ty: Option<Ty>,
     /// The binder's type, in scope of the binders before it.
-    kernel_type: Term,
+    pub(crate) kernel_type: Term,
 }
 
 impl Constructor {
@@ -232,8 +241,27 @@ pub struct Schema {
     pub functions: Vec<Function>,
     data_index: HashMap<String, usize>,
     constructor_index: HashMap<String, (usize, usize)>,
+    /// Each record type a `RECORD` names, normalized, with the name of the
+    /// constructor that makes it. Two names of one record type spell it by
+    /// the first, in file order.
+    records: Vec<(Term, String)>,
     docs: lowering::Docs,
     callable: Vec<String>,
+}
+
+/// The constructor a generator gives the record type `RECORD Name WITH [...]`
+/// names: its words, then a slot for each of its fields' slots.
+/// `File summary` with four fields is `file summary _ _ _ _`.
+pub fn record_constructor_name(record: &str, slots: usize) -> String {
+    let words: Vec<&str> = record
+        .split_whitespace()
+        .filter(|word| *word != "_")
+        .collect();
+    let mut name = words.join(" ").to_lowercase();
+    for _ in 0..slots {
+        name.push_str(" _");
+    }
+    name
 }
 
 impl Schema {
@@ -252,6 +280,28 @@ impl Schema {
 
     pub fn data(&self, name: &str) -> &Data {
         &self.datas[self.data_index[name]]
+    }
+
+    /// The constructor of a normalized record type, by the first `RECORD`
+    /// that names it.
+    pub fn record_constructor(&self, record_type: &Term) -> Result<&str, String> {
+        self.records
+            .iter()
+            .find(|(named, _)| named == record_type)
+            .map(|(_, constructor)| constructor.as_str())
+            .ok_or_else(|| {
+                "a record type no `RECORD` names has no spelling: name it with `RECORD Name WITH [...]`"
+                    .to_owned()
+            })
+    }
+
+    /// The type of each slot of a normalized record type, in scope of the
+    /// slots before it.
+    pub fn record_slot_types(record_type: &Term) -> Vec<&Term> {
+        match record_type {
+            Term::RecordType(fields) => fields.iter().flat_map(|field| &field.types).collect(),
+            _ => Vec::new(),
+        }
     }
 
     pub fn constructor(&self, name: &str) -> &Constructor {
@@ -294,6 +344,7 @@ pub(crate) fn build(
         functions: Vec::new(),
         data_index: HashMap::new(),
         constructor_index: HashMap::new(),
+        records: Vec::new(),
         docs: lowered.docs.clone(),
         callable: lowered.callable.clone(),
     };
@@ -313,6 +364,7 @@ pub(crate) fn build(
 
     // The shape of each data type comes first, so field types can name any.
     let mut pending = Vec::new();
+    let mut records = Vec::new();
     let (no_constructors, no_lowered) = (Vec::new(), Vec::new());
     for (declaration, lowered) in kernel.declarations.iter().zip(&lowered.declarations) {
         if let (
@@ -342,6 +394,68 @@ pub(crate) fn build(
             pending.push((&no_constructors, &no_lowered, Vec::new()));
             continue;
         }
+        // `RECORD Name WITH [...]`: a struct, for the first name of its type.
+        if let (
+            kernel::Declaration::Function { signature, body },
+            lowering::Declaration::Function {
+                body: lowering::Term::RecordType(lowered_fields),
+                ..
+            },
+        ) = (declaration, lowered)
+        {
+            if !signature.parameter_types.is_empty() {
+                continue;
+            }
+            let record_type = schema
+                .checker
+                .normalize(body)
+                .map_err(|error| Error::new(format!("`{}`: {error}", signature.name)))?;
+            if schema
+                .records
+                .iter()
+                .any(|(named, _)| *named == record_type)
+            {
+                continue;
+            }
+            let slots = Schema::record_slot_types(&record_type).len();
+            let constructor = record_constructor_name(&signature.name, slots);
+            schema
+                .records
+                .push((record_type.clone(), constructor.clone()));
+            // The prelude's time types are the target's own.
+            if primitive(&signature.name).is_some() {
+                continue;
+            }
+            schema
+                .data_index
+                .insert(signature.name.clone(), schema.datas.len());
+            schema
+                .constructor_index
+                .insert(constructor.clone(), (schema.datas.len(), 0));
+            schema.datas.push(Data {
+                name: signature.name.clone(),
+                generics: Vec::new(),
+                generic_positions: Vec::new(),
+                indexed: false,
+                opaque: false,
+                record: true,
+                constructors: Vec::new(),
+                opaque_fields: Vec::new(),
+            });
+            records.push((
+                schema.datas.len() - 1,
+                constructor,
+                record_type,
+                lowered_fields
+                    .iter()
+                    .flat_map(|field| &field.slots)
+                    .map(|slot| slot.binding.name.clone().unwrap_or_default())
+                    .collect::<Vec<_>>(),
+            ));
+            // Its constructor is built below, from the record type.
+            pending.push((&no_constructors, &no_lowered, Vec::new()));
+            continue;
+        }
         let (
             kernel::Declaration::Data {
                 signature,
@@ -350,7 +464,7 @@ pub(crate) fn build(
             lowering::Declaration::Data {
                 signature: lowered_signature,
                 constructors: lowered_constructors,
-                record,
+                ..
             },
         ) = (declaration, lowered)
         else {
@@ -402,7 +516,7 @@ pub(crate) fn build(
             generic_positions,
             indexed,
             opaque: false,
-            record: *record,
+            record: false,
             constructors: Vec::new(),
             opaque_fields: Vec::new(),
         });
@@ -475,6 +589,49 @@ pub(crate) fn build(
             }
         }
         schema.datas[data].constructors = built;
+        schema.datas[data].opaque_fields = opaque_fields;
+    }
+
+    for (data, constructor, record_type, names) in records {
+        let mut binders = Vec::new();
+        let mut scope = Vec::new();
+        for (slot_type, name) in Schema::record_slot_types(&record_type)
+            .into_iter()
+            .zip(names)
+        {
+            let kernel_type = slot_type.clone();
+            let ty = if kernel_type == Term::Type {
+                scope.push(Scope::Type(Ty::Erased));
+                None
+            } else {
+                let ty = schema.ty(&kernel_type, &scope).map_err(|error| {
+                    Error::new(format!(
+                        "field `{name}` of `{}`: {error}",
+                        schema.datas[data].name
+                    ))
+                })?;
+                scope.push(Scope::Value);
+                Some(ty)
+            };
+            binders.push(Binder {
+                name,
+                ty,
+                kernel_type,
+            });
+        }
+        let mut opaque_fields = Vec::new();
+        for binder in &binders {
+            if let Some(ty) = &binder.ty {
+                collect_opaque(ty, &mut opaque_fields);
+            }
+        }
+        schema.datas[data].constructors = vec![Constructor {
+            written: constructor.clone(),
+            name: constructor,
+            data: schema.datas[data].name.clone(),
+            binders,
+            result_arguments: Vec::new(),
+        }];
         schema.datas[data].opaque_fields = opaque_fields;
     }
 
@@ -655,6 +812,25 @@ impl Schema {
             // field `column`.
             Term::Match { .. } => Ok(Ty::Erased),
             Term::FunctionType { .. } => Err("function types have no spelling yet".into()),
+            Term::RecordType(_) => {
+                let constructor = self.record_constructor(term)?;
+                let name = match self.constructor_index.get(constructor) {
+                    Some((data, _)) => &self.datas[*data].name,
+                    None => {
+                        return self
+                            .records
+                            .iter()
+                            .position(|(_, named)| named == constructor)
+                            .and_then(|_| time_primitive(constructor))
+                            .map(Ty::Primitive)
+                            .ok_or_else(|| "this record type has no spelling".into());
+                    }
+                };
+                Ok(Ty::Data {
+                    name: name.clone(),
+                    arguments: Vec::new(),
+                })
+            }
             _ => Err("this type has no spelling".into()),
         }
     }
@@ -974,6 +1150,12 @@ fn closed(term: &Term) -> bool {
             arguments,
         } => closed(function) && arguments.iter().all(closed),
         Term::Type | Term::Kind | Term::Global(_) => true,
+        // A slot naming an earlier one is a local too, so this is strict.
+        Term::RecordType(fields) => fields.iter().all(|field| {
+            field.types.iter().all(closed) && field.default.iter().flatten().all(closed)
+        }),
+        Term::Fields(values) | Term::List(values) => values.iter().all(closed),
+        Term::Natural(_) | Term::Integer(_) | Term::Text(_) => true,
         _ => false,
     }
 }
@@ -1020,11 +1202,27 @@ fn clone_term(term: &lowering::Term) -> lowering::Term {
             name: name.clone(),
             kind: *kind,
         },
-        T::Alternatives { id, alternatives } => T::Alternatives {
-            id: *id,
-            alternatives: alternatives
+        T::RecordType(fields) => T::RecordType(
+            fields
                 .iter()
-                .map(|(record, value)| (clone_term(record), clone_term(value)))
+                .map(|field| lowering::RecordTypeField {
+                    name: field.name.clone(),
+                    slots: field.slots.iter().map(clone_parameter).collect(),
+                    default: field
+                        .default
+                        .as_ref()
+                        .map(|values| values.iter().map(clone_term).collect()),
+                })
+                .collect(),
+        ),
+        T::Record { id, entries } => T::Record {
+            id: *id,
+            entries: entries
+                .iter()
+                .map(|entry| lowering::RecordEntry {
+                    name: entry.name.clone(),
+                    values: entry.values.iter().map(clone_term).collect(),
+                })
                 .collect(),
         },
         T::Annotated { term, r#type } => T::Annotated {
@@ -1103,6 +1301,17 @@ fn clone_pattern(pattern: &lowering::Pattern) -> lowering::Pattern {
             arguments: arguments.iter().map(clone_pattern).collect(),
         },
         lowering::Pattern::Binding(binding) => lowering::Pattern::Binding(clone_binding(binding)),
+        lowering::Pattern::Record { id, entries, rest } => lowering::Pattern::Record {
+            id: *id,
+            entries: entries
+                .iter()
+                .map(|entry| lowering::RecordEntry {
+                    name: entry.name.clone(),
+                    values: entry.values.iter().map(clone_pattern).collect(),
+                })
+                .collect(),
+            rest: *rest,
+        },
     }
 }
 

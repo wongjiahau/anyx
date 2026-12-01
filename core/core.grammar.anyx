@@ -38,12 +38,9 @@ data ⁽ANYFIX CALL [
 ] FORMAT [BREAK BEFORE WORD "WITH"],
 
 ## `RECORD Range WITH [between (low AS Natural) and (high AS Natural),
-## (order AS Order) DEFAULT newest first]`: one constructor whose fields are
-## written in any order, `{ (newest first), between 1 and 3 }`. A field is a
-## head whose every slot names its binder; an unnamed field is a single
-## slot, written in parentheses alone, as is its value. `DEFAULT` holds the
-## field as written.
-## Without `AS` it is a `Type`.
+## (order AS Order) DEFAULT newest first]`: a name for the record type
+## `RECORD { ... }` with these fields, so the same as
+## `FUNCTION Range AS Type IS RECORD { ... }`. Without `AS` it is a `Type`.
 record ⁽ANYFIX CALL [
   doc ⁽OPTIONAL ⁽LINE STRING,
   public ⁽OPTIONAL ⁽WORD "PUBLIC",
@@ -51,6 +48,9 @@ record ⁽ANYFIX CALL [
   WORD "WITH", fields ⁽SQUARE BRACKET ⁽ZERO OR MORE ⁽field,
 ] FORMAT [BREAK BEFORE WORD "WITH"],
 
+## A field is a head whose every slot names its binder; an unnamed field is
+## a single slot, written in parentheses alone, as is its value. `DEFAULT`
+## holds the field as written.
 field ⁽ONE OF [
   defaulted ⁽ANYFIX CALL [field shape, WORD "DEFAULT", entry ⁽expression],
   field shape,
@@ -155,6 +155,17 @@ expression ⁽ONE OF [
     WORD "MATCH", subject ⁽expression,
     WORD "WITH", cases ⁽SQUARE BRACKET ⁽ZERO OR MORE ⁽case,
   ],
+  ## `RECORD { between (low AS Natural) and (high AS Natural),
+  ## (order AS Order) DEFAULT newest first }`: a record type. Its fields
+  ## are in order, and a field's type may name an earlier field.
+  record type ⁽ANYFIX CALL [WORD "RECORD", fields ⁽CURLY BRACE ⁽ZERO OR MORE ⁽field],
+  ## `LET { for (customer), ETC } BE order IN ...`: the body, with what the
+  ## pattern takes apart of the value. It is a `MATCH` of one case.
+  let ⁽ANYFIX CALL [
+    WORD "LET", pattern,
+    WORD "BE", value ⁽expression,
+    WORD "IN", body ⁽expression,
+  ] FORMAT [BREAK BEFORE WORD "IN"],
   ## `(red AS Colour)`: `red`, checked against `Colour`, where nothing else
   ## says which overload of `red` is meant.
   ascription ⁽ANYFIX CALL [value ⁽expression, WORD "AS", type ⁽expression],
@@ -163,12 +174,12 @@ expression ⁽ONE OF [
   unquote ⁽ANYFIX CALL [WORD "UNQUOTE", binder],
   ## A use of a macro: a call whose name holds a keyword, as
   ## `IF (n) is (0) THEN 1 ELSE n`, that isn't one of the core's own:
-  ## `MATCH`, `UNQUOTE`, `_ AS _` and `_ TO _`.
+  ## `MATCH`, `UNQUOTE`, `RECORD`, `LET`, `_ AS _` and `_ TO _`.
   macro use ⁽ANYFIX CALL [
     NAME [
       MATCHING REGEX "_",
       MATCHING REGEX "(?:^| )[A-Z][A-Z0-9]*(?: |$)",
-      NOT MATCHING REGEX "^(?:(?:MATCH|UNQUOTE)(?: |$)|_ (?:AS|TO) _$)",
+      NOT MATCHING REGEX "^(?:(?:MATCH|UNQUOTE|RECORD|LET)(?: |$)|_ (?:AS|TO) _$)",
     ],
     ARGUMENTS ⁽ONE OR MORE ⁽expression,
   ],
@@ -191,8 +202,10 @@ expression ⁽ONE OF [
   ## `"src"`: a `Text`.
   text ⁽STRING,
   list ⁽SQUARE BRACKET ⁽ZERO OR MORE ⁽expression,
-  ## `{ between 1 and 3, (newest first) }`: a value of the record whose
-  ## fields these entries fill.
+  ## `{ between 1 and 3, (newest first) }`: a record. Checked against a
+  ## record type, its entries fill the fields they name, in any order, and
+  ## each field left out takes its `DEFAULT`. Otherwise its type has the
+  ## fields written, in order.
   record value ⁽CURLY BRACE ⁽ZERO OR MORE ⁽entry,
 ],
 
@@ -217,4 +230,14 @@ pattern ⁽ONE OF [
   ],
   ## A constructor of no arguments, or a variable.
   name ⁽ANYFIX CALL [NAME [NO KEYWORD, MATCHING REGEX "^[^_]+$"], NO ARGUMENTS],
+  ## `{ for (customer), (tier), ETC }`: a record's fields, in its type's
+  ## order. `ETC`, last, leaves out the rest; without it, every field is
+  ## written, so adding one shows each pattern that didn't expect it.
+  record ⁽CURLY BRACE ⁽ZERO OR MORE ⁽field pattern,
+],
+
+field pattern ⁽ONE OF [
+  rest ⁽WORD "ETC",
+  unnamed ⁽PARENTHESIS ⁽pattern,
+  named ⁽pattern,
 ],

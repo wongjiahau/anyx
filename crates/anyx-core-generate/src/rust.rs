@@ -659,21 +659,6 @@ impl Compiler<'_> {
         if let lowering::Term::Annotated { term, .. } = term {
             return self.term(term);
         }
-        // A `{ }` value of the record the checker picked.
-        if let lowering::Term::Alternatives { id, alternatives } = term {
-            let chosen = self
-                .schema
-                .checker
-                .overload_choice(*id)
-                .ok_or_else(|| "a `{ }` value wasn't checked".to_string())?;
-            let (_, value) = alternatives
-                .iter()
-                .find(|(record, _)| {
-                    matches!(record, lowering::Term::Global { name, .. } if *name == chosen)
-                })
-                .ok_or_else(|| "a `{ }` value picked no record".to_string())?;
-            return self.term(value);
-        }
         self.term_as_written(term)
     }
 
@@ -750,7 +735,25 @@ impl Compiler<'_> {
                     .collect::<Result<Vec<_>, _>>()?;
                 Ok(format!("vec![{}]", items.join(", ")))
             }
-            _ => Err("only names, lists, calls and MATCH are compiled".into()),
+            lowering::Term::Record { id, entries } => {
+                let layout = self
+                    .schema
+                    .checker
+                    .record_layout(*id)
+                    .ok_or_else(|| "a `{ }` value wasn't checked".to_string())?;
+                let mut written = Vec::new();
+                for slot in &layout.slots {
+                    written.push(match slot {
+                        kernel::RecordSlot::Entry { entry, value } => {
+                            Some(self.inner_term(&entries[*entry].values[*value])?)
+                        }
+                        kernel::RecordSlot::Default(_) => None,
+                    });
+                }
+                self.next += 1;
+                record_value(self.schema, &layout, written, self.next)
+            }
+            _ => Err("only names, lists, calls, records and MATCH are compiled".into()),
         }
     }
 
@@ -816,6 +819,21 @@ impl Compiler<'_> {
             lowering::Pattern::Binding(binding) => {
                 let name = self.bind(binding);
                 Ok(if erased { "_".into() } else { name })
+            }
+            lowering::Pattern::Record { id, entries, .. } => {
+                let layout = self
+                    .schema
+                    .checker
+                    .record_pattern_layout(*id)
+                    .ok_or_else(|| "a record pattern wasn't checked".to_string())?;
+                let constructor = self.schema.record_constructor(&layout.record_type)?;
+                let mut slots = vec![None; Schema::record_slot_types(&layout.record_type).len()];
+                let patterns = entries.iter().flat_map(|entry| &entry.values);
+                for (pattern, slot) in patterns.zip(&layout.taken) {
+                    let erased = record_erased(self.schema, constructor, *slot);
+                    slots[*slot] = Some(self.pattern(pattern, erased)?);
+                }
+                Ok(record_pattern(self.schema, constructor, slots))
             }
             lowering::Pattern::Constructor {
                 name: written,
@@ -903,6 +921,159 @@ fn construct(schema: &Schema, name: &str, values: &[String]) -> String {
             constructor.variant(),
             fields.join(", ")
         )
+    }
+}
+
+/// Whether a record's slot is of `Type`, which the generated code leaves out.
+fn record_erased(schema: &Schema, constructor: &str, slot: usize) -> bool {
+    prelude_constructor(constructor).is_none() && schema.constructor(constructor).erased(slot)
+}
+
+/// A record pattern: what each slot's pattern is, `_` for those not written.
+fn record_pattern(schema: &Schema, constructor: &str, slots: Vec<Option<String>>) -> String {
+    let fields: Vec<String> = slots
+        .into_iter()
+        .enumerate()
+        .filter(|(slot, _)| !record_erased(schema, constructor, *slot))
+        .map(|(_, pattern)| pattern.unwrap_or_else(|| "_".into()))
+        .collect();
+    match prelude_constructor(constructor) {
+        Some(spelling) => spelling.replace("{}", fields.first().map_or("_", String::as_str)),
+        None => constructor_pattern(schema, constructor, Some(&fields)),
+    }
+}
+
+/// A checked `{ }` value: each slot's value as written, or `None` where the
+/// record's `DEFAULT` fills it. A default naming an earlier field reads it
+/// from a binding, so then every slot is bound first; `unique` keeps those
+/// bindings' names apart.
+fn record_value(
+    schema: &Schema,
+    layout: &kernel::RecordLayout,
+    written: Vec<Option<String>>,
+    unique: usize,
+) -> Result<String, String> {
+    let constructor = schema.record_constructor(&layout.record_type)?;
+    let types = Schema::record_slot_types(&layout.record_type);
+    let bound = layout.slots.iter().any(
+        |slot| matches!(slot, kernel::RecordSlot::Default(default) if mentions_local(default)),
+    );
+    let mut names = Vec::new();
+    let mut lets = String::new();
+    let mut values = Vec::new();
+    for (position, (slot, written)) in layout.slots.iter().zip(written).enumerate() {
+        let value = match (slot, written) {
+            (_, Some(written)) => written,
+            (kernel::RecordSlot::Default(default), None) => {
+                default_value(schema, default, Some(types[position]), &names)?
+            }
+            (kernel::RecordSlot::Entry { .. }, None) => {
+                return Err("a record's entry wasn't compiled".into());
+            }
+        };
+        let value = if bound {
+            let name = format!("field_{position}_{unique}");
+            let _ = write!(lets, "let {name} = {value}; ");
+            names.push(name.clone());
+            format!("{name}.clone()")
+        } else {
+            value
+        };
+        if !record_erased(schema, constructor, position) {
+            values.push(value);
+        }
+    }
+    let made = construct(schema, constructor, &values);
+    Ok(if bound {
+        format!("{{ {lets}{made} }}")
+    } else {
+        made
+    })
+}
+
+/// Whether a kernel term names a local.
+fn mentions_local(term: &Term) -> bool {
+    match term {
+        Term::Local(_) => true,
+        Term::Apply {
+            function,
+            arguments,
+        } => mentions_local(function) || arguments.iter().any(mentions_local),
+        Term::List(items) | Term::Fields(items) => items.iter().any(mentions_local),
+        _ => false,
+    }
+}
+
+/// A record's `DEFAULT`, normalized: a value built from constructors and
+/// literals, naming the slots before its field by `earlier`.
+fn default_value(
+    schema: &Schema,
+    term: &Term,
+    ty: Option<&Term>,
+    earlier: &[String],
+) -> Result<String, String> {
+    let unsupported = || "this `DEFAULT` has no compiled form yet".to_string();
+    match term {
+        Term::Local(kernel::Index(index)) => earlier
+            .get(earlier.len().wrapping_sub(1 + index))
+            .map(|name| format!("{name}.clone()"))
+            .ok_or_else(unsupported),
+        Term::Natural(number) => Ok(format!("{number}u64")),
+        Term::Integer(number) => Ok(format!("{number}i64")),
+        Term::Text(text) => Ok(format!("{text:?}.to_string()")),
+        Term::List(items) => {
+            let item = ty.and_then(|ty| spine(ty).1.first().cloned());
+            let items = items
+                .iter()
+                .map(|value| default_value(schema, value, item.as_ref(), earlier))
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(format!("vec![{}]", items.join(", ")))
+        }
+        Term::Fields(values) => {
+            let record_type = ty.ok_or_else(unsupported)?;
+            let constructor = schema.record_constructor(record_type)?;
+            let types = Schema::record_slot_types(record_type);
+            let mut compiled = Vec::new();
+            for (position, value) in values.iter().enumerate() {
+                if !record_erased(schema, constructor, position) {
+                    compiled.push(default_value(
+                        schema,
+                        value,
+                        types.get(position).copied(),
+                        earlier,
+                    )?);
+                }
+            }
+            Ok(construct(schema, constructor, &compiled))
+        }
+        Term::Global(_) | Term::Apply { .. } => {
+            let (head, arguments) = spine(term);
+            let Term::Global(kernel::Global {
+                name,
+                kind: GlobalKind::Constructor,
+            }) = head
+            else {
+                return Err(unsupported());
+            };
+            if name == kernel::EMPTY_LIST {
+                return Ok("Vec::new()".into());
+            }
+            let mut values = Vec::new();
+            for (position, argument) in arguments.iter().enumerate() {
+                let erased = match prelude_constructor(name) {
+                    Some(_) => {
+                        matches!(name.as_str(), "nothing of _" | "something of _ is _")
+                            && position == 0
+                    }
+                    None => schema.constructor(name).erased(position),
+                };
+                if !erased {
+                    values.push(default_value(schema, argument, None, earlier)?);
+                }
+            }
+            Ok(construct(schema, name, &values))
+        }
+        _ => Err(unsupported()),
     }
 }
 
@@ -1222,6 +1393,24 @@ impl Operations<'_> {
                 }
             }
             Term::Match { subject, cases } => self.matching(subject, cases, locals),
+            Term::Record { id, entries } => {
+                let layout = self
+                    .schema
+                    .checker
+                    .record_layout(*id)
+                    .ok_or_else(|| "a `{ }` value wasn't checked".to_string())?;
+                let mut written = Vec::new();
+                for slot in &layout.slots {
+                    written.push(match slot {
+                        kernel::RecordSlot::Entry { entry, value } => {
+                            Some(self.term(&entries[*entry].values[*value], locals)?)
+                        }
+                        kernel::RecordSlot::Default(_) => None,
+                    });
+                }
+                locals.next += 1;
+                record_value(self.schema, &layout, written, locals.next)
+            }
             _ => Err("this term has no compiled form".into()),
         }
     }
@@ -1820,6 +2009,11 @@ impl Operations<'_> {
         for case in cases {
             match &case.pattern {
                 kernel::Pattern::Binding => return true,
+                // A record has one constructor.
+                kernel::Pattern::Record { entries, .. } => {
+                    return kernel::Pattern::record_patterns(entries)
+                        .all(|pattern| matches!(pattern, kernel::Pattern::Binding));
+                }
                 kernel::Pattern::Constructor {
                     candidates,
                     arguments,
@@ -1896,6 +2090,25 @@ impl Operations<'_> {
                 locals.names.push(name.clone());
                 Ok((if erased { "_".into() } else { name }, String::new()))
             }
+            kernel::Pattern::Record { id, entries, .. } => {
+                let layout = self
+                    .schema
+                    .checker
+                    .record_pattern_layout(*id)
+                    .ok_or_else(|| "a record pattern wasn't checked".to_string())?;
+                let constructor = self.schema.record_constructor(&layout.record_type)?;
+                let mut slots = vec![None; Schema::record_slot_types(&layout.record_type).len()];
+                let mut setup = String::new();
+                // In the order written, which is the order they bind.
+                for (pattern, slot) in kernel::Pattern::record_patterns(entries).zip(&layout.taken)
+                {
+                    let erased = record_erased(self.schema, constructor, *slot);
+                    let (field, inner) = self.pattern(pattern, erased, locals)?;
+                    setup.push_str(&inner);
+                    slots[*slot] = Some(field);
+                }
+                Ok((record_pattern(self.schema, constructor, slots), setup))
+            }
             kernel::Pattern::Constructor {
                 name: written,
                 candidates,
@@ -1965,6 +2178,13 @@ fn covers_every_constructor(schema: &Schema, cases: &[lowering::Case]) -> bool {
     for case in cases {
         match &case.pattern {
             lowering::Pattern::Binding(_) => return true,
+            // A record has one constructor.
+            lowering::Pattern::Record { entries, .. } => {
+                return entries
+                    .iter()
+                    .flat_map(|entry| &entry.values)
+                    .all(|pattern| matches!(pattern, lowering::Pattern::Binding(_)));
+            }
             lowering::Pattern::Constructor {
                 candidates,
                 arguments,

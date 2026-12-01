@@ -6,6 +6,8 @@ mod boundary;
 mod index_unification;
 #[path = "match_checking.rs"]
 mod match_checking;
+#[path = "record_checking.rs"]
+mod record_checking;
 use match_checking::DataFamilies;
 
 use super::data_checking::{
@@ -59,10 +61,21 @@ pub enum CheckingError {
         name: String,
         candidates: Vec<String>,
     },
-    /// A `{ }` value fits several records, and nothing says which.
-    AmbiguousRecord {
-        records: Vec<String>,
-    },
+    /// A record has no entry for this field, and it has no default.
+    RecordFieldMissing(String),
+    /// A record pattern without `ETC` leaves out this field.
+    PatternFieldMissing(String),
+    /// An entry of a `{ }` value that fills no field the others left.
+    RecordEntryFitsNoField(String),
+    /// A field of a record pattern that is no field of the record after
+    /// those written before it.
+    PatternFieldOutOfOrder(String),
+    /// A record's default names a local outside the record.
+    DefaultNamesOuterLocal,
+    /// Two fields share a name and nothing tells their types apart.
+    FieldsClash(String),
+    /// A `{ }` value with no record type expected and none of its own.
+    RecordNeedsType,
     /// One call of `name`, checked twice, picked two overloads.
     OverloadPickedTwice(String),
     /// A call's implicit arguments couldn't be worked out from the type of
@@ -149,16 +162,34 @@ impl fmt::Display for CheckingError {
                     .and_then(|candidate| candidate.rsplit_once(" AS "))
                     .map_or("Type", |(_, result)| result)
             ),
-            Self::AmbiguousRecord { records } => write!(
+            Self::RecordFieldMissing(field) => {
+                write!(
+                    formatter,
+                    "the record has no entry for {field}, which has no `DEFAULT`"
+                )
+            }
+            Self::PatternFieldMissing(field) => write!(
                 formatter,
-                "these entries fit {}; say which with an ascription, such as `({{ ... }} AS {})`",
-                records
-                    .iter()
-                    .map(|record| format!("`{record}`"))
-                    .collect::<Vec<_>>()
-                    .join(" or "),
-                records.first().map_or("Type", String::as_str)
+                "the pattern leaves out {field}: write it, or end the pattern with `ETC`"
             ),
+            Self::RecordEntryFitsNoField(field) => write!(
+                formatter,
+                "an entry finds no {} left to fill: the other entries fill them, or none takes its type",
+                field.trim_start_matches("the ")
+            ),
+            Self::PatternFieldOutOfOrder(field) => write!(
+                formatter,
+                "{field} is no field of the record after those before it: a pattern writes the fields in the record type's order"
+            ),
+            Self::DefaultNamesOuterLocal => write!(
+                formatter,
+                "a field's `DEFAULT` can name only the fields before it"
+            ),
+            Self::FieldsClash(name) => write!(
+                formatter,
+                "two fields are `{name}`, so they must take different types at some slot, each with no variable, for an entry to tell which it fills"
+            ),
+            Self::RecordNeedsType => write!(formatter, "this record needs a record type"),
             Self::ImplicitNotFound => write!(
                 formatter,
                 "this call's implicit arguments can't be worked out from the type of the argument after them; write that argument's type with an ascription, as in `(x AS T)`"
@@ -481,9 +512,6 @@ impl TypeChecker {
                     error,
                 })?;
         }
-        for (name, members) in overloads {
-            scope.check_overloads(name, members)?;
-        }
         // A served function answers at run time with a value, never a type,
         // so its result must be in `Type`. A type in `Type` may still be
         // empty: a served function only claims to return one when called.
@@ -520,6 +548,12 @@ impl TypeChecker {
                     .insert(signature.name.clone(), group.definition(signature, body));
             }
         }
+        // After every alias is defined, so a record type named by one is
+        // seen as the record type it is.
+        let scope = self.scope();
+        for (name, members) in overloads {
+            scope.check_overloads(name, members)?;
+        }
 
         Ok(self)
     }
@@ -541,6 +575,22 @@ impl TypeChecker {
         Ok(self
             .definitions
             .read_back(&self.scope().synthesize_value(term)?, 0)?)
+    }
+
+    /// How a checked `{ }` value fills its record type.
+    pub fn record_layout(
+        &self,
+        id: crate::lowering::OverloadIdentifier,
+    ) -> Option<super::RecordLayout> {
+        self.definitions.4.borrow().get(&id).cloned()
+    }
+
+    /// Which slots a checked record pattern takes apart.
+    pub fn record_pattern_layout(
+        &self,
+        id: crate::lowering::OverloadIdentifier,
+    ) -> Option<super::RecordPatternLayout> {
+        self.definitions.5.borrow().get(&id).cloned()
     }
 
     /// The function a checked call of an overloaded name picked.
@@ -962,23 +1012,14 @@ impl Scope<'_> {
             return Ok(());
         }
 
-        // A `{ }` value that fits several records is of the one expected.
-        if let Term::Alternatives { id, alternatives } = term {
-            let depth = self.refinements.len();
-            let wanted = self.definitions.read_back(&expected, depth)?;
-            let (record, value) = alternatives
-                .iter()
-                .find(|(record, _)| *record == wanted)
-                .ok_or_else(|| CheckingError::AmbiguousRecord {
-                    records: alternatives
-                        .iter()
-                        .map(|(record, _)| term_text(record))
-                        .collect(),
-                })?;
-            if let Term::Global(record) = record {
-                self.definitions.1.borrow_mut().insert(*id, record.clone());
-            }
-            return self.check_value(value, &expected);
+        // A `{ }` value finds its fields in the record type expected.
+        if let Term::Record { id, entries } = term
+            && let Value::RecordType {
+                environment,
+                fields,
+            } = &expected
+        {
+            return self.check_record(*id, entries, environment, fields);
         }
 
         // An overloaded call picks by the type it is checked against too.
@@ -1150,12 +1191,9 @@ impl Scope<'_> {
                 self.synthesize_value(&picked)
             }
             Term::List(_) => Err(CheckingError::UnsupportedTerm),
-            Term::Alternatives { alternatives, .. } => Err(CheckingError::AmbiguousRecord {
-                records: alternatives
-                    .iter()
-                    .map(|(record, _)| term_text(record))
-                    .collect(),
-            }),
+            Term::RecordType(fields) => self.record_universe(fields),
+            Term::Record { id, entries } => self.synthesize_record(*id, entries),
+            Term::Fields(_) => Err(CheckingError::RecordNeedsType),
             Term::Annotated { term, r#type } => {
                 self.type_universe(r#type)?;
                 let expected = self.definitions.evaluate(r#type, &self.environment)?;
@@ -1198,7 +1236,11 @@ fn is_ground(term: &Term) -> bool {
             function,
             arguments,
         } => is_ground(function) && arguments.iter().all(is_ground),
-        Term::List(elements) => elements.iter().all(is_ground),
+        Term::List(elements) | Term::Fields(elements) => elements.iter().all(is_ground),
+        // A field's type naming an earlier field isn't ground.
+        Term::RecordType(fields) => fields.iter().all(|field| {
+            field.types.iter().all(is_ground) && field.default.iter().flatten().all(is_ground)
+        }),
         _ => false,
     }
 }
@@ -1227,6 +1269,26 @@ fn term_text(term: &Term) -> String {
         Term::Natural(number) => number.to_string(),
         Term::Integer(number) => number.to_string(),
         Term::Text(text) => format!("{text:?}"),
+        Term::RecordType(fields) => {
+            let written: Vec<_> = fields
+                .iter()
+                .map(|field| {
+                    let mut types = field.types.iter();
+                    let mut slot = || {
+                        types
+                            .next()
+                            .map_or("_".to_owned(), |slot| format!("({})", term_text(slot)))
+                    };
+                    field
+                        .name
+                        .split(' ')
+                        .map(|word| if word == "_" { slot() } else { word.to_owned() })
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
+                .collect();
+            format!("RECORD {{ {} }}", written.join(", "))
+        }
         _ => "an unwritten type".to_owned(),
     }
 }

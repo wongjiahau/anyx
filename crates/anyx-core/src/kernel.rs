@@ -18,7 +18,10 @@ pub fn parameter_binders(
 mod evaluation;
 mod implicit;
 mod termination;
-pub use evaluation::{EvaluationError, convertible, evaluate, normalize, read_back};
+pub use evaluation::{
+    EvaluationError, RecordLayout, RecordPatternLayout, RecordSlot, convertible, evaluate,
+    normalize, read_back,
+};
 
 /// Distance from the innermost binder, which has index zero.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,13 +114,6 @@ pub enum Term {
         arguments: Vec<Term>,
     },
     List(Vec<Term>),
-    /// A `{ }` value whose entries fit several records: each record's type
-    /// and the value of it. Checking keeps the one whose type is the type
-    /// expected, records it by `id`, and checks it as any other value.
-    Alternatives {
-        id: OverloadIdentifier,
-        alternatives: Vec<(Term, Term)>,
-    },
     /// An argument a call doesn't write, `(| name AS Type |)` in the callee's
     /// signature. Checking the call works it out from a later argument's
     /// type and records it by `id`.
@@ -137,6 +133,38 @@ pub enum Term {
     Integer(i128),
     /// A literal of the built-in `Text`, such as `"src"`.
     Text(String),
+    /// `RECORD { between (low AS Natural) and (high AS Natural),
+    /// (order AS Order) DEFAULT newest first }`: a record type, its fields
+    /// in order. Each slot's type, and each field's default, is in scope of
+    /// every slot before it, so a field's type may depend on an earlier one.
+    RecordType(Vec<RecordField>),
+    /// A `{ }` value as written. Checking finds the field each entry fills,
+    /// in the record type expected, or makes a record type of the entries
+    /// when none is, and records how by `id`.
+    Record {
+        id: OverloadIdentifier,
+        entries: Vec<RecordEntry>,
+    },
+    /// A record's values, one for each slot, in its type's order.
+    Fields(Vec<Term>),
+}
+
+/// A field of a record type: its name, `between _ and _`, or `_` for one
+/// written as its value alone; the type of each slot; and the values of a
+/// `DEFAULT`, one for each slot.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RecordField {
+    pub name: String,
+    pub types: Vec<Term>,
+    pub default: Option<Vec<Term>>,
+}
+
+/// An entry of a `{ }` value or pattern: the field's name and what fills
+/// each slot.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordEntry<T = Term> {
+    pub name: String,
+    pub values: Vec<T>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -160,6 +188,34 @@ pub enum Pattern {
         arguments: Vec<Pattern>,
     },
     Binding,
+    /// `{ for (customer), (tier), ETC }`: entries in the record type's
+    /// order. Without `ETC` (`rest`) every field must be written. Checking
+    /// records, by `id`, the slot each written pattern takes apart.
+    Record {
+        id: OverloadIdentifier,
+        entries: Vec<RecordEntry<Pattern>>,
+        rest: bool,
+    },
+}
+
+impl Pattern {
+    /// How many locals the pattern binds.
+    pub fn binding_count(&self) -> usize {
+        match self {
+            Pattern::Binding => 1,
+            Pattern::Constructor { arguments, .. } => {
+                arguments.iter().map(Pattern::binding_count).sum()
+            }
+            Pattern::Record { entries, .. } => Pattern::record_patterns(entries)
+                .map(Pattern::binding_count)
+                .sum(),
+        }
+    }
+
+    /// The patterns an entry of a record pattern holds, in order.
+    pub fn record_patterns(entries: &[RecordEntry<Pattern>]) -> impl Iterator<Item = &Pattern> {
+        entries.iter().flat_map(|entry| &entry.values)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -182,6 +238,14 @@ pub enum Value {
     Natural(u128),
     Integer(i128),
     Text(String),
+    /// A record type: its fields, closed over `environment` and the slots
+    /// before each.
+    RecordType {
+        environment: Environment,
+        fields: Vec<RecordField>,
+    },
+    /// A record: its values, one for each slot, in its type's order.
+    Record(Vec<Value>),
 }
 
 /// The built-in `Natural`, the type of number literals.
@@ -495,11 +559,40 @@ impl Scope {
                 arguments: self.terms(arguments)?,
             },
             lowering::Term::List(elements) => Term::List(self.terms(elements)?),
-            lowering::Term::Alternatives { id, alternatives } => Term::Alternatives {
+            lowering::Term::RecordType(fields) => {
+                let scope_start = self.bindings.len();
+                let mut converted = Vec::new();
+                for field in fields {
+                    // A default is in scope of the slots before its field.
+                    let default = field
+                        .default
+                        .as_ref()
+                        .map(|values| self.terms(values))
+                        .transpose()?;
+                    let mut types = Vec::new();
+                    for slot in &field.slots {
+                        types.push(self.term(&slot.annotation)?);
+                        self.bindings.push(slot.binding.identifier);
+                    }
+                    converted.push(RecordField {
+                        name: field.name.clone(),
+                        types,
+                        default,
+                    });
+                }
+                self.bindings.truncate(scope_start);
+                Term::RecordType(converted)
+            }
+            lowering::Term::Record { id, entries } => Term::Record {
                 id: *id,
-                alternatives: alternatives
+                entries: entries
                     .iter()
-                    .map(|(record, value)| Ok((self.term(record)?, self.term(value)?)))
+                    .map(|entry| {
+                        Ok(RecordEntry {
+                            name: entry.name.clone(),
+                            values: self.terms(&entry.values)?,
+                        })
+                    })
                     .collect::<Result<_, UnboundLocal>>()?,
             },
             lowering::Term::Annotated { term, r#type } => Term::Annotated {
@@ -559,6 +652,21 @@ impl Scope {
                 self.bindings.push(binding.identifier);
                 Pattern::Binding
             }
+            lowering::Pattern::Record { id, entries, rest } => Pattern::Record {
+                id: *id,
+                entries: entries
+                    .iter()
+                    .map(|entry| RecordEntry {
+                        name: entry.name.clone(),
+                        values: entry
+                            .values
+                            .iter()
+                            .map(|pattern| self.pattern(pattern))
+                            .collect(),
+                    })
+                    .collect(),
+                rest: *rest,
+            },
         }
     }
 }

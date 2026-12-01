@@ -251,14 +251,20 @@ fn decreases(
 }
 
 fn bind_pattern(pattern: &Pattern, subject: Descent, locals: &mut Vec<Descent>) {
+    // A constructor's field, and a record's, is part of the value matched.
+    let field = match subject {
+        Descent::Unrelated => Descent::Unrelated,
+        Descent::Original | Descent::Smaller => Descent::Smaller,
+    };
     match pattern {
         Pattern::Binding => locals.push(subject),
         Pattern::Constructor { arguments, .. } => {
-            let field = match subject {
-                Descent::Unrelated => Descent::Unrelated,
-                Descent::Original | Descent::Smaller => Descent::Smaller,
-            };
             for argument in arguments {
+                bind_pattern(argument, field, locals);
+            }
+        }
+        Pattern::Record { entries, .. } => {
+            for argument in Pattern::record_patterns(entries) {
                 bind_pattern(argument, field, locals);
             }
         }
@@ -285,9 +291,11 @@ fn all_children<'term>(term: &'term Term, mut visit: impl FnMut(&'term Term) -> 
             ..
         } => elements.iter().all(visit),
         Term::Annotated { term, r#type } => visit(term) && visit(r#type),
-        Term::Alternatives { alternatives, .. } => alternatives
-            .iter()
-            .all(|(record, value)| visit(record) && visit(value)),
+        Term::RecordType(fields) => fields.iter().all(|field| {
+            field.types.iter().all(&mut visit) && field.default.iter().flatten().all(&mut visit)
+        }),
+        Term::Record { entries, .. } => entries.iter().flat_map(|entry| &entry.values).all(visit),
+        Term::Fields(values) => values.iter().all(visit),
         Term::Type
         | Term::Kind
         | Term::Local(_)

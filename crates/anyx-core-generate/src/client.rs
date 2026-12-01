@@ -146,7 +146,7 @@ impl Client {
                 Argument::Split => {
                     arguments.insert(
                         camel_case(&parameter.name),
-                        self.encode(&value).map_err(invalid)?,
+                        self.encode(&value, Some(&request_type)).map_err(invalid)?,
                     );
                 }
                 Argument::Erased | Argument::Solved(_) => {}
@@ -186,10 +186,33 @@ impl Client {
         self.display(&call.result, answer)
     }
 
-    /// A value as JSON, as the generated server reads it.
-    fn encode(&self, value: &Term) -> Result<serde_json::Value, String> {
+    /// A value of the normalized type `ty`, where it is known, as JSON, as
+    /// the generated server reads it. A record is its values alone, so its
+    /// type says its fields.
+    fn encode(&self, value: &Term, ty: Option<&Term>) -> Result<serde_json::Value, String> {
         use serde_json::Value as Json;
         Ok(match value {
+            Term::Fields(values) => {
+                let record_type = ty.ok_or("a record's type isn't known, so it can't be sent")?;
+                let constructor = self.schema.record_constructor(record_type)?;
+                let types = Schema::record_slot_types(record_type);
+                // The prelude's time types travel as their milliseconds.
+                if matches!(constructor, "duration _" | "instant _") {
+                    return self.encode(&values[0], types.first().copied());
+                }
+                let constructor = self.schema.constructor(constructor);
+                let mut object = serde_json::Map::new();
+                for (position, binder) in constructor.binders.iter().enumerate() {
+                    if constructor.erased(position) {
+                        continue;
+                    }
+                    object.insert(
+                        camel_case(&binder.name),
+                        self.encode(&values[position], types.get(position).copied())?,
+                    );
+                }
+                Json::Object(object)
+            }
             Term::Text(text) => Json::from(text.clone()),
             Term::Natural(number) => Json::from(
                 u64::try_from(*number).map_err(|_| format!("{number} doesn't fit a `u64`"))?,
@@ -197,13 +220,16 @@ impl Client {
             Term::Integer(number) => Json::from(
                 i64::try_from(*number).map_err(|_| format!("{number} doesn't fit an `i64`"))?,
             ),
-            Term::Annotated { term, .. } => self.encode(term)?,
-            Term::List(items) => Json::Array(
-                items
-                    .iter()
-                    .map(|item| self.encode(item))
-                    .collect::<Result<_, _>>()?,
-            ),
+            Term::Annotated { term, .. } => self.encode(term, ty)?,
+            Term::List(items) => {
+                let item = ty.and_then(|ty| head(ty)?.1.first());
+                Json::Array(
+                    items
+                        .iter()
+                        .map(|value| self.encode(value, item))
+                        .collect::<Result<_, _>>()?,
+                )
+            }
             _ => {
                 let Some((name, arguments)) = head(value) else {
                     return Err("only a value can be sent".to_owned());
@@ -218,12 +244,11 @@ impl Client {
                             Json::Null
                         }
                     }
-                    "something of _ is _" => self.encode(&arguments[1])?,
-                    // The prelude's time types travel as their milliseconds.
-                    "duration _" | "instant _" => self.encode(&arguments[0])?,
+                    // Each takes its item type first.
+                    "something of _ is _" => self.encode(&arguments[1], Some(&arguments[0]))?,
                     kernel::LIST_CELL => {
-                        let mut items = vec![self.encode(&arguments[1])?];
-                        match self.encode(&arguments[2])? {
+                        let mut items = vec![self.encode(&arguments[1], Some(&arguments[0]))?];
+                        match self.encode(&arguments[2], ty)? {
                             Json::Array(rest) => items.extend(rest),
                             _ => return Err("a list ends in a list".to_owned()),
                         }
@@ -240,9 +265,13 @@ impl Client {
                             if constructor.erased(position) {
                                 continue;
                             }
+                            // A field's type naming an earlier field isn't
+                            // closed, so only a closed one says what it is.
+                            let field_type =
+                                Some(&binder.kernel_type).filter(|ty| !mentions_local(ty));
                             object.insert(
                                 camel_case(&binder.name),
-                                self.encode(&arguments[position])?,
+                                self.encode(&arguments[position], field_type)?,
                             );
                         }
                         Json::Object(object)
@@ -337,9 +366,10 @@ impl Client {
                     let fields = self.records.get(&data.name).ok_or_else(unexpected)?;
                     let entries = fields
                         .iter()
-                        .map(|field| match &field.name {
-                            None => Ok(format!(".{}", values[&field.binders[0]].0)),
-                            Some(name) => fill(
+                        .map(|field| match field.name.as_str() {
+                            // A value alone is an entry only in parentheses.
+                            "_" => Ok(format!("({})", values[&field.binders[0]].0)),
+                            name => fill(
                                 name,
                                 field
                                     .binders
@@ -360,6 +390,23 @@ impl Client {
             }
             Ty::Variable(_) | Ty::Opaque(_) | Ty::Erased => json.to_string(),
         })
+    }
+}
+
+/// Whether a normalized term names a local.
+fn mentions_local(term: &Term) -> bool {
+    match term {
+        Term::Local(_) => true,
+        Term::Apply {
+            function,
+            arguments,
+        } => mentions_local(function) || arguments.iter().any(mentions_local),
+        Term::List(items) | Term::Fields(items) => items.iter().any(mentions_local),
+        Term::RecordType(fields) => fields.iter().any(|field| {
+            field.types.iter().any(mentions_local)
+                || field.default.iter().flatten().any(mentions_local)
+        }),
+        _ => false,
     }
 }
 

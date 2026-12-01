@@ -2,10 +2,7 @@
 
 use crate::{
     kernel::DeclarationCheckingError,
-    lowering::{
-        constructor_head, default_name, field_parts, head_parts, overload_name,
-        record_constructor_name,
-    },
+    lowering::{constructor_head, head_parts, overload_name},
     parser,
 };
 use anyx::Span;
@@ -88,48 +85,17 @@ impl DeclarationCheckingError {
         None
     }
 
-    /// The record's head for its own errors and its constructor's, and a
-    /// field's `DEFAULT` for errors in it.
+    /// The record's head for its own errors, and its fields for errors in
+    /// the record type it names.
     fn record_span(&self, record: &parser::Record) -> Option<Span> {
-        let (name, parameters) = head_parts(&record.head);
         if let Some(span) = self.signature_span(
             &record.head,
             returns_span(&record.head, record.result.as_ref()),
         ) {
             return Some(span);
         }
-        let slots = parameters.len()
-            + record
-                .fields
-                .value
-                .iter()
-                .map(|field| field_parts(field).1.len())
-                .sum::<usize>();
-        let constructor = record_constructor_name(&name.text, slots);
-        let failed = match self {
-            Self::Signature { name, .. }
-            | Self::ConstructorMustReturnData {
-                constructor: name, ..
-            }
-            | Self::NonPositiveOccurrence {
-                declaration: name, ..
-            }
-            | Self::Body { name, .. } => name,
-            _ => return None,
-        };
-        if *failed == constructor {
-            return Some(record.fields.span);
-        }
-        record.fields.value.iter().find_map(|field| {
-            let parser::Field::Defaulted { entry, .. } = field else {
-                return None;
-            };
-            field_parts(field)
-                .1
-                .iter()
-                .any(|slot| *failed == default_name(&name.text, &slot.binder.name.value))
-                .then(|| entry.span())
-        })
+        matches!(self, Self::Body { name, .. } if declares(&record.head, name))
+            .then_some(record.fields.span)
     }
 
     fn signature_span(&self, head: &parser::Head, result: Span) -> Option<Span> {
