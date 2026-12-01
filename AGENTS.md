@@ -6,3 +6,4 @@
 # Design priorities
 
 - Readability over writability, in anyx and in every language built on it, such as the protocol. Code is read far more than written, and mostly written by AI agents now. Extra parentheses that keep the call tree honest, as in `(any) case`, cost only writability, so prefer them over a new keyword or a shortcut that reinterprets the tree.
+- Consistency. One rule, applied everywhere, beats a set of special cases, even convenient ones. When a new construct would be the only one of its kind, change the construct, or change the rule for every construct alike.
