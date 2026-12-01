@@ -630,6 +630,65 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
     - Planted bugs refused: a lexer dropping a letter or a comma, a
       custom closer not mirrored, a word not reversed.
 
+48. Structural records, `LET`, and keywords for the core's symbols.
+    Designed, not built; each part needs no new kernel rule.
+    - Symbol words belong to users; the core's constructs are keywords.
+      `:` becomes `AS`, `->` becomes `TO`, and `_ : _`, `_ -> _` and
+      `_ = _` are free for user functions. Brackets, `,`, `_`, `₎` and
+      `⁽` are punctuation, not words, and stay.
+      `FUNCTION retry of (job AS Job) AS Retry IS ...`,
+      `(n AS Natural) TO Vector of (item) length (n)`.
+    - `RECORD { ... }` is a record type, written anywhere a type is. Its
+      fields form a telescope: order matters, and a field's type may name
+      an earlier field, so `{ x, y }` and `{ y, x }` differ. It needs the
+      keyword because types are values: `{ (n AS Natural) items }` as a
+      value ascribes an outer `n`, as a type binds one, and lowering must
+      know which before checking runs.
+      `RECORD Job WITH [...]` is an alias, `FUNCTION Job : Type IS
+      RECORD { ... }`. Nominal types are `DATA` only.
+    - An unnamed field is an entry wholly in parentheses, alike in types,
+      values and patterns: `RECORD { runs (schedule AS Schedule),
+      (retry AS Retry) }`, `{ runs (...), (never retry) }`. A `⁽` covering
+      a whole entry is refused, so meaning never hangs on which grouping
+      is used. It replaces `.`.
+    - `{ }` checked against a record type fills its defaults, as now;
+      with no expected type it has exactly the fields written.
+      `Term::Alternatives`, picking a declared record, goes.
+    - `LET (pattern) BE (value) IN (body)` takes a record apart:
+      `⁽LET { for (customer), lines (lines), ETC } BE order IN ...`.
+      Unnamed fields bind by position. Without `ETC`, a pattern missing a
+      field is an error, so adding a field shows every pattern that
+      didn't expect it. `ETC` goes last only, so positions count from
+      the start. A plain name binds a computed value:
+      `⁽LET total BE (subtotal of (lines)) discounted for (tier) IN ...`.
+    - Why it's sound, part by part:
+      - A record type elaborates to a generated one-constructor `DATA`,
+        one per shape up to renaming of binders, shared by every file,
+        and taking the shape's free locals as parameters, so
+        `RECORD { items (xs AS Vector of (n)) }` inside a function of `n`
+        is that `DATA` applied to `n`. The kernel sees only `DATA`, so
+        the record gains the checks every `DATA` has: strict positivity
+        and universes. A record with a field of type `Type` is a `Kind`;
+        one with a field of type `Kind` is refused, as `Type : Type`
+        would prove anything (Girard).
+      - A record can't mention itself: an alias is a function returning
+        `Type`, and the termination checker refuses one that calls
+        itself. A recursive type is a `DATA`.
+      - `LET` is lowered as `MATCH (value) WITH [WHEN (pattern) THEN
+        (body)]`, so it refines types as a `MATCH` does. A record has one
+        constructor, but a field's pattern may still fail, as
+        `{ (true) }` does on `false`; coverage checking refuses that
+        `LET`, as for any `MATCH`. `ETC` is lowering filling in fresh
+        bindings.
+      - No subtyping between records and no row polymorphism: two record
+        types are the same type or unrelated, so the subtyping relation
+        of #60 is unchanged.
+      - Keywords and parenthesized entries are grammar only.
+    - Open: whether defaults count toward a record type's identity; eta
+      for records (a record equals its fields put back together), which
+      Agda has and makes proofs about records compute further; the name
+      a generator gives an anonymous shape.
+
 ## Later
 
 - Record projections: each field of a record without parameters gets
