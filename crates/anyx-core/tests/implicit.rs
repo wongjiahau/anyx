@@ -128,3 +128,36 @@ FUNCTION rebuilt (kept: Kept from ((| input: List of (Natural) |))) : Kept from 
     );
     assert!(check(&wrong).is_err());
 }
+
+#[test]
+fn overloads_with_implicits_in_the_same_places_leave_them_out() {
+    // Two types share `_ leaving _ because _`; the type expected picks one.
+    let source = "
+DATA (a: List of (Natural)) equals (b: List of (Natural)) : Type WITH [
+  same (numbers: List of (Natural)) : (numbers) equals (numbers),
+],
+DATA Number read from (input: List of (Natural)) : Type WITH [
+  (value: Natural) leaving (rest: List of (Natural))
+    because (kept: (rest) equals ((| input: List of (Natural) |))) : Number read from (input),
+],
+DATA Flag read from (input: List of (Natural)) : Type WITH [
+  (value: Boolean) leaving (rest: List of (Natural))
+    because (kept: (rest) equals ((| input: List of (Natural) |))) : Flag read from (input),
+],
+FUNCTION more (read: Number read from ((| input: List of (Natural) |))) : Number read from (input) IS
+  ⁽MATCH read WITH [
+    WHEN (value) leaving (rest) because (kept) THEN (successor of (value)) leaving (rest) because (kept),
+  ],
+FUNCTION flag (numbers: List of (Natural)) : Flag read from (numbers) IS
+  (true) leaving (numbers) because (same (numbers)),
+";
+    check(source).unwrap();
+    // `pair _ _`'s implicit comes first in one type, second in the other.
+    let different = "
+DATA Left WITH [pair (items: List of ((| item: Type |))) (n: Natural)],
+DATA Right WITH [pair (n: Natural) (items: List of ((| item: Type |)))],
+FUNCTION f : Right IS pair 1 (empty list of (Natural)),
+";
+    let error = check(different).unwrap_err();
+    assert!(error.contains("in different places"), "{error}");
+}

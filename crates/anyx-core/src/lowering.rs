@@ -1081,6 +1081,10 @@ impl<'source> Resolver<'source> {
             return Err(self.duplicate(&own, &name.text, name.span));
         }
         let own = self.register_generated(&own, name.span, kind)?;
+        let (_, parameters) = head_parts(head);
+        if let Some(positions) = implicit_positions(&parameters) {
+            self.implicits.insert(own.to_owned(), positions);
+        }
         self.origins.insert(own, (self.file, self.public));
         self.overloads.entry(name.interned()).or_default().push(own);
         Ok(own)
@@ -1104,15 +1108,7 @@ impl<'source> Resolver<'source> {
     ) -> Result<(), LoweringError> {
         let (name, parameters) = head_parts(head);
         check_binder_name(&name.text, name.span)?;
-        let mut positions = Vec::new();
-        for parameter in &parameters {
-            positions.extend(std::iter::repeat_n(
-                true,
-                count_implicits(&parameter.r#type),
-            ));
-            positions.push(false);
-        }
-        if positions.contains(&true) {
+        if let Some(positions) = implicit_positions(&parameters) {
             self.implicits.insert(name.text.to_string(), positions);
         }
         if self.overloads.contains_key(name.text.as_ref())
@@ -2039,12 +2035,18 @@ impl<'source> Resolver<'source> {
         if let Some(slots) = form {
             lowered_arguments = fill_optional_slots(&slots, lowered_arguments);
         }
-        // The callee's implicit parameters, which the checker works out.
-        let callee = match (&*function, &overloaded) {
-            (Term::Global { name, .. }, None) => Some(name.as_str()),
+        // The callee's implicit parameters, which the checker works out. An
+        // overloaded name may have them when every overload has them in the
+        // same places, as the constructors `_ leaving _ because _` of
+        // several types.
+        let positions = match (&*function, &overloaded) {
+            (Term::Global { name, .. }, None) => self.implicits.get(name.as_str()).cloned(),
+            (_, Some(candidates)) => {
+                self.shared_implicits(candidates.iter().map(|(candidate, _)| candidate.as_str()))
+            }
             _ => None,
         };
-        if let Some(positions) = callee.and_then(|callee| self.implicits.get(callee)) {
+        if let Some(positions) = positions {
             let mut written = lowered_arguments.into_iter();
             lowered_arguments = positions
                 .iter()
@@ -2063,13 +2065,7 @@ impl<'source> Resolver<'source> {
                 .iter()
                 .any(|(candidate, _)| self.implicits.contains_key(candidate))
         {
-            return Err(LoweringError {
-                span: name.span,
-                message: format!(
-                    "`{}` is overloaded, so it can't have implicit parameters",
-                    name.text
-                ),
-            });
+            return Err(overloaded_implicits(name));
         }
         let mut term = match overloaded {
             Some(candidates) => Term::Overloaded {
@@ -2090,6 +2086,18 @@ impl<'source> Resolver<'source> {
             };
         }
         Ok(term)
+    }
+
+    /// Which parameters of `candidates` are implicit, when there are some
+    /// and every candidate has them in the same places.
+    fn shared_implicits<'a>(
+        &self,
+        mut candidates: impl Iterator<Item = &'a str>,
+    ) -> Option<Vec<bool>> {
+        let positions = self.implicits.get(candidates.next()?)?;
+        candidates
+            .all(|candidate| self.implicits.get(candidate) == Some(positions))
+            .then(|| positions.clone())
     }
 
     /// The template of the macro `name` names, in the scope of the file
@@ -2235,32 +2243,20 @@ impl<'source> Resolver<'source> {
             .collect::<Result<Vec<_>, _>>()?;
         // A pattern, as a call, doesn't write implicit parameters: each
         // binds a name no one can write.
-        match &candidates[..] {
-            [only] => {
-                if let Some(positions) = self.implicits.get(only).cloned() {
-                    let mut given = written.into_iter();
-                    written = positions
-                        .iter()
-                        .filter_map(|implicit| match implicit {
-                            true => Some(Pattern::Binding(self.new_binding(None))),
-                            false => given.next(),
-                        })
-                        .collect();
-                }
-            }
-            _ if candidates
+        if let Some(positions) = self.shared_implicits(candidates.iter().map(String::as_str)) {
+            let mut given = written.into_iter();
+            written = positions
                 .iter()
-                .any(|candidate| self.implicits.contains_key(candidate)) =>
-            {
-                return Err(LoweringError {
-                    span: name.span,
-                    message: format!(
-                        "`{}` is overloaded, so it can't have implicit parameters",
-                        name.text
-                    ),
-                });
-            }
-            _ => {}
+                .filter_map(|implicit| match implicit {
+                    true => Some(Pattern::Binding(self.new_binding(None))),
+                    false => given.next(),
+                })
+                .collect();
+        } else if candidates
+            .iter()
+            .any(|candidate| self.implicits.contains_key(candidate))
+        {
+            return Err(overloaded_implicits(name));
         }
         Ok(Pattern::Constructor {
             name: name.text.to_string(),
@@ -2365,6 +2361,30 @@ fn check_binder_name(name: &str, span: Span) -> Result<(), LoweringError> {
 
 /// The arguments a call writes, with a call of its `DEFAULT` in each slot it
 /// leaves out.
+/// For each parameter a call of `parameters` takes, implicit ones first,
+/// whether it is implicit; `None` when none is.
+fn implicit_positions(parameters: &[&parser::Parameter]) -> Option<Vec<bool>> {
+    let mut positions = Vec::new();
+    for parameter in parameters {
+        positions.extend(std::iter::repeat_n(
+            true,
+            count_implicits(&parameter.r#type),
+        ));
+        positions.push(false);
+    }
+    positions.contains(&true).then_some(positions)
+}
+
+fn overloaded_implicits(name: &parser::CallName) -> LoweringError {
+    LoweringError {
+        span: name.span,
+        message: format!(
+            "`{}` is overloaded, and its overloads have implicit parameters in different places, so a call can't tell which to leave out",
+            name.text
+        ),
+    }
+}
+
 fn implicit_misplaced(span: Span) -> LoweringError {
     LoweringError {
         span,
