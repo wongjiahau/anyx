@@ -7,3 +7,4 @@
 
 - Readability over writability, in anyx and in every language built on it, such as the protocol. Code is read far more than written, and mostly written by AI agents now. Extra parentheses that keep the call tree honest, as in `(any) case`, cost only writability, so prefer them over a new keyword or a shortcut that reinterprets the tree.
 - Consistency. One rule, applied everywhere, beats a set of special cases, even convenient ones. When a new construct would be the only one of its kind, change the construct, or change the rule for every construct alike.
+- Minimal but general (min-gen, from Koka): the fewest primitives, each as general as it can be. Express a new feature with existing ones, as `IF` is a macro over `MATCH` and a record type elaborates to a `DATA`, before adding a primitive. A small kernel is also less to trust: every proof checked by it is only as sound as the kernel itself.
