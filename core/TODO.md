@@ -612,9 +612,23 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
     - Not proved: that fuel never runs out, so nothing is left over. The
       test checks it on every input. Proving it needs recursion on
       something other than direct structure.
-    - Next worth proving: the lexer loses nothing but whitespace, which
-      needs `mirrored` to undo itself, so a proof about `_ is _` on
-      `Natural`.
+    - The lexer is proved in step 47.
+
+47. Prove the core's lexer loses nothing but whitespace, and with step 46,
+    that the tree written out reads as the input without it. (done)
+    - `characters of _` writes tokens out; `characters waiting in _` is
+      what a lexing state holds; `_ reads as _` is text equality.
+    - The induction needs no case split: `tokens of _ in _` is written
+      with a step's parts, `tokens emitted by _` and `state after _`, not
+      a `MATCH` on the step. One step lemma, `stepping _ at _`, splits on
+      state and character; most cases are worked out by evaluation.
+    - `<` and `>` are `Symbol`s of their own, so `mirrored` compares no
+      numbers and undoing it is a case split.
+    - Needed in the core: overload resolution skips implicit arguments,
+      and a solved implicit isn't checked again, as it can be stuck on a
+      parameter, as `start at (character) after space (false)` is.
+    - Planted bugs refused: a lexer dropping a letter or a comma, a
+      custom closer not mirrored, a word not reversed.
 
 ## Later
 

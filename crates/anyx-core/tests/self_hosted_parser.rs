@@ -119,7 +119,9 @@ fn characters(text: &str) -> String {
             c if c.is_whitespace() => "space".to_owned(),
             c if c.is_alphabetic() || c == '_' => format!("letter {}", u32::from(c)),
             c if c.is_ascii_digit() => format!("digit {}", u32::from(c) - u32::from('0')),
-            c => format!("symbol {}", u32::from(c)),
+            '<' => "symbol (less than)".to_owned(),
+            '>' => "symbol (greater than)".to_owned(),
+            c => format!("symbol (coded {})", u32::from(c)),
         }),
     )
 }

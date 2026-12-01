@@ -828,7 +828,9 @@ impl Scope<'_> {
                     apart.push(taken);
                 }
             }
-            if apart.len() < 2 {
+            // An implicit argument is worked out once an overload is
+            // picked, so it can't help pick one.
+            if apart.len() < 2 || matches!(argument, Term::Implicit { .. }) {
                 given.push(None);
                 continue;
             }
@@ -928,16 +930,15 @@ impl Scope<'_> {
             return self.check_match(subject, cases, &expected);
         }
 
-        // An implicit argument is the value its call worked out.
+        // An implicit argument is the value its call worked out, read off
+        // the type of an argument already checked, where the implicit's
+        // declared type holds. So it isn't checked again: it may be stuck,
+        // as a `MATCH` on a parameter, which can't be checked on its own.
         if let Term::Implicit { id } = term {
-            let solved = self
-                .definitions
-                .3
-                .borrow()
-                .get(id)
-                .cloned()
-                .ok_or(CheckingError::ImplicitNotFound)?;
-            return self.check_value(&solved, &expected);
+            return match self.definitions.3.borrow().contains_key(id) {
+                true => Ok(()),
+                false => Err(CheckingError::ImplicitNotFound),
+            };
         }
 
         // `3` is an `Integer` where one is expected.

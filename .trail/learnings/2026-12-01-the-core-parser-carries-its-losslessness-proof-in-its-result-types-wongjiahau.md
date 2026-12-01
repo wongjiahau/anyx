@@ -24,7 +24,19 @@ src: agent
   is stronger than `crates/anyx`'s `Vec<Element { comma: Option }>`, which
   allows a comma-less element in the middle.
 
+- The lexer is proved too, with one step lemma split on state and
+  character. `tokens of _ in _` uses the step's parts, `tokens emitted
+  by _` and `state after _`, as matching on `(state) at (c)` in a proof
+  doesn't refine the goal: the kernel abstracts only variables.
+
 ## Tried and ruled out
+
+- Recursing through a helper on the step, `continuing (step) with (rest)`:
+  the termination checker refuses the mutual pair, as only the helper's
+  argument shrinks.
+- One lemma name for both equalities' transitivity: overloads are picked
+  by ground parameter types, and a proof's type isn't ground. So text
+  uses `and in turn`, tokens `and so`.
 
 - One equality for every type: implicits go only in a data type's slots,
   so `(a: (| T: Type |))` can't be written. Equality is on token lists.
