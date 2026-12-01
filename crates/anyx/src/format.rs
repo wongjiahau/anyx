@@ -1,9 +1,10 @@
 //! The canonical formatter.
 //!
 //! It works in two passes. The first deletes every `₎`, `⁽` and pair of
-//! grouping `( )` whose removal leaves the tree unchanged, trying each one and
-//! re-parsing the element it sits in to check. The second lays the remaining
-//! tokens out at [`WIDTH`] columns, with comments attached where they were.
+//! grouping `( )` whose removal leaves the tree unchanged. It also tries
+//! replacing grouping parens with a single marker, checking the parsed tree.
+//! The second lays out the tokens at [`WIDTH`] columns, with comments attached
+//! where they were.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -50,12 +51,13 @@ impl Layout {
 ///
 /// A `₎`, `⁽` or `( )` is removed only when the tree stays the same, so
 /// `1₎ f` becomes `1 f` but `x₎ f` stays (`x f` is another call). The
+/// formatter also tries replacing grouping parens with `⁽`, then `₎`. The
 /// result has the same tree as the input, keeps every comment, and formats to
 /// itself.
 ///
 /// ```
 /// let formatted = anyx::format("f ⁽1₎ g, ((x)) y").unwrap();
-/// assert_eq!(formatted, "f ⁽1 g,\n(x) y,\n");
+/// assert_eq!(formatted, "f ⁽1 g,\nx₎ y,\n");
 /// ```
 pub fn format(source: &str) -> Result<String, Vec<Error>> {
     format_with(source, &Layout::default())
@@ -82,14 +84,19 @@ pub fn format_with(source: &str, layout: &Layout) -> Result<String, Vec<Error>> 
     }
     let original = Walk::new(&parsed.syntax);
     let mut kept = vec![true; original.tokens.len()];
+    let mut replacements = vec![None; kept.len()];
     for &id in &original.top {
-        original.simplify(id, &mut kept);
+        original.simplify(id, &mut kept, &mut replacements);
     }
     let kept_ids: Vec<usize> = (0..kept.len()).filter(|&i| kept[i]).collect();
-    let reparsed = parse(&join(kept_ids.iter().map(|&i| original.tokens[i])));
+    let reparsed = parse(&join(
+        kept_ids
+            .iter()
+            .map(|&i| (original.tokens[i], replacements[i])),
+    ));
     assert!(
         reparsed.errors.is_empty(),
-        "removing redundant tokens broke {source:?}"
+        "simplifying grouping broke {source:?}"
     );
     let simplified = Walk::new(&reparsed.syntax);
     assert_eq!(simplified.tokens.len(), kept_ids.len());
@@ -124,17 +131,17 @@ pub fn format_with(source: &str, layout: &Layout) -> Result<String, Vec<Error>> 
 /// The tokens' text, separated by spaces. A line string ends its line, and
 /// starts one so that its continuation lines still join it. Two in a row get
 /// a blank line between them, or they would read back as one.
-fn join<'a>(tokens: impl Iterator<Item = &'a Token>) -> String {
+fn join<'a>(tokens: impl Iterator<Item = (&'a Token, Option<&'static str>)>) -> String {
     let mut joined = String::new();
     let mut after_line_string = false;
-    for token in tokens {
+    for (token, replacement) in tokens {
         let line_string = is_line_string(token);
         joined.push_str(match (after_line_string, line_string) {
             (true, true) => "\n\n",
             (true, false) | (false, true) => "\n",
             (false, false) => " ",
         });
-        joined.push_str(&token.text);
+        joined.push_str(replacement.unwrap_or(&token.text));
         after_line_string = line_string;
     }
     joined
@@ -235,32 +242,59 @@ impl<'a> Walk<'a> {
         }
     }
 
-    /// Deletes the redundant tokens of element `id`, innermost elements first.
-    /// A candidate is deleted when the element re-parses to the same tree
-    /// without it. Deleting one can make another redundant, so the candidates
-    /// are retried until none is deleted.
-    fn simplify(&self, id: usize, kept: &mut [bool]) {
+    /// Simplifies element `id`, innermost elements first. Retry deletions
+    /// after each rewrite since a rewrite can make another marker redundant.
+    fn simplify(&self, id: usize, kept: &mut [bool], replacements: &mut [Option<&'static str>]) {
         let element = &self.elements[id];
         for &child in &element.children {
-            self.simplify(child, kept);
+            self.simplify(child, kept, replacements);
         }
-        let reparse = |kept: &[bool]| {
+        let reparse = |kept: &[bool], replacements: &[Option<&'static str>]| {
             let tokens = element.tokens.clone().filter(|&i| kept[i]);
-            parse(&join(tokens.map(|i| self.tokens[i])))
+            parse(&join(tokens.map(|i| (self.tokens[i], replacements[i]))))
         };
-        let target = reparse(kept).syntax.nodes();
+        let target = reparse(kept, replacements).syntax.nodes();
         loop {
             let mut changed = false;
             for candidate in &element.candidates {
+                let candidate = match candidate.as_slice() {
+                    [open, _] if replacements[*open].is_some() => &candidate[..1],
+                    [_, close] if replacements[*close].is_some() => &candidate[1..],
+                    _ => candidate.as_slice(),
+                };
                 if !candidate.iter().all(|&i| kept[i]) {
                     continue;
                 }
                 candidate.iter().for_each(|&i| kept[i] = false);
-                let parsed = reparse(kept);
+                let parsed = reparse(kept, replacements);
                 if parsed.errors.is_empty() && same_nodes(&parsed.syntax.nodes(), &target) {
                     changed = true;
                 } else {
                     candidate.iter().for_each(|&i| kept[i] = true);
+                }
+            }
+            if !changed {
+                for candidate in &element.candidates {
+                    let &[open, close] = candidate.as_slice() else {
+                        continue;
+                    };
+                    if !kept[open] || !kept[close] {
+                        continue;
+                    }
+                    for (marker, removed, text) in [(open, close, "⁽"), (close, open, "₎")] {
+                        kept[removed] = false;
+                        replacements[marker] = Some(text);
+                        let parsed = reparse(kept, replacements);
+                        if parsed.errors.is_empty() && same_nodes(&parsed.syntax.nodes(), &target) {
+                            changed = true;
+                            break;
+                        }
+                        replacements[marker] = None;
+                        kept[removed] = true;
+                    }
+                    if changed {
+                        break;
+                    }
                 }
             }
             if !changed {

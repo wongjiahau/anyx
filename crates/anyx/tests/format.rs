@@ -1,5 +1,5 @@
-//! The formatter removes only redundant `₎`, `⁽` and `( )`, lays the rest out
-//! canonically, keeps every comment, and never changes the tree.
+//! The formatter simplifies grouping, lays the rest out canonically,
+//! keeps every comment, and never changes the call tree.
 
 mod common;
 
@@ -80,7 +80,7 @@ fn redundant_sugar_and_parens_are_removed() {
         ("f ⁽1", "f 1\n"),
         ("f ⁽[a]", "f [a]\n"),
         ("f ((1))", "f 1\n"),
-        ("f ((x))", "f (x)\n"),
+        ("f ((x))", "f ⁽x\n"),
         ("(x)", "x\n"),
         ("(a₎ b)₎ c", "a₎ b₎ c\n"),
         ("1₎ + 2", "1 + 2\n"),
@@ -101,12 +101,10 @@ fn needed_sugar_and_parens_stay() {
     let cases = [
         "x₎ f\n",
         "f ⁽x\n",
-        "f (x)\n",
         "f (_)\n",
         "(x,)\n",
         "x₎ y _\n",
         "a₎ (b₎ c)\n",
-        "x < (+)\n",
         "IF (T) THEN y\n",
         "LET s BE ⁽IF a THEN b ELSE c\n",
         "a ⁽b ⁽c\n",
@@ -114,6 +112,15 @@ fn needed_sugar_and_parens_stay() {
     for source in cases {
         assert_eq!(fmt(source), source, "{source:?}");
     }
+}
+
+#[test]
+fn grouping_parens_become_markers_when_the_call_tree_allows_it() {
+    assert_eq!(fmt("f (x)"), "f ⁽x\n");
+    assert_eq!(fmt("(x) f"), "x₎ f\n");
+    assert_eq!(fmt("f (x) g"), "f (x) g\n");
+    assert_eq!(fmt("f (x,)"), "f (x,)\n");
+    assert_eq!(fmt("x < (+)"), "x < ⁽+\n");
 }
 
 #[test]
@@ -127,7 +134,7 @@ fn operators_are_spaced_canonically() {
         fmt("{ @ by name, @ \"src\", @ (x), @ 3}"),
         "{ @by name, @\"src\", @x, @ 3 }\n"
     );
-    assert_eq!(fmt("f(x)"), "f (x)\n");
+    assert_eq!(fmt("f(x)"), "f ⁽x\n");
     assert_eq!(fmt("{a ⁽b}"), "{ a ⁽b }\n");
     assert_eq!(fmt("[ a , b , ]"), "[a, b]\n");
     assert_eq!(fmt("( a , b )"), "(a, b)\n");
@@ -161,10 +168,10 @@ fn long_sequences_break_with_a_trailing_comma() {
 }
 
 #[test]
-fn a_lone_element_in_parens_keeps_its_comma_or_its_absence() {
+fn a_trailing_comma_keeps_a_single_element_in_parens() {
     let long = "x ".repeat(60);
     let grouped = fmt(&format!("f ({long})"));
-    assert!(grouped.trim_end().ends_with("x\n)"), "{grouped}");
+    assert!(grouped.starts_with("f ⁽x"), "{grouped}");
     let parens = fmt(&format!("f ({long},)"));
     assert!(parens.trim_end().ends_with("x,\n)"), "{parens}");
 }
