@@ -923,12 +923,21 @@ FUNCTION sequence (fuel AS Natural) of (tokens AS List of (Token)) inside (open 
     ],
   ],
 
+## Pass the expression, remaining tokens, and their proof together.
+FUNCTION continue after (parsed AS Parsed expression from ((| input AS List of (Token) |)))
+  with (next AS ⁽(expression AS Expression) TO ⁽(after AS List of (Token)) TO
+    ⁽(kept AS ((tokens in (expression)) followed by (after)) equals (input)) TO Parsed expressions from (input))
+  AS Parsed expressions from (input) IS ⁽MATCH parsed WITH [
+    WHEN (expression) leaving (after) because (kept) THEN next (expression) (after) (kept),
+  ],
+
 ## One expression, then the rest of the sequence if a `,` follows it.
 FUNCTION element (fuel AS Natural) of (tokens AS List of (Token)) inside (open AS List of (Group kind))
   AS Parsed expressions from (tokens) IS ⁽MATCH fuel WITH [
     WHEN zero THEN (no expressions) leaving (tokens) because (same (tokens)),
-    WHEN successor of (less) THEN ⁽MATCH expression (less) of (tokens) inside (open) WITH [
-      WHEN (expression) leaving (after) because (kept) THEN ⁽MATCH after WITH [
+    WHEN successor of (less) THEN
+      continue after (expression (less) of (tokens) inside (open)) with
+      ⁽LAMBDA expression IS ⁽LAMBDA after IS ⁽LAMBDA kept IS ⁽MATCH after WITH [
         WHEN list of (item) starting (token) then (rest) THEN ⁽MATCH token WITH [
           WHEN comma THEN
             expressions ((expression) and comma before (sequence (less) of (rest) inside (open))) given (kept),
@@ -936,7 +945,6 @@ FUNCTION element (fuel AS Natural) of (tokens AS List of (Token)) inside (open A
         ],
         WHEN empty list of (item) THEN ((expression) at the end) leaving (after) because (kept),
       ],
-    ],
   ],
 
 ## `expression` and the `,` after it, then the expressions read after that.
