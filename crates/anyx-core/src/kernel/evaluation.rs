@@ -122,6 +122,25 @@ struct Frame {
 }
 
 impl Definitions {
+    /// A rejected candidate must leave no choices or layouts for later
+    /// attempts at checking the same syntax.
+    pub(super) fn try_candidate<T, E>(&self, check: impl FnOnce() -> Result<T, E>) -> Result<T, E> {
+        let overloads = self.1.borrow().clone();
+        let effects = self.2.borrow().clone();
+        let implicits = self.3.borrow().clone();
+        let records = self.4.borrow().clone();
+        let patterns = self.5.borrow().clone();
+        let result = check();
+        if result.is_err() {
+            *self.1.borrow_mut() = overloads;
+            *self.2.borrow_mut() = effects;
+            *self.3.borrow_mut() = implicits;
+            *self.4.borrow_mut() = records;
+            *self.5.borrow_mut() = patterns;
+        }
+        result
+    }
+
     pub fn evaluate(&self, term: &Term, environment: &[Value]) -> Result<Value, EvaluationError> {
         Ok(match term {
             Term::Type => Value::Type,

@@ -86,29 +86,33 @@ impl Scope<'_> {
                 .filter(|other| other.name == field.name)
                 .count()
                 > 1;
-            let found = entries.iter().enumerate().position(|(position, entry)| {
-                !used[position]
-                    && entry.name == field.name
-                    && (!shared || self.fits(&entry.values, &field.types, &typing))
-            });
+            let mut found = None;
+            for (position, entry) in entries.iter().enumerate() {
+                if used[position] || entry.name != field.name {
+                    continue;
+                }
+                if shared {
+                    let mut candidate_typing = typing.clone();
+                    let result = self.definitions.try_candidate(|| {
+                        self.check_record_entry(entry, field, &mut candidate_typing)
+                    });
+                    if result.is_err() {
+                        continue;
+                    }
+                    typing = candidate_typing;
+                } else {
+                    self.check_record_entry(entry, field, &mut typing)?;
+                }
+                found = Some(position);
+                break;
+            }
             match found {
                 Some(position) => {
                     used[position] = true;
-                    let entry = &entries[position];
-                    if entry.values.len() != field.types.len() {
-                        return Err(CheckingError::TypeMismatch);
-                    }
-                    for (value, (slot_type, written)) in
-                        field.types.iter().zip(&entry.values).enumerate()
-                    {
-                        let slot_type = self.definitions.evaluate(slot_type, &typing)?;
-                        self.check_value(written, &slot_type)?;
-                        typing.push(self.definitions.evaluate(written, &self.environment)?);
-                        layout.push(Slot::Entry {
-                            entry: position,
-                            value,
-                        });
-                    }
+                    layout.extend((0..field.types.len()).map(|value| Slot::Entry {
+                        entry: position,
+                        value,
+                    }));
                 }
                 None => {
                     let Some(defaults) = &field.default else {
@@ -207,29 +211,21 @@ impl Scope<'_> {
         Ok(record_type)
     }
 
-    /// Whether `values` fit the slot types `types`, each in scope of the
-    /// values before it.
-    fn fits(
+    fn check_record_entry(
         &self,
-        values: &[super::super::Term],
-        types: &[super::super::Term],
-        typing: &Environment,
-    ) -> bool {
-        let mut typing = typing.clone();
-        values.len() == types.len()
-            && values.iter().zip(types).all(|(value, slot_type)| {
-                let fits = self
-                    .definitions
-                    .evaluate(slot_type, &typing)
-                    .is_ok_and(|slot_type| self.check_value(value, &slot_type).is_ok());
-                match self.definitions.evaluate(value, &self.environment) {
-                    Ok(value) if fits => {
-                        typing.push(value);
-                        true
-                    }
-                    _ => false,
-                }
-            })
+        entry: &RecordEntry,
+        field: &RecordField,
+        typing: &mut Environment,
+    ) -> Result<(), CheckingError> {
+        if entry.values.len() != field.types.len() {
+            return Err(CheckingError::TypeMismatch);
+        }
+        for (slot_type, written) in field.types.iter().zip(&entry.values) {
+            let slot_type = self.definitions.evaluate(slot_type, typing)?;
+            self.check_value(written, &slot_type)?;
+            typing.push(self.definitions.evaluate(written, &self.environment)?);
+        }
+        Ok(())
     }
 
     /// Fresh values for a record's slots, each typed in scope of those

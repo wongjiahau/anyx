@@ -715,9 +715,9 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
       it, in file order, as a struct. A schema whose generated code needs a
       record type no `RECORD` names is refused, rather than named from its
       fields. A record alias with parameters has no spelling yet.
-    - Open: when fields share a name, an entry is tried against each, and
-      a failed try can leave an overload choice recorded, so an overloaded
-      value there may be refused as picked twice.
+    - (done) When fields share a name, a rejected entry check restores
+      the checker state. An overload picked in an earlier slot of that
+      entry is free to resolve again against the next field.
 
 ## Later
 

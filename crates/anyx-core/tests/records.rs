@@ -344,6 +344,19 @@ fn fields_sharing_a_name_are_told_apart_by_type_and_order() {
 }
 
 #[test]
+fn a_failed_field_candidate_discards_its_overload_choices() {
+    let source = "DATA Colour WITH [red, green],
+         DATA Light WITH [red, amber],
+         RECORD Pair WITH [
+           from (colour AS Colour) to (number AS Natural),
+           from (light AS Light) to (text AS Text),
+         ],
+         FUNCTION written AS Pair IS { from (red) to \"stop\", from (green) to 3 },
+         FUNCTION in order AS Pair IS { from (green) to 3, from (red) to \"stop\" },";
+    assert_eq!(body(source, "written"), body(source, "in order"));
+}
+
+#[test]
 fn a_field_without_words_can_have_several_slots() {
     let source = "DATA Flag WITH [on, off],
          RECORD Pair WITH [(x AS Flag) (y AS Flag)],
