@@ -684,10 +684,22 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
         types are the same type or unrelated, so the subtyping relation
         of #60 is unchanged.
       - Keywords and parenthesized entries are grammar only.
-    - Open: whether defaults count toward a record type's identity; eta
-      for records (a record equals its fields put back together), which
-      Agda has and makes proofs about records compute further; the name
-      a generator gives an anonymous shape.
+    - Defaults are part of a record type's identity:
+      `RECORD { (retry AS Retry) DEFAULT never retry }` and the same
+      without the default are different types. They have to be: the kernel
+      compares types by their normal forms, so if the two were one type,
+      which default `{ }` fills in would hang on which form the checker
+      happened to hold. A default may name earlier fields.
+    - No eta for records yet: a record doesn't equal its fields put back
+      together. Eta is sound for a one-constructor, non-recursive type, as
+      in Agda and Lean, but it's a new rule in the kernel's conversion. It
+      can be added later without breaking anything, if proofs need it.
+    - Generators name a record type by the alias it was declared through.
+      A shape reached through several aliases is one type: it takes the
+      first alias's name, in file order, and the others become aliases of
+      it (`type B = A;`). A schema whose generated code needs an anonymous
+      shape is refused, with an error asking for an alias, rather than
+      named from its fields.
 
 ## Later
 

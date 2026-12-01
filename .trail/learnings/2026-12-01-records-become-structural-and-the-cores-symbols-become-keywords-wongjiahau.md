@@ -29,6 +29,14 @@ src: agent
   `MATCH`. `ETC`, last only, ignores the rest; without it a missing
   field is an error, like Rust's `..`.
 
+- Defaults count toward a record type's identity. If they didn't, two
+  types the kernel treats as equal could fill `{ }` differently.
+- No eta for records for now: it's sound but it's a new kernel rule, so
+  add it only when a proof needs it.
+- Generators name a shape by its first alias in file order; other
+  aliases point at it. A schema needing an anonymous shape is refused,
+  not named from its fields, which would be a naming heuristic.
+
 ## Tried and ruled out
 
 - `pattern = (value) ; body`: it can be a grammar node as `_ : _` is,
