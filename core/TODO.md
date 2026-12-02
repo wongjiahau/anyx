@@ -739,6 +739,15 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
 
 ## Later
 
+- Goal: model a Poentaro score in the core. The file's structure
+  (metadata, parts, sequence) becomes typed anyx values; the score body
+  stays `Text`; a sequence refers to parts by value, so a missing part is
+  a name error. The editor runs `anyx-core` compiled to wasm inside
+  `jianpu-wasm`, checks on each edit, normalizes, and decodes the value
+  into the generated Rust types. To cut the ceremony of `FUNCTION soprano
+  AS Part IS ...`: flatten the `Part` constructors, and pick one of
+  an optional `AS` on a function without parameters (preferred), `LET`
+  scoping, or declaration macros (these need a hygiene exception).
 - Discuss: performance.
 - Discuss: traits or type classes, or first-order ML modules with
   dictionary passing.
