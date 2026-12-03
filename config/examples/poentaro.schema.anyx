@@ -204,14 +204,6 @@ FUNCTION part names in all of (entries AS List of (Sequence entry)) AS List of (
 FUNCTION part names in all of (presets AS List of (Preset)) AS List of (Text)
   IS ⁽(presets) each as (List of (Text)) by (LAMBDA preset IS part names in (preset))₎ joined together,
 
-FUNCTION (level AS Natural) is at most (limit AS Natural) AS Boolean IS ⁽MATCH level WITH [
-  WHEN zero THEN true,
-  WHEN successor of (smaller level) THEN ⁽MATCH limit WITH [
-    WHEN zero THEN false,
-    WHEN successor of (smaller limit) THEN (smaller level) is at most (smaller limit),
-  ],
-],
-
 ## Each volume over `limit`, a problem.
 FUNCTION volumes over (limit AS Natural) percent in (parts AS List of (Part)) AS List of (Problem)
   IS ⁽(parts) each as (List of (Problem)) by (LAMBDA part IS ⁽MATCH part WITH [

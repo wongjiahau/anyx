@@ -121,6 +121,35 @@ fn text_equality_computes_on_literals() {
         .unwrap();
 }
 
+/// Computed on the numbers, not by counting down: a billion is no deeper
+/// than one.
+#[test]
+fn at_most_computes_on_literals() {
+    let constructor = |name: &str| {
+        Term::Global(anyx_core::kernel::Global {
+            name: name.into(),
+            kind: anyx_core::lowering::GlobalKind::Constructor,
+        })
+    };
+    for (left, right, answer) in [
+        (0, 0, "true"),
+        (80, 100, "true"),
+        (100, 100, "true"),
+        (101, 100, "false"),
+        (1_000_000_000, 999_999_999, "false"),
+    ] {
+        assert_eq!(
+            body(
+                &format!("FUNCTION answer AS Boolean IS ({left}) is at most ({right}),"),
+                "answer"
+            ),
+            constructor(answer),
+            "{left} is at most {right}"
+        );
+    }
+    check("FUNCTION waits (level AS Natural) AS Boolean IS (level) is at most 100,").unwrap();
+}
+
 #[test]
 fn a_match_peels_a_literal() {
     assert_eq!(

@@ -227,12 +227,14 @@ pub enum Value {
         result: Closure,
     },
     Function(Closure),
+    /// Its arguments are shared, so a copy of a value, as each call's
+    /// environment makes, never copies the lists inside it.
     Constructor {
         global: Global,
-        arguments: Vec<Value>,
+        arguments: Values,
     },
     Neutral(Neutral),
-    List(Vec<Value>),
+    List(Items),
     /// Every closed `Natural` is kept as a number: `zero` evaluates to `0`
     /// and `successor of` a number to the next one. Matching peels one step.
     Natural(u128),
@@ -362,12 +364,22 @@ pub fn built_in_declarations() -> Vec<Declaration> {
             result: boolean(),
         },
     });
+    declarations.push(Declaration::Served {
+        signature: Signature {
+            name: AT_MOST.to_owned(),
+            parameter_types: vec![natural(), natural()],
+            result: boolean(),
+        },
+    });
     declarations
 }
 pub const ZERO: &str = "zero";
 /// `m + n` and `m * n` on `Natural`, computed when both are literals.
 pub const PLUS: &str = "_ + _";
 pub const TIMES: &str = "_ * _";
+/// `m is at most n` on `Natural`, a `Boolean` computed when both are
+/// literals, as Lean's kernel computes `Nat.ble`.
+pub const AT_MOST: &str = "_ is at most _";
 pub const ARITHMETIC: [&str; 2] = [PLUS, TIMES];
 pub const SUCCESSOR: &str = "successor of _";
 
@@ -401,6 +413,102 @@ pub fn natural_declaration() -> Declaration {
     }
 }
 
+/// The items of a `[ ]` literal's value, shared: the rest of a list after
+/// its first item is the same items, one further on, not a copy.
+#[derive(Clone, Debug)]
+pub struct Items {
+    all: Values,
+    start: usize,
+}
+
+impl Items {
+    /// The items after the first, sharing these.
+    pub fn rest(&self) -> Items {
+        Items {
+            all: self.all.clone(),
+            start: (self.start + 1).min(self.all.len()),
+        }
+    }
+}
+
+impl From<Vec<Value>> for Items {
+    fn from(items: Vec<Value>) -> Items {
+        Items {
+            all: items.into(),
+            start: 0,
+        }
+    }
+}
+
+impl std::ops::Deref for Items {
+    type Target = [Value];
+    fn deref(&self) -> &[Value] {
+        &self.all[self.start..]
+    }
+}
+
+/// Values shared between copies, freed without recursion: a list of a
+/// million items is a million nested constructors, and freeing them one
+/// inside another would overflow the stack.
+#[derive(Clone, Debug)]
+pub struct Values(std::rc::Rc<[Value]>);
+
+impl From<Vec<Value>> for Values {
+    fn from(values: Vec<Value>) -> Values {
+        Values(values.into())
+    }
+}
+
+impl std::ops::Deref for Values {
+    type Target = [Value];
+    fn deref(&self) -> &[Value] {
+        &self.0
+    }
+}
+
+impl Drop for Values {
+    fn drop(&mut self) {
+        let mut waiting = Vec::new();
+        Values::take(self, &mut waiting);
+        while let Some(mut value) = waiting.pop() {
+            match &mut value {
+                Value::Constructor { arguments, .. } => Values::take(arguments, &mut waiting),
+                Value::List(items) => Values::take(&mut items.all, &mut waiting),
+                Value::Neutral(Neutral::Apply { arguments, .. }) => {
+                    Values::take(arguments, &mut waiting)
+                }
+                Value::Neutral(Neutral::Match {
+                    environment,
+                    subject,
+                    ..
+                }) => {
+                    Values::take(environment, &mut waiting);
+                    if let Some(subject) = std::rc::Rc::get_mut(subject) {
+                        waiting.push(std::mem::replace(subject, Value::Type));
+                    }
+                }
+                Value::Record(values) => waiting.append(values),
+                Value::Function(closure) => waiting.append(&mut closure.environment),
+                _ => {}
+            }
+            // `value` now holds nothing shared that only it holds.
+        }
+    }
+}
+
+impl Values {
+    /// Moves out the values only `values` holds, to free them in turn.
+    fn take(values: &mut Values, waiting: &mut Vec<Value>) {
+        if let Some(values) = std::rc::Rc::get_mut(&mut values.0) {
+            waiting.extend(
+                values
+                    .iter_mut()
+                    .map(|value| std::mem::replace(value, Value::Type)),
+            );
+        }
+    }
+}
+
 impl Value {
     /// A constructor applied to its arguments, with a closed `Natural` kept
     /// as a number, so `zero` and `0` are the same value.
@@ -410,19 +518,22 @@ impl Value {
             (SUCCESSOR, [Value::Natural(number)]) if *number < u128::MAX => {
                 Value::Natural(number + 1)
             }
-            _ => Value::Constructor { global, arguments },
+            _ => Value::Constructor {
+                global,
+                arguments: arguments.into(),
+            },
         }
     }
 
     /// A number as the constructor it stands for: `0` is `zero`, `n + 1`
     /// is `successor of (n)`. Any other value is unchanged.
     pub fn peeled(&self) -> std::borrow::Cow<'_, Value> {
-        let constructor = |name: &str, arguments| Value::Constructor {
+        let constructor = |name: &str, arguments: Vec<Value>| Value::Constructor {
             global: Global {
                 name: name.to_owned(),
                 kind: GlobalKind::Constructor,
             },
-            arguments,
+            arguments: arguments.into(),
         };
         match self {
             Value::Natural(0) => std::borrow::Cow::Owned(constructor(ZERO, Vec::new())),
@@ -446,17 +557,20 @@ pub type Environment = Vec<Value>;
 
 /// A reference or elimination whose evaluation is blocked.
 #[derive(Clone, Debug)]
+///
+/// Its parts are shared, as a constructor's arguments are, so copying a
+/// blocked call never copies the values it holds.
 pub enum Neutral {
     Local(Level),
     Global(Global),
     Apply {
-        function: Box<Neutral>,
-        arguments: Vec<Value>,
+        function: std::rc::Rc<Neutral>,
+        arguments: Values,
     },
     Match {
-        subject: Box<Value>,
-        cases: Vec<Case>,
-        environment: Environment,
+        subject: std::rc::Rc<Value>,
+        cases: std::rc::Rc<[Case]>,
+        environment: Values,
     },
 }
 

@@ -10,3 +10,4 @@ homepage.workspace = true
 [dependencies]
 anyx = { path = "../anyx", version = "0.1.0" }
 regex = "1"
+stacker = "0.1"

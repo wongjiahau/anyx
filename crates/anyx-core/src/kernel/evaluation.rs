@@ -142,6 +142,10 @@ impl Definitions {
     }
 
     pub fn evaluate(&self, term: &Term, environment: &[Value]) -> Result<Value, EvaluationError> {
+        deep(|| self.evaluate_here(term, environment))
+    }
+
+    fn evaluate_here(&self, term: &Term, environment: &[Value]) -> Result<Value, EvaluationError> {
         Ok(match term {
             Term::Type => Value::Type,
             Term::Kind => Value::Kind,
@@ -157,7 +161,7 @@ impl Definitions {
             }
             Term::Global(global) if global.kind == GlobalKind::Constructor => Value::Constructor {
                 global: global.clone(),
-                arguments: Vec::new(),
+                arguments: Vec::new().into(),
             },
             Term::Natural(number) => Value::Natural(*number),
             Term::Integer(number) => Value::Integer(*number),
@@ -207,7 +211,8 @@ impl Definitions {
                 elements
                     .iter()
                     .map(|element| self.evaluate(element, environment))
-                    .collect::<Result<_, _>>()?,
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into(),
             ),
             Term::Annotated { term, .. } => self.evaluate(term, environment)?,
             Term::RecordType(fields) => Value::RecordType {
@@ -280,16 +285,18 @@ impl Definitions {
                 .map(Value::Natural)
                 .ok_or(EvaluationError::NaturalOverflow);
         }
-        // Text equality on two literals; with an unknown argument it waits.
+        // A comparison of two literals; with an unknown argument it waits.
+        let holds = match arguments.as_slice() {
+            [Value::Text(left), Value::Text(right)] if global.name == super::TEXT_EQUALITY => {
+                Some(left == right)
+            }
+            [Value::Natural(m), Value::Natural(n)] if global.name == super::AT_MOST => Some(m <= n),
+            _ => None,
+        };
         if global.kind == GlobalKind::Function
-            && global.name == super::TEXT_EQUALITY
-            && let [Value::Text(left), Value::Text(right)] = arguments.as_slice()
+            && let Some(holds) = holds
         {
-            let answer = if left == right {
-                super::TRUE
-            } else {
-                super::FALSE
-            };
+            let answer = if holds { super::TRUE } else { super::FALSE };
             return Ok(Value::constructor(
                 Global {
                     name: answer.to_owned(),
@@ -321,8 +328,8 @@ impl Definitions {
             function
         } else {
             Neutral::Apply {
-                function: Box::new(function),
-                arguments,
+                function: function.into(),
+                arguments: arguments.into(),
             }
         });
         // A complete `SERVER` call, bound to the next local of its scope.
@@ -381,10 +388,7 @@ impl Definitions {
     fn apply(&self, function: Value, argument: Value) -> Result<Value, EvaluationError> {
         match function {
             Value::Function(closure) => self.instantiate(&closure, argument),
-            Value::Constructor {
-                global,
-                mut arguments,
-            } => {
+            Value::Constructor { global, arguments } => {
                 // `successor of` a number is the next number.
                 if global.name == SUCCESSOR
                     && arguments.is_empty()
@@ -395,28 +399,33 @@ impl Definitions {
                         .map(Value::Natural)
                         .ok_or(EvaluationError::NaturalOverflow);
                 }
+                let mut arguments = arguments.to_vec();
                 arguments.push(argument);
-                Ok(Value::Constructor { global, arguments })
+                Ok(Value::Constructor {
+                    global,
+                    arguments: arguments.into(),
+                })
             }
             Value::Neutral(Neutral::Apply {
                 function,
-                mut arguments,
+                arguments,
             }) => {
+                let mut arguments = arguments.to_vec();
                 arguments.push(argument);
                 if let Neutral::Global(global) = function.as_ref() {
                     return self.evaluate_global(global, arguments);
                 }
                 Ok(Value::Neutral(Neutral::Apply {
                     function,
-                    arguments,
+                    arguments: arguments.into(),
                 }))
             }
             Value::Neutral(Neutral::Global(global)) => {
                 self.evaluate_global(&global, vec![argument])
             }
             Value::Neutral(function) => Ok(Value::Neutral(Neutral::Apply {
-                function: Box::new(function),
-                arguments: vec![argument],
+                function: function.into(),
+                arguments: vec![argument].into(),
             })),
             _ => Err(EvaluationError::ApplyNonFunction),
         }
@@ -430,9 +439,9 @@ impl Definitions {
     ) -> Result<Value, EvaluationError> {
         if cases.is_empty() && matches!(subject, Value::Neutral(_)) {
             return Ok(Value::Neutral(Neutral::Match {
-                subject: Box::new(subject),
-                cases: Vec::new(),
-                environment: Environment::new(),
+                subject: subject.into(),
+                cases: Vec::new().into(),
+                environment: Environment::new().into(),
             }));
         }
 
@@ -465,9 +474,9 @@ impl Definitions {
                 PatternMatch::Mismatched => {}
                 PatternMatch::Blocked => {
                     return Ok(Value::Neutral(Neutral::Match {
-                        subject: Box::new(subject),
-                        cases: cases[case_index..].to_vec(),
-                        environment: environment.to_vec(),
+                        subject: subject.into(),
+                        cases: cases[case_index..].to_vec().into(),
+                        environment: environment.to_vec().into(),
                     }));
                 }
             }
@@ -517,7 +526,7 @@ impl Definitions {
                 Value::Constructor { global, arguments }
                     if candidates.contains(&global.name) && patterns.len() == arguments.len() =>
                 {
-                    self.match_all(patterns.iter().zip(arguments), bindings, unknown)
+                    self.match_all(patterns.iter().zip(arguments.iter()), bindings, unknown)
                 }
                 Value::Neutral(_) => PatternMatch::Blocked,
                 // A `[ ]` literal is taken apart as the list constructors,
@@ -526,9 +535,9 @@ impl Definitions {
                 Value::List(elements) => {
                     let (constructor, rest) = match elements.split_first() {
                         None => (super::EMPTY_LIST, Vec::new()),
-                        Some((first, rest)) => (
+                        Some((first, _)) => (
                             super::LIST_CELL,
-                            vec![first.clone(), Value::List(rest.to_vec())],
+                            vec![first.clone(), Value::List(elements.rest())],
                         ),
                     };
                     if !candidates.iter().any(|candidate| candidate == constructor) {
@@ -633,6 +642,10 @@ impl Definitions {
     }
 
     pub fn read_back(&self, value: &Value, depth: usize) -> Result<Term, EvaluationError> {
+        deep(|| self.read_back_here(value, depth))
+    }
+
+    fn read_back_here(&self, value: &Value, depth: usize) -> Result<Term, EvaluationError> {
         Ok(match value {
             Value::Type => Term::Type,
             Value::Kind => Term::Kind,
@@ -785,4 +798,15 @@ pub fn normalize(term: &Term, depth: usize) -> Result<Term, EvaluationError> {
 /// Compare beta-normal forms in the same local scope.
 pub fn convertible(left: &Term, right: &Term, depth: usize) -> Result<bool, EvaluationError> {
     Ok(normalize(left, depth)? == normalize(right, depth)?)
+}
+
+/// Runs `step` with room on the stack, growing it on the heap when little
+/// is left, as rustc does. Evaluation recurses once per list item that a
+/// function walks and once per call it nests, so a long list in a config
+/// would otherwise overflow the stack. Where the stack can't be measured,
+/// as on wasm, `step` simply runs.
+pub(crate) fn deep<T>(step: impl FnOnce() -> T) -> T {
+    const LEFT: usize = 256 * 1024;
+    const GROWN: usize = 4 * 1024 * 1024;
+    stacker::maybe_grow(LEFT, GROWN, step)
 }

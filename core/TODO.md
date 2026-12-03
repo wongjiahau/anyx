@@ -745,14 +745,23 @@ group.
 
 ### Performance
 
-51. Compute `_ is at most _` on `Natural` literals, as `+` is, and as Lean's
-    kernel computes `Nat` on big integers while agreeing with zero and
-    successor. Move it into the prelude, and drop the Poentaro schema's own
-    recursion. Today `volume 80 percent` recurses about 80 levels deep, so
-    the config tests and `anyx-config` need a 256 MB stack.
-52. Then measure again. Walking a list recurses once per item; evaluate it
-    without growing the stack, and drop the 256 MB stack when nothing needs
-    it.
+51. (done) `_ is at most _` is built in, computed on `Natural` literals as
+    `+` is, and as Lean's kernel computes `Nat.ble` on big integers. The
+    Poentaro schema's own recursion on zero and successor is gone.
+52. (done) A long list checks on a test thread's 2 MB stack: 20,000 parts
+    in 7 seconds, unoptimized. It was not the evaluator's recursion that
+    overflowed first, but copying and freeing values:
+    - Copying a value copied every list inside it, and each call copies
+      its environment, so checking was quadratic and deep. A constructor's
+      arguments, a list's items and a blocked call's parts are now shared
+      (`Values`, `Items`), and the rest of a list is the same items, one
+      further on.
+    - Freeing a list of n items freed n nested values, one inside another.
+      `Values` frees them in a loop.
+    - Evaluating still recurses once per item a function walks; `evaluate`
+      and `read_back` grow the stack on the heap when it runs low
+      (`stacker`, as rustc does). It still builds for wasm.
+    The 256 MB threads in `anyx-config` and its tests are gone.
 
 ### Typed Rust from a schema
 

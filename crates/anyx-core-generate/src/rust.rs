@@ -879,6 +879,7 @@ fn arithmetic(name: &str) -> Option<&'static str> {
     match name {
         kernel::PLUS => Some("+"),
         kernel::TIMES => Some("*"),
+        kernel::AT_MOST => Some("<="),
         _ => None,
     }
 }

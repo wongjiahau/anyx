@@ -6,17 +6,6 @@ use std::process::ExitCode;
 use anyx_config::Schema;
 
 fn main() -> ExitCode {
-    // The evaluator recurses once per list cell, and once per unit of a
-    // number it counts down.
-    std::thread::Builder::new()
-        .stack_size(256 << 20)
-        .spawn(run)
-        .expect("a thread to check on")
-        .join()
-        .expect("checking not to panic")
-}
-
-fn run() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let (schema_path, file_path) = match arguments.as_slice() {
         [schema] => (schema, None),
