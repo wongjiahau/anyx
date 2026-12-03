@@ -87,7 +87,7 @@ fn a_default_is_checked_and_names_no_parameter() {
 fn only_functions_and_constructors_have_optional_parts() {
     for source in [
         "DATA Box [of (item AS Type) DEFAULT of Text] AS Type WITH [],",
-        "RECORD Pair AS Type WITH [first (x AS Text) [then (y AS Text) DEFAULT then \"\"]],",
+        "RECORD Pair AS Type WITH {first (x AS Text) [then (y AS Text) DEFAULT then \"\"]},",
     ] {
         assert!(check(source).is_err(), "{source}");
     }

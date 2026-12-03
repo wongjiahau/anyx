@@ -249,7 +249,7 @@ pub struct Schema {
     callable: Vec<String>,
 }
 
-/// The constructor a generator gives the record type `RECORD Name WITH [...]`
+/// The constructor a generator gives the record type `RECORD Name WITH {...}`
 /// names: its words, then a slot for each of its fields' slots.
 /// `File summary` with four fields is `file summary _ _ _ _`.
 pub fn record_constructor_name(record: &str, slots: usize) -> String {
@@ -290,7 +290,7 @@ impl Schema {
             .find(|(named, _)| named == record_type)
             .map(|(_, constructor)| constructor.as_str())
             .ok_or_else(|| {
-                "a record type no `RECORD` names has no spelling: name it with `RECORD Name WITH [...]`"
+                "a record type no `RECORD` names has no spelling: name it with `RECORD Name WITH {...}`"
                     .to_owned()
             })
     }
@@ -394,7 +394,7 @@ pub(crate) fn build(
             pending.push((&no_constructors, &no_lowered, Vec::new()));
             continue;
         }
-        // `RECORD Name WITH [...]`: a struct, for the first name of its type.
+        // `RECORD Name WITH {...}`: a struct, for the first name of its type.
         if let (
             kernel::Declaration::Function { signature, body },
             lowering::Declaration::Function {

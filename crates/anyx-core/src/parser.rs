@@ -850,7 +850,7 @@ pub fn decode_record(node: &Node) -> Result<Record, DecodeError> {
         } else {
             None
         },
-        fields: parts.word("WITH")?.one(decode_record_fields, "`[...]`")?,
+        fields: parts.word("WITH")?.one(decode_record_fields, "`{...}`")?,
         span: node.span,
     };
     parts.finish()?;
@@ -858,7 +858,7 @@ pub fn decode_record(node: &Node) -> Result<Record, DecodeError> {
 }
 
 fn decode_record_fields(node: &Node) -> Result<Spanned<Vec<Field>>, DecodeError> {
-    let mut elements = support::square_bracket(node)?;
+    let mut elements = support::curly_brace(node)?;
     let value = elements.zero_or_more(decode_field);
     elements.finish()?;
     Ok(Spanned {

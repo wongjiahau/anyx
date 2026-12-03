@@ -129,10 +129,10 @@ fn docs_are_written_into_the_code() {
            green,
          ],
          # How much to paint.
-         RECORD Job WITH [
+         RECORD Job WITH {
            # Coats, one at a time.
            coats (n AS Natural),
-         ],
+         },
          # Paints the job.
          SERVER FUNCTION paint (job AS Job) AS Colour,",
         "colours.anyx",

@@ -14,10 +14,10 @@ anyx-config SCHEMA [FILE]    # checks FILE against SCHEMA, or SCHEMA alone
 ```
 ROOT Server,
 
-RECORD Server WITH [
+RECORD Server WITH {
   listens on (port AS Natural),
   (restarts AS Restart policy) DEFAULT always restart,
-],
+},
 
 DATA Restart policy WITH [always restart, never restart, restart unless stopped],
 ```

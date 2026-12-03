@@ -164,8 +164,8 @@ fn one_type_has_one_constructor_of_a_name() {
 #[test]
 fn records_with_the_same_fields_are_one_type_so_their_overloads_clash() {
     let error = check(
-        "RECORD Size WITH [width (w AS Natural), height (h AS Natural)],
-         RECORD Gap WITH [width (w AS Natural), height (h AS Natural)],
+        "RECORD Size WITH {width (w AS Natural), height (h AS Natural)},
+         RECORD Gap WITH {width (w AS Natural), height (h AS Natural)},
          FUNCTION area of (size AS Size) AS Natural IS 1,
          FUNCTION area of (gap AS Gap) AS Natural IS 2,",
     )
@@ -180,7 +180,7 @@ fn records_with_the_same_fields_are_one_type_so_their_overloads_clash() {
 fn an_unnamed_entry_may_be_an_overloaded_constructor() {
     assert_eq!(
         check(
-            "RECORD Paint WITH [(colour AS Colour), coats (n AS Natural)],
+            "RECORD Paint WITH {(colour AS Colour), coats (n AS Natural)},
              FUNCTION p AS Paint IS { (red), coats 2 },"
         ),
         Ok(())

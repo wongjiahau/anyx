@@ -32,13 +32,13 @@ fn a_shorthand_declares_what_the_full_spelling_does() {
           circle (radius AS Natural),
           square,
         ],
-        RECORD Version WITH [revision (revision AS Natural)],";
+        RECORD Version WITH {revision (revision AS Natural)},";
     let full = "
         DATA Shape AS Type WITH [
           circle (radius AS Natural) AS Shape,
           square AS Shape,
         ],
-        RECORD Version AS Type WITH [revision (revision AS Natural)],";
+        RECORD Version AS Type WITH {revision (revision AS Natural)},";
     check(short).unwrap();
     let declarations = |source| -> Vec<Declaration> { lowered(source).unwrap().declarations };
     assert_eq!(declarations(short), declarations(full));

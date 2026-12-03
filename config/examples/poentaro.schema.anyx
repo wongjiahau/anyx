@@ -8,7 +8,7 @@
 
 ROOT Score,
 
-RECORD Score WITH [
+RECORD Score WITH {
   metadata (metadata AS List of (Metadata setting)) DEFAULT metadata [],
   parts (parts AS List of (Part)) DEFAULT parts [],
   sequence (sequence AS List of (Sequence entry)) DEFAULT sequence [],
@@ -16,7 +16,7 @@ RECORD Score WITH [
   score (score AS Text) DEFAULT score "",
   ## Text the converter from the old syntax kept because it could not read it.
   could not convert (unconverted AS List of (Text)) DEFAULT could not convert [],
-],
+},
 
 ## ── metadata ─────────────────────────────────────────────────────────────
 

@@ -15,16 +15,16 @@ const DATA: &str = "
         prepend length (length AS Natural) value (first AS Natural) tail (rest AS Vector of (length))
             AS Vector of (successor of (length)),
     ],
-    RECORD Search AS Type WITH [
+    RECORD Search AS Type WITH {
         (case AS Case) DEFAULT smart case,
         (hidden AS Hidden files) DEFAULT skip hidden,
         between (low AS Natural) and (high AS Natural) DEFAULT between (zero) and (zero),
         max depth (max depth AS Natural),
-    ],
-    RECORD Sized list AS Type WITH [
+    },
+    RECORD Sized list AS Type WITH {
         length (length AS Natural),
         items (items AS Vector of (length)),
-    ],";
+    },";
 
 fn lowered(source: &str) -> Result<Document, String> {
     let parsed = parse_document(&format!("{DATA}\n{source}"));
@@ -109,23 +109,23 @@ fn a_value_must_give_every_field_without_a_default() {
 
 #[test]
 fn a_default_is_checked_against_its_field() {
-    let error = check_error("RECORD Pick AS Type WITH [(case AS Case) DEFAULT hidden],");
+    let error = check_error("RECORD Pick AS Type WITH {(case AS Case) DEFAULT hidden},");
     assert!(error.contains("body of `Pick`"), "{error}");
 }
 
 #[test]
 fn a_default_may_name_an_earlier_field() {
-    let source = "RECORD Range WITH [from (low AS Natural), to (high AS Natural) DEFAULT to (low)],
+    let source = "RECORD Range WITH {from (low AS Natural), to (high AS Natural) DEFAULT to (low)},
          FUNCTION short AS Range IS { from 3 },
          FUNCTION spelled out AS Range IS { from 3, to 3 },";
     check(source).unwrap();
     assert_eq!(body(source, "short"), body(source, "spelled out"));
     // Its type is the field's, with the earlier fields as they are.
     let error = check_error(
-        "RECORD Pair AS Type WITH [
+        "RECORD Pair AS Type WITH {
            length (size AS Natural),
            items (elements AS Vector of (size)) DEFAULT items (empty),
-         ],",
+         },",
     );
     assert!(error.contains("body of `Pair`"), "{error}");
 }
@@ -146,29 +146,29 @@ fn a_default_names_nothing_outside_its_record() {
 fn an_entry_finds_one_field_only() {
     // A field written as its value alone is named `_`; fields may share a
     // name, as overloads do, when their types tell them apart.
-    let error = check_error("RECORD Pair AS Type WITH [(first AS Case), (second AS Case)],");
+    let error = check_error("RECORD Pair AS Type WITH {(first AS Case), (second AS Case)},");
     assert!(error.contains("two fields are `_`"), "{error}");
     let error =
-        check_error("RECORD Pair AS Type WITH [width (a AS Natural), width (b AS Natural)],");
+        check_error("RECORD Pair AS Type WITH {width (a AS Natural), width (b AS Natural)},");
     assert!(error.contains("two fields are `width _`"), "{error}");
     // Parentheses tell a value from a field's words, so they may be the same.
     assert_eq!(
         check(
             "DATA Step WITH [next of (n AS Natural)],
-             RECORD Pair WITH [next of (x AS Natural), (step AS Step)],
+             RECORD Pair WITH {next of (x AS Natural), (step AS Step)},
              FUNCTION both AS Pair IS { next of 1, (next of 2) },"
         ),
         Ok(())
     );
     assert_eq!(
-        check("RECORD Pair AS Type WITH [first (x AS Natural), second (x AS Natural)],"),
+        check("RECORD Pair AS Type WITH {first (x AS Natural), second (x AS Natural)},"),
         Err("duplicate binding of `x`".to_owned())
     );
 }
 
 #[test]
 fn a_record_type_can_take_parameters() {
-    let source = "RECORD Box of (item AS Type) WITH [content (content AS item)],
+    let source = "RECORD Box of (item AS Type) WITH {content (content AS item)},
          FUNCTION boxed AS Box of (Natural) IS { content 0 },";
     check(source).unwrap();
     assert_eq!(body(source, "boxed"), Term::Fields(vec![Term::Natural(0)]));
@@ -176,8 +176,8 @@ fn a_record_type_can_take_parameters() {
 
 #[test]
 fn a_record_can_be_an_unnamed_field() {
-    let source = "RECORD Span AS Type WITH [from (low AS Natural) to (high AS Natural)],
-         RECORD Labelled AS Type WITH [(span AS Span), labelled (label AS Case)],
+    let source = "RECORD Span AS Type WITH {from (low AS Natural) to (high AS Natural)},
+         RECORD Labelled AS Type WITH {(span AS Span), labelled (label AS Case)},
          FUNCTION nested AS Labelled IS { labelled (any case), ({ from 1 to 2 }) },
          FUNCTION in order AS Labelled IS { ({ from 1 to 2 }), labelled (any case) },";
     check(source).unwrap();
@@ -197,8 +197,8 @@ fn a_value_of_an_unnamed_field_is_written_in_parentheses_alone() {
 fn record_types_with_the_same_fields_are_one_type() {
     assert_eq!(
         check(
-            "RECORD Size WITH [width (w AS Natural), height (h AS Natural)],
-             RECORD Gap WITH [width (w AS Natural), height (h AS Natural)],
+            "RECORD Size WITH {width (w AS Natural), height (h AS Natural)},
+             RECORD Gap WITH {width (w AS Natural), height (h AS Natural)},
              FUNCTION same (size AS Size) AS Gap IS size,
              FUNCTION inline AS (RECORD { width (w AS Natural), height (h AS Natural) })
                IS { height 4, width 3 },"
@@ -210,14 +210,14 @@ fn record_types_with_the_same_fields_are_one_type() {
 #[test]
 fn field_order_and_defaults_are_part_of_a_record_type() {
     let error = check_error(
-        "RECORD Size WITH [width (w AS Natural), height (h AS Natural)],
-         RECORD Flipped WITH [height (h AS Natural), width (w AS Natural)],
+        "RECORD Size WITH {width (w AS Natural), height (h AS Natural)},
+         RECORD Flipped WITH {height (h AS Natural), width (w AS Natural)},
          FUNCTION same (size AS Size) AS Flipped IS size,",
     );
     assert!(error.contains("expected type"), "{error}");
     let error = check_error(
-        "RECORD Loose WITH [width (w AS Natural)],
-         RECORD Fixed WITH [width (w AS Natural) DEFAULT width 1],
+        "RECORD Loose WITH {width (w AS Natural)},
+         RECORD Fixed WITH {width (w AS Natural) DEFAULT width 1},
          FUNCTION same (loose AS Loose) AS Fixed IS loose,",
     );
     assert!(error.contains("expected type"), "{error}");
@@ -303,13 +303,13 @@ fn a_match_covers_a_record_field_by_field() {
 
 #[test]
 fn a_record_holding_a_type_is_a_kind() {
-    let error = check_error("RECORD Packed WITH [(item AS Type)],");
+    let error = check_error("RECORD Packed WITH {(item AS Type)},");
     assert!(error.contains("body of `Packed`"), "{error}");
     assert_eq!(
-        check("RECORD Packed AS Kind WITH [(item AS Type)],"),
+        check("RECORD Packed AS Kind WITH {(item AS Type)},"),
         Ok(())
     );
-    let error = check_error("RECORD Huge AS Kind WITH [(universe AS Kind)],");
+    let error = check_error("RECORD Huge AS Kind WITH {(universe AS Kind)},");
     assert!(
         error.contains("`Kind` is only allowed as a declaration result"),
         "{error}"
@@ -332,7 +332,7 @@ fn a_data_type_is_strictly_positive_through_a_record() {
 
 #[test]
 fn fields_sharing_a_name_are_told_apart_by_type_and_order() {
-    let source = "RECORD Size WITH [width (w AS Natural), width (label AS Text)],
+    let source = "RECORD Size WITH {width (w AS Natural), width (label AS Text)},
          FUNCTION written AS Size IS { width \"wide\", width 3 },
          FUNCTION in order AS Size IS { width 3, width \"wide\" },
          FUNCTION label of (size AS Size) AS Text
@@ -347,10 +347,10 @@ fn fields_sharing_a_name_are_told_apart_by_type_and_order() {
 fn a_failed_field_candidate_discards_its_overload_choices() {
     let source = "DATA Colour WITH [red, green],
          DATA Light WITH [red, amber],
-         RECORD Pair WITH [
+         RECORD Pair WITH {
            from (colour AS Colour) to (number AS Natural),
            from (light AS Light) to (text AS Text),
-         ],
+         },
          FUNCTION written AS Pair IS { from (red) to \"stop\", from (green) to 3 },
          FUNCTION in order AS Pair IS { from (green) to 3, from (red) to \"stop\" },";
     assert_eq!(body(source, "written"), body(source, "in order"));
@@ -359,7 +359,7 @@ fn a_failed_field_candidate_discards_its_overload_choices() {
 #[test]
 fn a_field_without_words_can_have_several_slots() {
     let source = "DATA Flag WITH [on, off],
-         RECORD Pair WITH [(x AS Flag) (y AS Flag)],
+         RECORD Pair WITH {(x AS Flag) (y AS Flag)},
          FUNCTION both AS Pair IS { (on) (off) },
          FUNCTION second AS Flag IS ⁽LET { (a) (b) } BE both IN b,
          FUNCTION spelled out AS Flag IS off,";

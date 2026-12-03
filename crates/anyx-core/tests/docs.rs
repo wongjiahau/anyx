@@ -30,12 +30,12 @@ PUBLIC DATA Colour WITH [
 ],
 
 # How much to paint.
-RECORD Job WITH [
+RECORD Job WITH {
   # Coats, one at a time.
   coats (n AS Natural),
   # The colour.
   (colour AS Colour),
-],
+},
 
 # The favourite.
 FUNCTION favourite AS Colour IS red,

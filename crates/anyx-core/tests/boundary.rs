@@ -94,7 +94,7 @@ fn a_callable_type_cant_reach_the_server_through_a_field() {
     let error = check(
         "SERVER DATA Account,
          SERVER FUNCTION anyone AS Account,
-         RECORD Profile WITH [named (name AS Text), as (account AS Account)],
+         RECORD Profile WITH {named (name AS Text), as (account AS Account)},
          DATA Answer WITH [(profile AS Profile) found, nobody found],
          CALLABLE FUNCTION me AS Answer IS nobody found,",
     )

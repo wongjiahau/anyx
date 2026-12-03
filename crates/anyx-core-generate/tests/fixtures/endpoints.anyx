@@ -48,31 +48,31 @@ DATA Reply of (response AS Type) or (error AS Type) WITH [
 ## ---------------------------------------------------------------------------
 ## Records.
 
-RECORD Session WITH [
+RECORD Session WITH {
   ## Send `token` as a bearer token to every endpoint that isn't public.
   token (token AS Text),
   email (email AS Text),
-],
+},
 
-RECORD Shared file WITH [
+RECORD Shared file WITH {
   named (name AS Text),
   content (content AS Text),
   revision (revision AS Integer),
-],
+},
 
-RECORD Folder file WITH [
+RECORD Folder file WITH {
   ## Relative to the shared folder, such as `Advent/O Come.poentaro`.
   at (path AS Text),
   content (content AS Text),
   revision (revision AS Integer),
-],
+},
 
-RECORD Shared folder WITH [
+RECORD Shared folder WITH {
   named (name AS Text),
   files (files AS List of (Folder file)),
   ## The folders with no file in them.
   empty folders (empty folders AS List of (Text)),
-],
+},
 
 DATA Shared WITH [
   ## The link was stopped, the file is in the trash, or no link has this id.
@@ -84,26 +84,26 @@ DATA Shared WITH [
 FUNCTION Migration id AS Type IS Text,
 FUNCTION Key id AS Type IS Text,
 
-RECORD File summary WITH [
+RECORD File summary WITH {
   ## Made by the browser that created the file. It never changes.
   id (id AS Text),
   ## A slash path, such as `Hymns/hymn.poentaro`.
   at (path AS Text),
   revision (revision AS Integer),
   trashed at (trashed at AS Optional (Instant)),
-],
+},
 
-RECORD File WITH [
+RECORD File WITH {
   summary (summary AS File summary),
   content (content AS Text),
-],
+},
 
-RECORD Version WITH [
+RECORD Version WITH {
   revision (revision AS Integer),
   saved at (saved at AS Instant),
-],
+},
 
-RECORD Key WITH [
+RECORD Key WITH {
   id (id AS Key id),
   ## The start of the key, such as `poe_AbCd1234`.
   prefix (prefix AS Text),
@@ -112,13 +112,13 @@ RECORD Key WITH [
   expires at (expires at AS Instant),
   ## Whether it had stopped working when it was listed.
   expired (expired AS Boolean),
-],
+},
 
-RECORD Created key WITH [
+RECORD Created key WITH {
   key (key AS Key),
   ## What the owner pastes into their agent. It holds the whole key.
   prompt (prompt AS Text),
-],
+},
 
 DATA Status WITH [
   never shared,
@@ -128,21 +128,21 @@ DATA Status WITH [
   stopped (share id AS Text),
 ],
 
-RECORD File link WITH [
+RECORD File link WITH {
   share id (share id AS Text),
   for file (file id AS Text),
   named (name AS Text),
-],
+},
 
-RECORD Folder link WITH [
+RECORD Folder link WITH {
   share id (share id AS Text),
   for folder (folder AS Text),
-],
+},
 
-RECORD Links WITH [
+RECORD Links WITH {
   files (files AS List of (File link)),
   folders (folders AS List of (Folder link)),
-],
+},
 
 ## ---------------------------------------------------------------------------
 ## Errors shared by several endpoints.

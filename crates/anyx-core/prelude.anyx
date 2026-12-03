@@ -32,11 +32,11 @@ PUBLIC DATA Optional (item AS Type) WITH [
 ],
 
 ## A moment, as milliseconds since 1970-01-01 UTC.
-PUBLIC RECORD Instant WITH [(milliseconds AS Integer) milliseconds since the epoch],
+PUBLIC RECORD Instant WITH {(milliseconds AS Integer) milliseconds since the epoch},
 
 ## A length of time. It has one form, so `30 seconds` and
 ## `30000 milliseconds` are the same value.
-PUBLIC RECORD Duration WITH [(milliseconds AS Natural) milliseconds],
+PUBLIC RECORD Duration WITH {(milliseconds AS Natural) milliseconds},
 
 ## `30 seconds`, `1 hours 30 minutes`: any of the parts, in this order.
 PUBLIC FUNCTION

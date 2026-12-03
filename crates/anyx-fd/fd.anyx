@@ -160,7 +160,7 @@ DATA Limit WITH [
 ## How fd searches, as in `{ (glob pattern), (hidden), (max depth 2) }`. Each
 ## field left out keeps fd's default, and a file must pass every filter
 ## given.
-RECORD Search WITH [
+RECORD Search WITH {
   (case AS Case) DEFAULT smart case,
   (syntax AS Syntax) DEFAULT regex pattern,
   (subject AS Subject) DEFAULT file name,
@@ -194,15 +194,15 @@ RECORD Search WITH [
   (user AS User) DEFAULT any user,
   (group AS Group) DEFAULT any group,
   (limit AS Limit) DEFAULT all results,
-],
+},
 
 ## What a found file is, as `fd --list-details` shows it.
-RECORD Details WITH [
+RECORD Details WITH {
   path (path AS Text),
   (kind AS File kind),
   size (size AS Natural) bytes,
   modified at (modified AS Instant),
-],
+},
 
 DATA Fd error WITH [
   (path AS Text) does not exist,

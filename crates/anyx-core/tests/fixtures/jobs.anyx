@@ -16,11 +16,11 @@ DATA Metric WITH [error rate, latency, queue depth],
 DATA Alert WITH [
   page (team AS Team) when (metric AS Metric) stays above (limit AS Natural) for (duration AS Duration),
 ],
-RECORD Job WITH [
+RECORD Job WITH {
   runs (schedule AS Schedule),
   (retry AS Retry) DEFAULT never retry,
   alerts (alerts AS List of (Alert)) DEFAULT alerts [],
-],
+},
 
 FUNCTION nightly backup AS Job IS {
   runs ⁽every (sunday) at (2 am),

@@ -38,15 +38,15 @@ data ⁽ANYFIX CALL [
   WORD "WITH", constructors ⁽SQUARE BRACKET ⁽ZERO OR MORE ⁽constructor,
 ] FORMAT [BREAK BEFORE WORD "WITH"],
 
-## `RECORD Range WITH [between (low AS Natural) and (high AS Natural),
-## (order AS Order) DEFAULT newest first]`: a name for the record type
+## `RECORD Range WITH {between (low AS Natural) and (high AS Natural),
+## (order AS Order) DEFAULT newest first}`: a name for the record type
 ## `RECORD { ... }` with these fields, so the same as
 ## `FUNCTION Range AS Type IS RECORD { ... }`. Without `AS` it is a `Type`.
 record ⁽ANYFIX CALL [
   doc ⁽OPTIONAL ⁽LINE STRING,
   public ⁽OPTIONAL ⁽WORD "PUBLIC",
   WORD "RECORD", head, result ⁽OPTIONAL [WORD "AS", signature result],
-  WORD "WITH", fields ⁽SQUARE BRACKET ⁽ZERO OR MORE ⁽field,
+  WORD "WITH", fields ⁽CURLY BRACE ⁽ZERO OR MORE ⁽field,
 ] FORMAT [BREAK BEFORE WORD "WITH"],
 
 ## A field is a head whose every slot names its binder; an unnamed field is
