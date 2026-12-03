@@ -586,6 +586,10 @@ fn local_name(position: usize, name: &str) -> String {
 /// function whose types depend on its arguments only runs specialized,
 /// within an operation.
 fn plain(schema: &Schema, function: &Function) -> Result<bool, Error> {
+    // A `LAMBDA` has no compiled form yet, as the prelude's `_ includes _`.
+    if function.kernel_body.as_ref().is_some_and(has_lambda) {
+        return Ok(false);
+    }
     let mut tys = vec![schema.erased_ty(function, None)?];
     for (position, parameter) in function.parameters.iter().enumerate() {
         if parameter.erased {
@@ -989,6 +993,24 @@ fn record_value(
     } else {
         made
     })
+}
+
+/// Whether a kernel term builds a function value, `LAMBDA _ IS _`.
+fn has_lambda(term: &Term) -> bool {
+    match term {
+        Term::Function { .. } => true,
+        Term::Apply {
+            function,
+            arguments,
+        } => has_lambda(function) || arguments.iter().any(has_lambda),
+        Term::Overloaded { arguments, .. } => arguments.iter().any(has_lambda),
+        Term::List(items) | Term::Fields(items) => items.iter().any(has_lambda),
+        Term::Match { subject, cases } => {
+            has_lambda(subject) || cases.iter().any(|case| has_lambda(&case.result))
+        }
+        Term::Annotated { term, .. } => has_lambda(term),
+        _ => false,
+    }
 }
 
 /// Whether a kernel term names a local.

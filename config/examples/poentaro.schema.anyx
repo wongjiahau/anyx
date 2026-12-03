@@ -20,10 +20,10 @@ RECORD Score WITH {
   ## the score has no problems: every part it names is one of its parts, and
   ## no volume is over 100 percent. Each problem left is reported.
   (checked AS (
-    (wrong part names in (parts) among (parts))₎
-    followed by (wrong part names in (sequence) among (parts))₎
-    followed by (wrong part names in (presets) among (parts))₎
-    followed by (volumes over 100 percent in (parts))
+    (wrong part names in (
+      (part names in all of (parts))₎ joined with (part names in all of (sequence))₎ joined with (part names in all of (presets))
+    ) among (parts))₎
+    joined with (volumes over 100 percent in (parts))
   ) are none) DEFAULT obviously,
 },
 
@@ -149,94 +149,60 @@ DATA Problem WITH [
 ## No problems: `obviously` fits only an empty list of them.
 DATA (problems AS List of (Problem)) are none WITH [obviously AS ([]) are none],
 
-FUNCTION (first AS List of (Problem)) followed by (second AS List of (Problem)) AS List of (Problem)
-  IS ⁽MATCH first WITH [
-    WHEN empty list of (item) THEN second,
-    WHEN list of (item) starting (problem) then (rest) THEN
-      list of (Problem) starting (problem) then ((rest) followed by (second)),
-  ],
-
-## A part is named by its display name or its abbreviation.
-FUNCTION (name AS Text) names (part AS Part) AS Boolean IS ⁽MATCH part WITH [
-  WHEN (display) (kind) with (options) THEN (name) is the same text as (display),
-  WHEN (display) as (abbreviation) (kind) with (options) THEN
-    ((name) is the same text as (display)) or ((name) is the same text as (abbreviation)),
-  WHEN could not convert (text) THEN false,
-],
-
-FUNCTION (name AS Text) names a part in (parts AS List of (Part)) AS Boolean IS ⁽MATCH parts WITH [
-  WHEN empty list of (item) THEN false,
-  WHEN list of (item) starting (part) then (rest) THEN
-    ((name) names (part)) or ((name) names a part in (rest)),
-],
-
-FUNCTION wrong part name (name AS Text) among (parts AS List of (Part)) AS List of (Problem)
-  IS ⁽IF (name) names a part in (parts) THEN [] ELSE [(name) is not a part],
-
+## The names that are no part's, each a problem.
 FUNCTION wrong part names in (names AS List of (Text)) among (parts AS List of (Part)) AS List of (Problem)
-  IS ⁽MATCH names WITH [
-    WHEN empty list of (item) THEN [],
-    WHEN list of (item) starting (name) then (rest) THEN
-      (wrong part name (name) among (parts)) followed by (wrong part names in (rest) among (parts)),
-  ],
+  IS ⁽(names) keeping only (LAMBDA name IS not ((parts) has one where (LAMBDA part IS (names of (part)) includes (name))))₎
+    each as (Problem) by (LAMBDA name IS (name) is not a part),
 
-FUNCTION wrong part names in (lines AS List of (Line choice)) among (parts AS List of (Part)) AS List of (Problem)
-  IS ⁽MATCH lines WITH [
-    WHEN empty list of (item) THEN [],
-    WHEN list of (item) starting ((name) line (number)) then (rest) THEN
-      (wrong part name (name) among (parts)) followed by (wrong part names in (rest) among (parts)),
-  ],
+## A part's names: its display name, and its abbreviation if it has one.
+FUNCTION names of (part AS Part) AS List of (Text) IS ⁽MATCH part WITH [
+  WHEN (display) (kind) with (options) THEN [display],
+  WHEN (display) as (abbreviation) (kind) with (options) THEN [display, abbreviation],
+  WHEN could not convert (text) THEN [],
+],
 
-## A part that follows another, or sings its lyrics, names that one.
-FUNCTION wrong part names in (kind AS Part kind) among (parts AS List of (Part)) AS List of (Problem)
-  IS ⁽MATCH kind WITH [
-    WHEN follow (target) THEN wrong part name (target) among (parts),
-    WHEN lyrics (targets) THEN wrong part names in (targets) among (parts),
-    WHEN other THEN [],
-  ],
+## The parts a part names: the one it follows, or those whose lyrics it sings.
+FUNCTION part names in (part AS Part) AS List of (Text) IS ⁽MATCH part WITH [
+  WHEN (display) (kind) with (options) THEN parts named by (kind),
+  WHEN (display) as (abbreviation) (kind) with (options) THEN parts named by (kind),
+  WHEN could not convert (text) THEN [],
+],
 
-FUNCTION wrong part names in (named AS List of (Part)) among (parts AS List of (Part)) AS List of (Problem)
-  IS ⁽MATCH named WITH [
-    WHEN empty list of (item) THEN [],
-    WHEN list of (item) starting (part) then (rest) THEN (MATCH part WITH [
-      WHEN (display) (kind) with (options) THEN wrong part names in (kind) among (parts),
-      WHEN (display) as (abbreviation) (kind) with (options) THEN
-        wrong part names in (kind) among (parts),
-      WHEN could not convert (text) THEN [],
-    ]) followed by (wrong part names in (rest) among (parts)),
-  ],
+FUNCTION parts named by (kind AS Part kind) AS List of (Text) IS ⁽MATCH kind WITH [
+  WHEN follow (target) THEN [target],
+  WHEN lyrics (targets) THEN targets,
+  WHEN other THEN [],
+],
 
-FUNCTION wrong part names in (entries AS List of (Sequence entry)) among (parts AS List of (Part)) AS List of (Problem)
-  IS ⁽MATCH entries WITH [
-    WHEN empty list of (item) THEN [],
-    WHEN list of (item) starting (entry) then (rest) THEN (MATCH entry WITH [
-      WHEN play (label) THEN [],
-      WHEN play (label) without (named) THEN wrong part names in (named) among (parts),
-      WHEN play (label) with only (named) THEN wrong part names in (named) among (parts),
-      WHEN play (label) with lines (lines) THEN wrong part names in (lines) among (parts),
-      WHEN play (label) with lines (lines) without (named) THEN
-        (wrong part names in (lines) among (parts)) followed by (wrong part names in (named) among (parts)),
-      WHEN play (label) with lines (lines) with only (named) THEN
-        (wrong part names in (lines) among (parts)) followed by (wrong part names in (named) among (parts)),
-    ]) followed by (wrong part names in (rest) among (parts)),
-  ],
+FUNCTION part names in (entry AS Sequence entry) AS List of (Text) IS ⁽MATCH entry WITH [
+  WHEN play (label) THEN [],
+  WHEN play (label) without (named) THEN named,
+  WHEN play (label) with only (named) THEN named,
+  WHEN play (label) with lines (lines) THEN parts chosen in (lines),
+  WHEN play (label) with lines (lines) without (named) THEN (parts chosen in (lines)) joined with (named),
+  WHEN play (label) with lines (lines) with only (named) THEN (parts chosen in (lines)) joined with (named),
+],
 
-FUNCTION wrong part names in (settings AS List of (Preset setting)) among (parts AS List of (Part)) AS List of (Problem)
-  IS ⁽MATCH settings WITH [
-    WHEN empty list of (item) THEN [],
-    WHEN list of (item) starting (setting) then (rest) THEN (MATCH setting WITH [
-      WHEN visible parts (named) THEN wrong part names in (named) among (parts),
-      WHEN soloed parts (named) THEN wrong part names in (named) among (parts),
+FUNCTION part names in (preset AS Preset) AS List of (Text) IS ⁽MATCH preset WITH [
+  WHEN preset (name) with (settings) overriding (metadata) THEN
+    ⁽(settings) each as (List of (Text)) by (LAMBDA setting IS ⁽MATCH setting WITH [
+      WHEN visible parts (named) THEN named,
+      WHEN soloed parts (named) THEN named,
       WHEN notation (notation) THEN [],
-    ]) followed by (wrong part names in (rest) among (parts)),
-  ],
+    ])₎ joined together,
+],
 
-FUNCTION wrong part names in (presets AS List of (Preset)) among (parts AS List of (Part)) AS List of (Problem)
-  IS ⁽MATCH presets WITH [
-    WHEN empty list of (item) THEN [],
-    WHEN list of (item) starting (preset (name) with (settings) overriding (metadata)) then (rest) THEN
-      (wrong part names in (settings) among (parts)) followed by (wrong part names in (rest) among (parts)),
-  ],
+FUNCTION parts chosen in (lines AS List of (Line choice)) AS List of (Text)
+  IS ⁽(lines) each as (Text) by (LAMBDA line IS ⁽MATCH line WITH [WHEN (part) line (number) THEN part]),
+
+FUNCTION part names in all of (parts AS List of (Part)) AS List of (Text)
+  IS ⁽(parts) each as (List of (Text)) by (LAMBDA part IS part names in (part))₎ joined together,
+
+FUNCTION part names in all of (entries AS List of (Sequence entry)) AS List of (Text)
+  IS ⁽(entries) each as (List of (Text)) by (LAMBDA entry IS part names in (entry))₎ joined together,
+
+FUNCTION part names in all of (presets AS List of (Preset)) AS List of (Text)
+  IS ⁽(presets) each as (List of (Text)) by (LAMBDA preset IS part names in (preset))₎ joined together,
 
 FUNCTION (level AS Natural) is at most (limit AS Natural) AS Boolean IS ⁽MATCH level WITH [
   WHEN zero THEN true,
@@ -246,23 +212,17 @@ FUNCTION (level AS Natural) is at most (limit AS Natural) AS Boolean IS ⁽MATCH
   ],
 ],
 
-FUNCTION volumes over (limit AS Natural) percent in (options AS List of (Part option)) AS List of (Problem)
-  IS ⁽MATCH options WITH [
-    WHEN empty list of (item) THEN [],
-    WHEN list of (item) starting (option) then (rest) THEN (MATCH option WITH [
-      WHEN volume (level) percent THEN
-        ⁽IF (level) is at most (limit) THEN [] ELSE [volume (level) percent is over (limit) percent],
-      WHEN other THEN [],
-    ]) followed by (volumes over (limit) percent in (rest)),
-  ],
-
+## Each volume over `limit`, a problem.
 FUNCTION volumes over (limit AS Natural) percent in (parts AS List of (Part)) AS List of (Problem)
-  IS ⁽MATCH parts WITH [
-    WHEN empty list of (item) THEN [],
-    WHEN list of (item) starting (part) then (rest) THEN (MATCH part WITH [
-      WHEN (display) (kind) with (options) THEN volumes over (limit) percent in (options),
-      WHEN (display) as (abbreviation) (kind) with (options) THEN
-        volumes over (limit) percent in (options),
-      WHEN could not convert (text) THEN [],
-    ]) followed by (volumes over (limit) percent in (rest)),
-  ],
+  IS ⁽(parts) each as (List of (Problem)) by (LAMBDA part IS ⁽MATCH part WITH [
+    WHEN (display) (kind) with (options) THEN volumes over (limit) percent among (options),
+    WHEN (display) as (abbreviation) (kind) with (options) THEN volumes over (limit) percent among (options),
+    WHEN could not convert (text) THEN [],
+  ])₎ joined together,
+
+FUNCTION volumes over (limit AS Natural) percent among (options AS List of (Part option)) AS List of (Problem)
+  IS ⁽(options) each as (List of (Problem)) by (LAMBDA option IS ⁽MATCH option WITH [
+    WHEN volume (level) percent THEN
+      ⁽IF (level) is at most (limit) THEN [] ELSE [volume (level) percent is over (limit) percent],
+    WHEN other THEN [],
+  ])₎ joined together,

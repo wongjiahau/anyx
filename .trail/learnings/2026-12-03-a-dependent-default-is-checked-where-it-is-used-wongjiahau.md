@@ -51,3 +51,28 @@ In the code: `crates/anyx-core/src/kernel/record_checking.rs`
   and `[]` compare equal. Tried keeping closed lists as literals in
   evaluation instead: that broke the self-hosted parser, whose list cases
   use the item type a literal doesn't record.
+
+## Decided later: list functions live in the core prelude
+
+- `_ joined with _`, `_ joined together`, `_ each as _ by _`,
+  `_ keeping only _`, `_ has one where _`, `_ all pass _`, and
+  `_ includes _` on `List of (Text)`, in `crates/anyx-core/prelude.anyx`,
+  which every file, config schemas included, uses.
+- `each as (Problem) by (LAMBDA …)` names its result type: an implicit
+  parameter can't be a function type's result.
+
+## Watch out (list functions)
+
+- A generic list function rebuilds with its implicit `item`, never the type
+  a list pattern binds, or it waits on `[ ]` literals.
+- A bare `[ ]` argument doesn't say its item type: a generic call on one
+  needs `([1, 2] AS List of (Natural))`. Typed fields and parameters don't.
+- `₎` groups from the left edge of the whole declaration: start a body that
+  uses it with `IS ⁽`.
+- Termination treats overloads of one name as one group: an overload calling
+  another of its name is refused as unstructured recursion, so the schema
+  names `part names in all of _`, `parts named by _`, `parts chosen in _`.
+- The append is `_ joined with _`, not `_ followed by _`, which
+  `core/self-hosted/parser.anyx` declares for itself.
+- The Rust generator skips functions whose body has a `LAMBDA`: no compiled
+  form yet.

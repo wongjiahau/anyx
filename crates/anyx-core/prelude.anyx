@@ -49,3 +49,63 @@ PUBLIC FUNCTION
     w * 604800000₎ + (d * 86400000)₎ + (h * 3600000)₎ + (m * 60000)₎ + (s * 1000)₎ + ms₎
       milliseconds
   },
+
+## Lists. Each takes the item type from the list, and rebuilds a list with
+## it, not with the one a pattern binds, which a `[ ]` literal doesn't say.
+
+## `[1, 2] joined with [3]` is `[1, 2, 3]`.
+PUBLIC FUNCTION (first AS List of ((| item AS Type |))) joined with (second AS List of (item))
+  AS List of (item) IS ⁽MATCH first WITH [
+    WHEN empty list of (type) THEN second,
+    WHEN list of (type) starting (head) then (rest) THEN
+      list of (item) starting (head) then ((rest) joined with (second)),
+  ],
+
+## `[[1], [2, 3]] joined together` is `[1, 2, 3]`.
+PUBLIC FUNCTION (lists AS List of (List of ((| item AS Type |)))) joined together AS List of (item)
+  IS ⁽MATCH lists WITH [
+    WHEN empty list of (type) THEN empty list of (item),
+    WHEN list of (type) starting (head) then (rest) THEN (head) joined with ((rest) joined together),
+  ],
+
+## `[1, 2] each as (Natural) by (LAMBDA n IS n + 1)` is `[2, 3]`. The
+## result type is written: a function type's result can't be worked out.
+PUBLIC FUNCTION (items AS List of ((| item AS Type |)))
+  each as (result AS Type) by (change AS ((it AS item) TO result)) AS List of (result)
+  IS ⁽MATCH items WITH [
+    WHEN empty list of (type) THEN empty list of (result),
+    WHEN list of (type) starting (head) then (rest) THEN
+      list of (result) starting (change (head)) then ((rest) each as (result) by (change)),
+  ],
+
+## `["a", "b"] keeping only (LAMBDA t IS (t) is the same text as "a")` is
+## `["a"]`.
+PUBLIC FUNCTION (items AS List of ((| item AS Type |))) keeping only (test AS ((it AS item) TO Boolean))
+  AS List of (item) IS ⁽MATCH items WITH [
+    WHEN empty list of (type) THEN empty list of (item),
+    WHEN list of (type) starting (head) then (rest) THEN ⁽IF test (head)
+      THEN list of (item) starting (head) then ((rest) keeping only (test))
+      ELSE (rest) keeping only (test),
+  ],
+
+## Whether some item passes `test`.
+PUBLIC FUNCTION (items AS List of ((| item AS Type |))) has one where (test AS ((it AS item) TO Boolean))
+  AS Boolean IS ⁽MATCH items WITH [
+    WHEN empty list of (type) THEN false,
+    WHEN list of (type) starting (head) then (rest) THEN ⁽IF test (head)
+      THEN true
+      ELSE (rest) has one where (test),
+  ],
+
+## Whether every item passes `test`.
+PUBLIC FUNCTION (items AS List of ((| item AS Type |))) all pass (test AS ((it AS item) TO Boolean))
+  AS Boolean IS ⁽MATCH items WITH [
+    WHEN empty list of (type) THEN true,
+    WHEN list of (type) starting (head) then (rest) THEN ⁽IF test (head)
+      THEN (rest) all pass (test)
+      ELSE false,
+  ],
+
+## `["a", "b"] includes "b"`.
+PUBLIC FUNCTION (texts AS List of (Text)) includes (text AS Text) AS Boolean
+  IS (texts) has one where (LAMBDA other IS (other) is the same text as (text)),
