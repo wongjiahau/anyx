@@ -56,8 +56,11 @@
         record (Part settings) [
             (Part kind),
             (instrument (natural) named ⁽text) is optional,
-            volume (natural) percent₎ defaults to ⁽volume 100 percent,
-            (octaves shifted by ⁽integer) defaults to ⁽octaves shifted by 0,
+            ## Left out: 100 percent and no shift, or, for a part that
+            ## follows another, that part's.
+            volume (natural) percent₎
+                is optional,
+            (octaves shifted by ⁽integer) is optional,
         ],
         variant (Part kind) [notes, chords, percussion, follows ⁽text, lyrics for ⁽text],
         ## A section label, played with every part, without some, or with only some.
