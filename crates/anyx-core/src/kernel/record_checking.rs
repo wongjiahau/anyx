@@ -27,27 +27,9 @@ impl Scope<'_> {
         let mut universe = Value::Type;
         let mut slots = 0;
         for field in fields {
-            if let Some(defaults) = &field.default {
-                if defaults.len() != field.types.len() {
-                    return Err(CheckingError::TypeMismatch);
-                }
-                // A default is in scope of the slots before its field; its
-                // later slots' types see its earlier values.
-                let mut typing = scope.environment.clone();
-                for (position, (slot_type, default)) in field.types.iter().zip(defaults).enumerate()
-                {
-                    let dependent = names_slot_before(slot_type, slots + position);
-                    let slot_type = scope.definitions.evaluate(slot_type, &typing)?;
-                    let checked = scope
-                        .definitions
-                        .try_candidate(|| scope.check_value(default, &slot_type));
-                    if !dependent {
-                        checked?;
-                    }
-                    typing.push(scope.definitions.evaluate(default, &scope.environment)?);
-                }
-            }
-            slots += field.types.len();
+            // The field's types are checked first, so a default is
+            // checked against types whose calls are resolved.
+            let before_field = scope.clone();
             for slot_type in &field.types {
                 if matches!(scope.type_universe(slot_type)?, Value::Kind) {
                     universe = Value::Kind;
@@ -55,6 +37,31 @@ impl Scope<'_> {
                 let slot_type = scope.definitions.evaluate(slot_type, &scope.environment)?;
                 scope.push_parameter(slot_type);
             }
+            if let Some(defaults) = &field.default {
+                if defaults.len() != field.types.len() {
+                    return Err(CheckingError::TypeMismatch);
+                }
+                // A default is in scope of the slots before its field; its
+                // later slots' types see its earlier values.
+                let mut typing = before_field.environment.clone();
+                for (position, (slot_type, default)) in field.types.iter().zip(defaults).enumerate()
+                {
+                    let dependent = names_slot_before(slot_type, slots + position);
+                    let slot_type = before_field.definitions.evaluate(slot_type, &typing)?;
+                    let checked = scope
+                        .definitions
+                        .try_candidate(|| before_field.check_value(default, &slot_type));
+                    if !dependent {
+                        checked?;
+                    }
+                    typing.push(
+                        before_field
+                            .definitions
+                            .evaluate(default, &before_field.environment)?,
+                    );
+                }
+            }
+            slots += field.types.len();
         }
         // Fields may share a name, as overloads do, when an entry can tell
         // them apart: at some slot, both types ground and different.

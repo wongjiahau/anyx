@@ -305,7 +305,7 @@ impl Definitions {
                 if arguments.len() == definition.parameter_count
                     && matches!(
                         arguments[position],
-                        Value::Constructor { .. } | Value::Natural(_)
+                        Value::Constructor { .. } | Value::Natural(_) | Value::List(_)
                     )
                 {
                     return self.evaluate(&definition.body, &arguments);
@@ -438,7 +438,25 @@ impl Definitions {
 
         for (case_index, case) in cases.iter().enumerate() {
             let mut bindings = Vec::new();
-            match self.match_pattern(&case.pattern, &subject, &mut bindings) {
+            let mut unknown = Vec::new();
+            let mut matched =
+                self.match_pattern(&case.pattern, &subject, &mut bindings, &mut unknown);
+            // A `[ ]` literal's item type isn't known: the case is taken
+            // only if its result doesn't use it.
+            if matches!(matched, PatternMatch::Matched)
+                && unknown.iter().any(|position| {
+                    let index = bindings.len() - 1 - position;
+                    super::implicit::reindex(
+                        &case.result,
+                        &|local| (local != index).then_some(local),
+                        0,
+                    )
+                    .is_none()
+                })
+            {
+                matched = PatternMatch::Blocked;
+            }
+            match matched {
                 PatternMatch::Matched => {
                     let mut environment = environment.to_vec();
                     environment.extend(bindings);
@@ -484,6 +502,7 @@ impl Definitions {
         pattern: &Pattern,
         subject: &Value,
         bindings: &mut Environment,
+        unknown: &mut Vec<usize>,
     ) -> PatternMatch {
         match pattern {
             Pattern::Binding => {
@@ -498,12 +517,33 @@ impl Definitions {
                 Value::Constructor { global, arguments }
                     if candidates.contains(&global.name) && patterns.len() == arguments.len() =>
                 {
-                    self.match_all(patterns.iter().zip(arguments), bindings)
+                    self.match_all(patterns.iter().zip(arguments), bindings, unknown)
                 }
                 Value::Neutral(_) => PatternMatch::Blocked,
-                // A `[ ]` literal doesn't say its item type, which the list
-                // constructors take, so it isn't taken apart: the match waits.
-                Value::List(_) => PatternMatch::Blocked,
+                // A `[ ]` literal is taken apart as the list constructors,
+                // though it doesn't say the item type they take: that
+                // pattern must be a binding, which the case can't use.
+                Value::List(elements) => {
+                    let (constructor, rest) = match elements.split_first() {
+                        None => (super::EMPTY_LIST, Vec::new()),
+                        Some((first, rest)) => (
+                            super::LIST_CELL,
+                            vec![first.clone(), Value::List(rest.to_vec())],
+                        ),
+                    };
+                    if !candidates.iter().any(|candidate| candidate == constructor) {
+                        return PatternMatch::Mismatched;
+                    }
+                    let Some((Pattern::Binding, patterns)) = patterns.split_first() else {
+                        return PatternMatch::Blocked;
+                    };
+                    if patterns.len() != rest.len() {
+                        return PatternMatch::Mismatched;
+                    }
+                    unknown.push(bindings.len());
+                    bindings.push(Value::Type);
+                    self.match_all(patterns.iter().zip(&rest), bindings, unknown)
+                }
                 _ => PatternMatch::Mismatched,
             },
             Pattern::Record { id, entries, .. } => match subject {
@@ -519,7 +559,11 @@ impl Definitions {
                     else {
                         return PatternMatch::Mismatched;
                     };
-                    self.match_all(Pattern::record_patterns(entries).zip(arguments), bindings)
+                    self.match_all(
+                        Pattern::record_patterns(entries).zip(arguments),
+                        bindings,
+                        unknown,
+                    )
                 }
                 Value::Neutral(_) => PatternMatch::Blocked,
                 _ => PatternMatch::Mismatched,
@@ -531,10 +575,11 @@ impl Definitions {
         &self,
         pairs: impl Iterator<Item = (&'a Pattern, &'a Value)>,
         bindings: &mut Environment,
+        unknown: &mut Vec<usize>,
     ) -> PatternMatch {
         let mut result = PatternMatch::Matched;
         for (pattern, argument) in pairs {
-            match self.match_pattern(pattern, argument, bindings) {
+            match self.match_pattern(pattern, argument, bindings, unknown) {
                 PatternMatch::Matched => {}
                 PatternMatch::Mismatched => return PatternMatch::Mismatched,
                 PatternMatch::Blocked => result = PatternMatch::Blocked,

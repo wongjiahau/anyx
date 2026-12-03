@@ -16,6 +16,15 @@ RECORD Score WITH {
   score (score AS Text) DEFAULT score "",
   ## Text the converter from the old syntax kept because it could not read it.
   could not convert (unconverted AS List of (Text)) DEFAULT could not convert [],
+  ## Never written: the checker fills it in, and `obviously` fits only when
+  ## every part the score names is one of its parts, and no volume is over
+  ## 100 percent.
+  (checked AS (
+    ((parts) name only parts in (parts))₎
+    and ((sequence) name only parts in (parts))₎
+    and ((presets) name only parts in (parts))₎
+    and ((parts) keep volumes at most 100)
+  ) holds) DEFAULT obviously,
 },
 
 ## ── metadata ─────────────────────────────────────────────────────────────
@@ -128,3 +137,115 @@ DATA Sequence entry WITH [
 
 ## `"w" line 2`: a part and the number of the line it plays.
 DATA Line choice WITH [(part AS Text) line (line AS Natural)],
+
+## ── constraints ──────────────────────────────────────────────────────────
+
+## A condition that is true: `obviously` fits only a condition that works
+## out to `true`.
+DATA (condition AS Boolean) holds WITH [obviously AS (true) holds],
+
+## A part is named by its display name or its abbreviation.
+FUNCTION (name AS Text) names (part AS Part) AS Boolean IS ⁽MATCH part WITH [
+  WHEN (display) (kind) with (options) THEN (name) is the same text as (display),
+  WHEN (display) as (abbreviation) (kind) with (options) THEN
+    ((name) is the same text as (display)) or ((name) is the same text as (abbreviation)),
+  WHEN could not convert (text) THEN false,
+],
+
+FUNCTION (name AS Text) names a part in (parts AS List of (Part)) AS Boolean IS ⁽MATCH parts WITH [
+  WHEN empty list of (item) THEN false,
+  WHEN list of (item) starting (part) then (rest) THEN
+    ((name) names (part)) or ((name) names a part in (rest)),
+],
+
+FUNCTION (names AS List of (Text)) name only parts in (parts AS List of (Part)) AS Boolean
+  IS ⁽MATCH names WITH [
+    WHEN empty list of (item) THEN true,
+    WHEN list of (item) starting (name) then (rest) THEN
+      ((name) names a part in (parts)) and ((rest) name only parts in (parts)),
+  ],
+
+FUNCTION (lines AS List of (Line choice)) name only parts in (parts AS List of (Part)) AS Boolean
+  IS ⁽MATCH lines WITH [
+    WHEN empty list of (item) THEN true,
+    WHEN list of (item) starting ((name) line (number)) then (rest) THEN
+      ((name) names a part in (parts)) and ((rest) name only parts in (parts)),
+  ],
+
+## A part that follows another, or sings its lyrics, names that one.
+FUNCTION (kind AS Part kind) names only parts in (parts AS List of (Part)) AS Boolean
+  IS ⁽MATCH kind WITH [
+    WHEN follow (target) THEN (target) names a part in (parts),
+    WHEN lyrics (targets) THEN (targets) name only parts in (parts),
+    WHEN other THEN true,
+  ],
+
+FUNCTION (named AS List of (Part)) name only parts in (parts AS List of (Part)) AS Boolean
+  IS ⁽MATCH named WITH [
+    WHEN empty list of (item) THEN true,
+    WHEN list of (item) starting (part) then (rest) THEN (MATCH part WITH [
+      WHEN (display) (kind) with (options) THEN (kind) names only parts in (parts),
+      WHEN (display) as (abbreviation) (kind) with (options) THEN (kind) names only parts in (parts),
+      WHEN could not convert (text) THEN true,
+    ]) and ((rest) name only parts in (parts)),
+  ],
+
+FUNCTION (entries AS List of (Sequence entry)) name only parts in (parts AS List of (Part)) AS Boolean
+  IS ⁽MATCH entries WITH [
+    WHEN empty list of (item) THEN true,
+    WHEN list of (item) starting (entry) then (rest) THEN (MATCH entry WITH [
+      WHEN play (label) THEN true,
+      WHEN play (label) without (named) THEN (named) name only parts in (parts),
+      WHEN play (label) with only (named) THEN (named) name only parts in (parts),
+      WHEN play (label) with lines (lines) THEN (lines) name only parts in (parts),
+      WHEN play (label) with lines (lines) without (named) THEN
+        ((lines) name only parts in (parts)) and ((named) name only parts in (parts)),
+      WHEN play (label) with lines (lines) with only (named) THEN
+        ((lines) name only parts in (parts)) and ((named) name only parts in (parts)),
+    ]) and ((rest) name only parts in (parts)),
+  ],
+
+FUNCTION (settings AS List of (Preset setting)) name only parts in (parts AS List of (Part)) AS Boolean
+  IS ⁽MATCH settings WITH [
+    WHEN empty list of (item) THEN true,
+    WHEN list of (item) starting (setting) then (rest) THEN (MATCH setting WITH [
+      WHEN visible parts (named) THEN (named) name only parts in (parts),
+      WHEN soloed parts (named) THEN (named) name only parts in (parts),
+      WHEN notation (notation) THEN true,
+    ]) and ((rest) name only parts in (parts)),
+  ],
+
+FUNCTION (presets AS List of (Preset)) name only parts in (parts AS List of (Part)) AS Boolean
+  IS ⁽MATCH presets WITH [
+    WHEN empty list of (item) THEN true,
+    WHEN list of (item) starting (preset (name) with (settings) overriding (metadata)) then (rest) THEN
+      ((settings) name only parts in (parts)) and ((rest) name only parts in (parts)),
+  ],
+
+FUNCTION (level AS Natural) is at most (limit AS Natural) AS Boolean IS ⁽MATCH level WITH [
+  WHEN zero THEN true,
+  WHEN successor of (smaller level) THEN ⁽MATCH limit WITH [
+    WHEN zero THEN false,
+    WHEN successor of (smaller limit) THEN (smaller level) is at most (smaller limit),
+  ],
+],
+
+FUNCTION (options AS List of (Part option)) keep volumes at most (limit AS Natural) AS Boolean
+  IS ⁽MATCH options WITH [
+    WHEN empty list of (item) THEN true,
+    WHEN list of (item) starting (option) then (rest) THEN (MATCH option WITH [
+      WHEN volume (level) percent THEN (level) is at most (limit),
+      WHEN other THEN true,
+    ]) and ((rest) keep volumes at most (limit)),
+  ],
+
+FUNCTION (parts AS List of (Part)) keep volumes at most (limit AS Natural) AS Boolean
+  IS ⁽MATCH parts WITH [
+    WHEN empty list of (item) THEN true,
+    WHEN list of (item) starting (part) then (rest) THEN (MATCH part WITH [
+      WHEN (display) (kind) with (options) THEN (options) keep volumes at most (limit),
+      WHEN (display) as (abbreviation) (kind) with (options) THEN
+        (options) keep volumes at most (limit),
+      WHEN could not convert (text) THEN true,
+    ]) and ((rest) keep volumes at most (limit)),
+  ],

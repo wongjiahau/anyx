@@ -219,3 +219,28 @@ fn a_list_literal_checks_each_element() {
     assert!(check("FUNCTION wrong AS List of (Text) IS [\"src\", 3],").is_err());
     assert!(check("FUNCTION wrong AS Text IS [\"src\"],").is_err());
 }
+
+/// A `MATCH` takes a `[ ]` literal apart as the list constructors, when
+/// the case doesn't use the item type the literal leaves unsaid.
+#[test]
+fn a_match_takes_a_list_literal_apart() {
+    let length = "FUNCTION length of (items AS List of (Natural)) AS Natural IS ⁽MATCH items WITH [
+        WHEN empty list of (item) THEN 0,
+        WHEN list of (item) starting (first) then (rest) THEN (length of (rest)) plus (1),
+    ],";
+    assert_eq!(
+        body(
+            &format!("{length} FUNCTION three AS Natural IS length of [4, 5, 6],"),
+            "three"
+        ),
+        Term::Natural(3)
+    );
+    // A case that uses the item type waits.
+    let rebuilt =
+        "FUNCTION again (items AS List of (Natural)) AS List of (Natural) IS ⁽MATCH items WITH [
+        WHEN empty list of (item) THEN empty list of (item),
+        WHEN list of (item) starting (first) then (rest) THEN items,
+    ],
+    FUNCTION none AS List of (Natural) IS again [],";
+    assert!(matches!(body(rebuilt, "none"), Term::Match { .. }));
+}

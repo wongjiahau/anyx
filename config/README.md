@@ -63,11 +63,29 @@ Abbreviations, labels and instruments become text, as open sets of values.
 Settings that may be left out are lists, so a preset overrides metadata with
 the same settings.
 
+## Constraints
+
+A schema states a rule between values as a field the file never writes:
+
+```anyx
+DATA (condition AS Boolean) holds WITH [obviously AS (true) holds],
+
+RECORD Score WITH {
+  parts (parts AS List of (Part)) DEFAULT parts [],
+  sequence (sequence AS List of (Sequence entry)) DEFAULT sequence [],
+  (checked AS ((sequence) name only parts in (parts)) holds) DEFAULT obviously,
+},
+```
+
+The field's type depends on the values before it, so its default is checked
+against each file: `obviously` fits only when the condition works out to
+`true`. The Poentaro schema checks that the sequence, the presets and the
+parts name only declared parts, by display name or abbreviation, and that no
+volume is over 100 percent.
+
 ## Not yet
 
-- Constraints between values, such as a sequence naming only declared parts
-  or a volume up to 100. A `DEFAULT` is checked once, where it is declared,
-  so a proof by evaluation that depends on an earlier field can't be its
-  default; and the core has no equality of `Text`.
-- Where in a file a type error is: the kernel reports the whole value.
+- Where in a file a type error is: the kernel reports the whole value, and a
+  broken constraint says only that the hidden field doesn't hold, not which
+  name is wrong.
 - Optional fields with no default: `title` defaults to `""`.
