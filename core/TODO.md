@@ -737,6 +737,63 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
     - Both forms lower to the existing function and application terms.
       The kernel checks the resulting types and termination as usual.
 
+## anyx config, found porting Poentaro
+
+Porting Poentaro's scores, such as `choir/和聲緣.poentaro`, to
+`config/examples/poentaro.schema.anyx` found these. Worst first in each
+group.
+
+### Performance
+
+51. Compute `_ is at most _` on `Natural` literals, as `+` is, and as Lean's
+    kernel computes `Nat` on big integers while agreeing with zero and
+    successor. Move it into the prelude, and drop the Poentaro schema's own
+    recursion. Today `volume 80 percent` recurses about 80 levels deep, so
+    the config tests and `anyx-config` need a 256 MB stack.
+52. Then measure again. Walking a list recurses once per item; evaluate it
+    without growing the stack, and drop the 256 MB stack when nothing needs
+    it.
+
+### Typed Rust from a schema
+
+53. Generate `read (source) -> Result<Score, Vec<Problem>>`: it embeds the
+    schema and the checker, so constraints only a dependent type states
+    still hold, with the same messages as `anyx-config`. Then it turns the
+    checked value into the generated types. Compiling the constraints to
+    Rust may come later, as a speed-up tested to agree with the checker.
+54. For a config, the generator skips the constraint functions instead of
+    stopping at them, leaves out a hidden field such as `checked`, and
+    leaves out the RPC parts (`trait Server`, `handle_request`).
+55. Variant names written in the schema: `"Tenor" as "T" (notes) with
+    [...]` became `AsWith`. Name it in the schema, as Poentaro's grammar
+    does with `abbreviated:`.
+56. Compile `LAMBDA`. The generator skips functions whose body has one.
+
+### Error messages
+
+57. A constraint's problem points at the mistake, such as `"Tenro"` in
+    `visible parts ["Tenro"]`, not at the whole file.
+58. A value of the wrong type says what fits: "`row height` takes a
+    `Natural`, but `"15"` is `Text`", at the `"15"`, instead of
+    "expression does not have the expected type".
+59. An unknown name suggests the nearest one that fits: `subtitel _`, did
+    you mean `subtitle _`?
+
+### The Poentaro schema
+
+60. `sound chimera soprano` replaces `program (number)` and `voice (name)`:
+    a sound is named, never a General MIDI number.
+61. Update Poentaro PR #201 to this schema.
+
+### The core
+
+62. A config file's top-level record without braces.
+63. `_ each as _ by _` works out its result type, so `each as (Problem)`
+    need not name it.
+64. Termination for a parser, which recurses on what's left of its input,
+    not a structural part of it: fuel, or well-founded recursion, a new
+    core construct that needs approval.
+
 ## Later
 
 - Goal: model a Poentaro score in the core. The file's structure
@@ -748,7 +805,6 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
   AS Part IS ...`: flatten the `Part` constructors, and pick one of
   an optional `AS` on a function without parameters (preferred), `LET`
   scoping, or declaration macros (these need a hygiene exception).
-- Discuss: performance.
 - Discuss: traits or type classes, or first-order ML modules with
   dictionary passing.
 
