@@ -142,7 +142,6 @@ fn a_type_application_tells_overloads_apart() {
 #[test]
 fn a_pattern_finds_its_constructor_in_the_type_matched() {
     let source = "
-        DATA Boolean WITH [true, false],
         FUNCTION warm (colour AS Colour) AS Boolean
           IS (MATCH colour WITH [WHEN red THEN true, WHEN green THEN false]),
         FUNCTION lit (light AS Light) AS Boolean

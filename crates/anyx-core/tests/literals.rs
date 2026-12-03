@@ -85,6 +85,42 @@ fn arithmetic_on_literals_computes_by_peeling() {
     );
 }
 
+/// `_ is the same text as _` compares two literals character for character,
+/// and waits on an unknown one.
+#[test]
+fn text_equality_computes_on_literals() {
+    let constructor = |name: &str| {
+        Term::Global(anyx_core::kernel::Global {
+            name: name.into(),
+            kind: anyx_core::lowering::GlobalKind::Constructor,
+        })
+    };
+    assert_eq!(
+        body(
+            r#"FUNCTION same AS Boolean IS "S1" is the same text as "S1","#,
+            "same"
+        ),
+        constructor("true")
+    );
+    assert_eq!(
+        body(
+            r#"FUNCTION different AS Boolean IS "S1" is the same text as "S2","#,
+            "different"
+        ),
+        constructor("false")
+    );
+    // Composed é and e with a combining accent are different texts.
+    assert_eq!(
+        body(
+            "FUNCTION accents AS Boolean IS \"\u{e9}\" is the same text as \"e\u{301}\",",
+            "accents"
+        ),
+        constructor("false")
+    );
+    check(r#"FUNCTION waits (name AS Text) AS Boolean IS (name) is the same text as "S1","#)
+        .unwrap();
+}
+
 #[test]
 fn a_match_peels_a_literal() {
     assert_eq!(

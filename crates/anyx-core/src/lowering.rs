@@ -791,7 +791,10 @@ impl<'source> Resolver<'source> {
         for data in kernel::BUILT_IN {
             self.globals.insert(data, GlobalKind::Data);
         }
-        for function in kernel::ARITHMETIC {
+        for function in kernel::ARITHMETIC
+            .into_iter()
+            .chain([kernel::TEXT_EQUALITY])
+        {
             self.globals.insert(function, GlobalKind::Function);
         }
         for (constructor, data) in [
@@ -799,6 +802,8 @@ impl<'source> Resolver<'source> {
             (kernel::SUCCESSOR, kernel::NATURAL),
             (kernel::EMPTY_LIST, kernel::LIST),
             (kernel::LIST_CELL, kernel::LIST),
+            (kernel::TRUE, kernel::BOOLEAN),
+            (kernel::FALSE, kernel::BOOLEAN),
         ] {
             self.globals.insert(constructor, GlobalKind::Constructor);
             self.constructor_data.insert(constructor, data);

@@ -342,7 +342,6 @@ fn kernel_document(source: &str) -> Document {
 }
 
 const MATCH_DATA: &str = "
-    DATA Boolean AS Type WITH [false AS Boolean, true AS Boolean],
     DATA Empty AS Type WITH [],
     DATA Package AS Kind WITH [
         pack (element AS Type) value (value AS element) AS Package,

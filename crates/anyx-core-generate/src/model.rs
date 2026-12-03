@@ -592,6 +592,35 @@ pub(crate) fn build(
         schema.datas[data].opaque_fields = opaque_fields;
     }
 
+    // The kernel's own `Boolean`, which no file declares.
+    let boolean = schema.datas.len();
+    schema
+        .data_index
+        .insert(kernel::BOOLEAN.to_owned(), boolean);
+    for (position, name) in [kernel::TRUE, kernel::FALSE].into_iter().enumerate() {
+        schema
+            .constructor_index
+            .insert(name.to_owned(), (boolean, position));
+    }
+    schema.datas.push(Data {
+        name: kernel::BOOLEAN.to_owned(),
+        generics: Vec::new(),
+        generic_positions: Vec::new(),
+        indexed: false,
+        opaque: false,
+        record: false,
+        constructors: [kernel::TRUE, kernel::FALSE]
+            .map(|name| Constructor {
+                name: name.to_owned(),
+                written: name.to_owned(),
+                data: kernel::BOOLEAN.to_owned(),
+                binders: Vec::new(),
+                result_arguments: Vec::new(),
+            })
+            .into(),
+        opaque_fields: Vec::new(),
+    });
+
     for (data, constructor, record_type, names) in records {
         let mut binders = Vec::new();
         let mut scope = Vec::new();

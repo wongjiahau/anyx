@@ -254,13 +254,21 @@ pub const NATURAL: &str = "Natural";
 pub const INTEGER: &str = "Integer";
 /// The built-in `Text`, the type of text literals.
 pub const TEXT: &str = "Text";
+/// The built-in `Boolean`, the type of what `_ is the same text as _` says.
+pub const BOOLEAN: &str = "Boolean";
+pub const TRUE: &str = "true";
+pub const FALSE: &str = "false";
+/// Whether two texts are the same, character for character, computed when
+/// both are literals. A built-in can't be overloaded, so it doesn't take
+/// the name `_ is _`, which files declare for their own types.
+pub const TEXT_EQUALITY: &str = "_ is the same text as _";
 /// The built-in `List of _`, the type of `[ ]` literals.
 pub const LIST: &str = "List of _";
 pub const EMPTY_LIST: &str = "empty list of _";
 pub const LIST_CELL: &str = "list of _ starting _ then _";
 
 /// The types the kernel declares before every document.
-pub const BUILT_IN: [&str; 4] = [NATURAL, INTEGER, TEXT, LIST];
+pub const BUILT_IN: [&str; 5] = [NATURAL, INTEGER, TEXT, LIST, BOOLEAN];
 
 /// The kernel's own declarations, checked before every document.
 ///
@@ -268,6 +276,8 @@ pub const BUILT_IN: [&str; 4] = [NATURAL, INTEGER, TEXT, LIST];
 ///   matched on.
 /// - `Natural` and `List of _` are ordinary data types whose literals stand
 ///   for constructors.
+/// - `Boolean` is an ordinary data type, `true` or `false`, which
+///   `_ is the same text as _` answers in.
 pub fn built_in_declarations() -> Vec<Declaration> {
     let data = |name: &str| Global {
         name: name.to_owned(),
@@ -323,7 +333,35 @@ pub fn built_in_declarations() -> Vec<Declaration> {
             ],
         },
     ];
+    let boolean = || {
+        Term::Global(Global {
+            name: BOOLEAN.to_owned(),
+            kind: GlobalKind::Data,
+        })
+    };
+    declarations.push(Declaration::Data {
+        signature: Signature {
+            name: BOOLEAN.to_owned(),
+            parameter_types: Vec::new(),
+            result: Term::Type,
+        },
+        constructors: [TRUE, FALSE]
+            .map(|name| Signature {
+                name: name.to_owned(),
+                parameter_types: Vec::new(),
+                result: boolean(),
+            })
+            .to_vec(),
+    });
     declarations.extend(arithmetic);
+    let text = || Term::Global(data(TEXT));
+    declarations.push(Declaration::Served {
+        signature: Signature {
+            name: TEXT_EQUALITY.to_owned(),
+            parameter_types: vec![text(), text()],
+            result: boolean(),
+        },
+    });
     declarations
 }
 pub const ZERO: &str = "zero";

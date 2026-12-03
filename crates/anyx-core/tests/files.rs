@@ -169,9 +169,9 @@ fn every_file_uses_the_prelude() {
         )]),
         Ok(())
     );
-    let error = check(&[("main.anyx", "DATA Boolean WITH [yes, no],")]).unwrap_err();
+    let error = check(&[("main.anyx", "DATA Duration WITH [yes, no],")]).unwrap_err();
     assert!(
-        error.contains("duplicate declaration of `Boolean`, which `prelude.anyx` declares"),
+        error.contains("duplicate declaration of `Duration`, which `prelude.anyx` declares"),
         "{error}"
     );
 }

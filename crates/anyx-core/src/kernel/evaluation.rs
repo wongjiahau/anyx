@@ -280,6 +280,24 @@ impl Definitions {
                 .map(Value::Natural)
                 .ok_or(EvaluationError::NaturalOverflow);
         }
+        // Text equality on two literals; with an unknown argument it waits.
+        if global.kind == GlobalKind::Function
+            && global.name == super::TEXT_EQUALITY
+            && let [Value::Text(left), Value::Text(right)] = arguments.as_slice()
+        {
+            let answer = if left == right {
+                super::TRUE
+            } else {
+                super::FALSE
+            };
+            return Ok(Value::constructor(
+                Global {
+                    name: answer.to_owned(),
+                    kind: GlobalKind::Constructor,
+                },
+                Vec::new(),
+            ));
+        }
         if global.kind == GlobalKind::Function
             && let Some(definition) = self.0.get(&global.name)
         {
