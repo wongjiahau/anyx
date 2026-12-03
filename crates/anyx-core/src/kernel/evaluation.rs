@@ -647,7 +647,14 @@ impl Definitions {
                 body: self.read_back_closure(closure, depth)?,
             },
             Value::Constructor { global, arguments } => {
-                self.read_back_application(Term::Global(global.clone()), arguments, depth)?
+                let term =
+                    self.read_back_application(Term::Global(global.clone()), arguments, depth)?;
+                // A closed list reads back as a literal, so `empty list of
+                // (item)` and `[]` compare equal.
+                match super::list_items(&term) {
+                    Some(items) => Term::List(items.into_iter().cloned().collect()),
+                    None => term,
+                }
             }
             Value::Neutral(neutral) => self.read_back_neutral(neutral, depth)?,
             Value::List(elements) => Term::List(self.read_back_values(elements, depth)?),

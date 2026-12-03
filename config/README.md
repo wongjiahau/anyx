@@ -65,27 +65,34 @@ the same settings.
 
 ## Constraints
 
-A schema states a rule between values as a field the file never writes:
+A schema states a rule between values as a field the file never writes. The
+rule lists what is wrong, each problem a constructor that reads as its
+message:
 
 ```anyx
-DATA (condition AS Boolean) holds WITH [obviously AS (true) holds],
+DATA Problem WITH [(name AS Text) is not a part],
+DATA (problems AS List of (Problem)) are none WITH [obviously AS ([]) are none],
 
 RECORD Score WITH {
   parts (parts AS List of (Part)) DEFAULT parts [],
   sequence (sequence AS List of (Sequence entry)) DEFAULT sequence [],
-  (checked AS ((sequence) name only parts in (parts)) holds) DEFAULT obviously,
+  (checked AS (wrong part names in (sequence) among (parts)) are none) DEFAULT obviously,
 },
 ```
 
 The field's type depends on the values before it, so its default is checked
-against each file: `obviously` fits only when the condition works out to
-`true`. The Poentaro schema checks that the sequence, the presets and the
-parts name only declared parts, by display name or abbreviation, and that no
-volume is over 100 percent.
+against each file: `obviously` fits only when no problem is left. Otherwise
+each one is reported as written:
+
+```
+score.anyx:1:1: "X" is not a part
+```
+
+The Poentaro schema checks that the sequence, the presets and the parts name
+only declared parts, by display name or abbreviation, and that no volume is
+over 100 percent.
 
 ## Not yet
 
-- Where in a file a type error is: the kernel reports the whole value, and a
-  broken constraint says only that the hidden field doesn't hold, not which
-  name is wrong.
+- Where in a file a type error is: the kernel reports the whole value.
 - Optional fields with no default: `title` defaults to `""`.

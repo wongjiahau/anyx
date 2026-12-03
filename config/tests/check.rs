@@ -151,11 +151,11 @@ fn a_schema_has_one_root() {
 }
 
 /// The schema's hidden field: every part the score names is one of its
-/// parts, by display name or abbreviation, and no volume is over 100.
+/// parts, by display name or abbreviation, and no volume is over 100. Each
+/// problem is reported as the schema writes it.
 #[test]
 fn a_score_names_only_its_own_parts() {
     deep(|| {
-        let broken = "score.anyx:1:1: the field `_` is left out, and its `DEFAULT` doesn't have its type for the fields before it: write the field, or change those fields";
         let parts = r#"parts ["Soprano" as "S" (notes), "Alto" (follow "S")]"#;
         let fine = [
             format!(r#"{{ {parts}, sequence [play "Verse" without ["Alto"]] }}"#),
@@ -165,16 +165,35 @@ fn a_score_names_only_its_own_parts() {
         for source in fine {
             assert_eq!(messages(&source), Vec::<String>::new(), "{source}");
         }
+        let at = |message: &str| format!("score.anyx:1:1: {message}");
         let wrong = [
-            format!(r#"{{ {parts}, sequence [play "Verse" without ["X"]] }}"#),
-            format!(r#"{{ {parts}, sequence [play "Verse" with lines ["X" line 2]] }}"#),
-            format!(r#"{{ {parts}, presets [preset "Basses" with [visible parts ["B"]]] }}"#),
-            r#"{ parts ["Alto" (follow "S")] }"#.to_owned(),
-            r#"{ parts ["Words" (lyrics ["S"])] }"#.to_owned(),
-            r#"{ parts ["Loud" (notes) with [volume 101 percent]] }"#.to_owned(),
+            (
+                format!(r#"{{ {parts}, sequence [play "Verse" without ["X", "Y"]] }}"#),
+                vec![at(r#""X" is not a part"#), at(r#""Y" is not a part"#)],
+            ),
+            (
+                format!(r#"{{ {parts}, sequence [play "Verse" with lines ["X" line 2]] }}"#),
+                vec![at(r#""X" is not a part"#)],
+            ),
+            (
+                format!(r#"{{ {parts}, presets [preset "Basses" with [visible parts ["B"]]] }}"#),
+                vec![at(r#""B" is not a part"#)],
+            ),
+            (
+                r#"{ parts ["Alto" (follow "S")] }"#.to_owned(),
+                vec![at(r#""S" is not a part"#)],
+            ),
+            (
+                r#"{ parts ["Words" (lyrics ["S"])] }"#.to_owned(),
+                vec![at(r#""S" is not a part"#)],
+            ),
+            (
+                r#"{ parts ["Loud" (notes) with [volume 101 percent]] }"#.to_owned(),
+                vec![at("volume 101 percent is over 100 percent")],
+            ),
         ];
-        for source in wrong {
-            assert_eq!(messages(&source), [broken], "{source}");
+        for (source, expected) in wrong {
+            assert_eq!(messages(&source), expected, "{source}");
         }
     });
 }

@@ -73,8 +73,9 @@ pub enum CheckingError {
     /// A record's default names a local outside the record.
     DefaultNamesOuterLocal,
     /// A field left out takes its default, whose type, worked out from the
-    /// fields before it, the default doesn't have.
-    DefaultDoesNotHold(String),
+    /// fields before it, the default doesn't have. Each message is a
+    /// problem the type states, or else says which field and type.
+    DefaultDoesNotHold(Vec<String>),
     /// Two fields share a name and nothing tells their types apart.
     FieldsClash(String),
     /// A `{ }` value with no record type expected and none of its own.
@@ -188,10 +189,7 @@ impl fmt::Display for CheckingError {
                 formatter,
                 "a field's `DEFAULT` can name only the fields before it"
             ),
-            Self::DefaultDoesNotHold(field) => write!(
-                formatter,
-                "{field} is left out, and its `DEFAULT` doesn't have its type for the fields before it: write the field, or change those fields"
-            ),
+            Self::DefaultDoesNotHold(problems) => write!(formatter, "{}", problems.join("; ")),
             Self::FieldsClash(name) => write!(
                 formatter,
                 "two fields are `{name}`, so they must take different types at some slot, each with no variable, for an entry to tell which it fills"

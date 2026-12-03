@@ -147,11 +147,22 @@ impl Scope<'_> {
                         let slot_type = self.definitions.evaluate(slot_type, &typing)?;
                         let value = self.definitions.evaluate(default, &before)?;
                         let written = self.definitions.read_back(&value, depth)?;
-                        self.definitions
+                        if self
+                            .definitions
                             .try_candidate(|| self.check_value(&written, &slot_type))
-                            .map_err(|_| {
-                                CheckingError::DefaultDoesNotHold(field_text(&field.name))
-                            })?;
+                            .is_err()
+                        {
+                            let expected = self.definitions.read_back(&slot_type, depth)?;
+                            return Err(CheckingError::DefaultDoesNotHold(
+                                stated_problems(&expected).unwrap_or_else(|| {
+                                    vec![format!(
+                                        "{} is left out, and its `DEFAULT` doesn't fit `{}`",
+                                        field_text(&field.name),
+                                        super::super::written(&expected)
+                                    )]
+                                }),
+                            ));
+                        }
                         typing.push(value);
                     }
                     for default in defaults {
@@ -326,4 +337,17 @@ impl Scope<'_> {
 fn names_slot_before(slot_type: &super::super::Term, slots: usize) -> bool {
     super::super::implicit::reindex(slot_type, &|index| (index >= slots).then_some(index), 0)
         .is_none()
+}
+
+/// A type that states its problems, as `["X" is not a part] are none`: one
+/// argument, a list, whose items are written as the messages.
+fn stated_problems(expected: &super::super::Term) -> Option<Vec<String>> {
+    let super::super::Term::Apply { arguments, .. } = expected else {
+        return None;
+    };
+    let [argument] = arguments.as_slice() else {
+        return None;
+    };
+    let items = super::super::list_items(argument)?;
+    (!items.is_empty()).then(|| items.into_iter().map(super::super::written).collect())
 }

@@ -39,3 +39,15 @@ In the code: `crates/anyx-core/src/kernel/record_checking.rs`
 `CheckingError::DefaultDoesNotHold`, `kernel::TEXT_EQUALITY`,
 `evaluation.rs` `match_pattern` (`unknown`), and
 `config/examples/poentaro.schema.anyx` (the constraints section).
+
+## Decided later: a constraint's messages are its problems
+
+- A constraint's type is `(problems) are none`, with
+  `obviously AS ([]) are none`. When it fails, the kernel reports each item
+  of the worked-out list, written as anyx (`"X" is not a part`): the schema
+  author picks the words by naming constructors. Any other failing dependent
+  default reports its field and the type it doesn't fit.
+- A closed list reads back as a `[ ]` literal, so `empty list of (item)`
+  and `[]` compare equal. Tried keeping closed lists as literals in
+  evaluation instead: that broke the self-hosted parser, whose list cases
+  use the item type a literal doesn't record.

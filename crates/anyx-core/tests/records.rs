@@ -129,7 +129,7 @@ fn a_default_may_name_an_earlier_field() {
          },";
     check(&format!("{pair} FUNCTION none AS Pair IS {{ length 0 }},")).unwrap();
     let error = check_error(&format!("{pair} FUNCTION two AS Pair IS {{ length 2 }},"));
-    assert!(error.contains("`DEFAULT` doesn't have its type"), "{error}");
+    assert!(error.contains("`DEFAULT` doesn't fit `Vector of 2`"), "{error}");
 }
 
 #[test]
@@ -391,7 +391,7 @@ fn a_dependent_default_is_checked_where_it_is_used() {
             r#"{schema}
             FUNCTION wrong AS Part IS {{ name "S", follows "A" }},"#
         )),
-        "body of `wrong`: the field `_` is left out, and its `DEFAULT` doesn't have its type for the fields before it: write the field, or change those fields"
+        "body of `wrong`: the field `_` is left out, and its `DEFAULT` doesn't fit `false holds`"
     );
     // With values not known yet, the condition can't be worked out.
     assert!(
@@ -403,4 +403,34 @@ fn a_dependent_default_is_checked_where_it_is_used() {
     );
     // A default whose type names no field before it is still checked once.
     assert!(check(r#"RECORD Port WITH { number (number AS Natural) DEFAULT "eighty" },"#).is_err());
+}
+
+/// A constraint that lists its problems: each is the message, and an empty
+/// list, written either way, has none.
+#[test]
+fn a_dependent_default_reports_the_problems_its_type_lists() {
+    let schema = r#"
+        DATA Problem WITH [(name AS Text) is not known],
+        DATA (problems AS List of (Problem)) are none WITH [obviously AS ([]) are none],
+        FUNCTION problems with (name AS Text) AS List of (Problem)
+          IS ⁽MATCH (name) is the same text as "S" WITH [
+            WHEN true THEN empty list of (Problem),
+            WHEN false THEN [(name) is not known],
+          ],
+        RECORD Part WITH {
+            follows (target AS Text),
+            (checked AS (problems with (target)) are none) DEFAULT obviously,
+        },"#;
+    check(&format!(
+        r#"{schema}
+        FUNCTION fine AS Part IS {{ follows "S" }},"#
+    ))
+    .unwrap();
+    assert_eq!(
+        check_error(&format!(
+            r#"{schema}
+            FUNCTION wrong AS Part IS {{ follows "A" }},"#
+        )),
+        r#"body of `wrong`: "A" is not known"#
+    );
 }

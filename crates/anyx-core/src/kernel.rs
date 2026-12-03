@@ -708,3 +708,89 @@ impl Scope {
         }
     }
 }
+
+/// A closed value as written: `"X" is not a part`, `[1, 2]`. A call's
+/// argument is in parentheses when it is a call with arguments itself.
+pub fn written(term: &Term) -> String {
+    if let Some(items) = list_items(term) {
+        let items: Vec<_> = items.into_iter().map(written).collect();
+        return format!("[{}]", items.join(", "));
+    }
+    match term {
+        Term::Global(global) => written_name(&global.name),
+        Term::Apply {
+            function,
+            arguments,
+        } => {
+            let Term::Global(global) = function.as_ref() else {
+                return "_".to_owned();
+            };
+            let mut arguments = arguments.iter();
+            written_name(&global.name)
+                .split(' ')
+                .map(
+                    |word| match (word, if word == "_" { arguments.next() } else { None }) {
+                        ("_", Some(argument)) => {
+                            let text = written(argument);
+                            if matches!(argument, Term::Apply { .. })
+                                && list_items(argument).is_none()
+                            {
+                                format!("({text})")
+                            } else {
+                                text
+                            }
+                        }
+                        (word, _) => word.to_owned(),
+                    },
+                )
+                .collect::<Vec<_>>()
+                .join(" ")
+        }
+        Term::Natural(number) => number.to_string(),
+        Term::Integer(number) => number.to_string(),
+        Term::Text(text) => format!("{text:?}"),
+        _ => "_".to_owned(),
+    }
+}
+
+/// A name as written: an overload's own name, `could not convert (Text) AS
+/// Part`, without its types.
+fn written_name(name: &str) -> String {
+    let name = name.rsplit_once(" AS ").map_or(name, |(own, _)| own);
+    let mut written = String::new();
+    let mut depth = 0;
+    for character in name.chars() {
+        match character {
+            '(' => {
+                if depth == 0 {
+                    written.push('_');
+                }
+                depth += 1;
+            }
+            ')' => depth -= 1,
+            character if depth == 0 => written.push(character),
+            _ => {}
+        }
+    }
+    written
+}
+
+/// The items of a closed list: a `[ ]` literal or the list constructors.
+pub fn list_items(term: &Term) -> Option<Vec<&Term>> {
+    match term {
+        Term::List(items) => Some(items.iter().collect()),
+        Term::Apply {
+            function,
+            arguments,
+        } => match (function.as_ref(), arguments.as_slice()) {
+            (Term::Global(global), [_]) if global.name == EMPTY_LIST => Some(Vec::new()),
+            (Term::Global(global), [_, first, rest]) if global.name == LIST_CELL => {
+                let mut items = vec![first];
+                items.extend(list_items(rest)?);
+                Some(items)
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}

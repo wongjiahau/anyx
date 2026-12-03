@@ -18,7 +18,7 @@ use std::fmt::Display;
 use anyx::Span;
 use anyx_core::{
     files::{self, Checked, Files},
-    kernel::{Term, TypeChecker},
+    kernel::{CheckingError, Term, TypeChecker},
     lowering::{Declaration, GlobalKind},
     parser,
 };
@@ -142,7 +142,14 @@ impl Schema {
         let checker = &self.checked.checker;
         checker
             .check(&term, &self.root)
-            .map_err(|error| one(error.to_string()))?;
+            .map_err(|error| match error {
+                // A constraint's problems, one message each.
+                CheckingError::DefaultDoesNotHold(problems) => problems
+                    .into_iter()
+                    .map(|problem| Problem::new(span, problem))
+                    .collect(),
+                error => one(error.to_string()),
+            })?;
         if let Err(what) = values_only(&term, checker, &self.defaults) {
             return Err(one(format!(
                 "a config file holds values only, constructors and literals, so it can't use {what}"
