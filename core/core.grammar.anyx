@@ -15,6 +15,7 @@ declaration ⁽ONE OF [
   served function,
   server data,
   macro,
+  root,
 ],
 
 ## `USE "colours.anyx"`: the `PUBLIC` declarations of another file, by a
@@ -98,6 +99,10 @@ server data ⁽ANYFIX CALL [
   public ⁽OPTIONAL ⁽WORD "PUBLIC",
   WORD "SERVER", WORD "DATA", head, result ⁽OPTIONAL [WORD "AS", signature result],
 ],
+
+## `ROOT Score`: the type of a config file checked against this one. Such a
+## file is one value of it, written with constructors and literals only.
+root ⁽ANYFIX CALL [WORD "ROOT", type ⁽expression],
 
 ## `MACRO (IF (condition) THEN (yes) ELSE (no)) IS ⁽QUOTE (...)`: a call
 ## whose name holds a keyword, rewritten into the quoted expression before it

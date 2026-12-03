@@ -2,7 +2,7 @@
 name = "anyx-config"
 version.workspace = true
 edition.workspace = true
-description = "Config files in anyx, checked against a schema written in anyx"
+description = "Config files in anyx, checked by the anyx core against a schema's ROOT type"
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
@@ -13,3 +13,4 @@ path = "src/main.rs"
 
 [dependencies]
 anyx = { path = "../crates/anyx", version = "0.1.0" }
+anyx-core = { path = "../crates/anyx-core", version = "0.1.0" }

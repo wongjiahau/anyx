@@ -1,73 +1,73 @@
-## A Poentaro score, after Poentaro's `syntax.md`. The structure is config;
-## the notes stay in their own dense notation, inside a raw string.
-{
-    root ⁽Score,
-    definitions [
-        record (Score) [
-            (title ⁽text) is optional,
-            (subtitle ⁽text) is optional,
-            (by ⁽text) is optional,
-            (layout ⁽Layout) defaults to ⁽layout {},
-            (styles ⁽Styles) defaults to ⁽styles {},
-            parts ⁽list of ⁽Part,
-            (sequence ⁽list of ⁽Sequence entry) is optional,
-            score ⁽text,
-        ],
-        record (Layout) [
-            at most (natural) measures per system₎ defaults to ⁽at most 4 measures per system,
-            rows (natural) pixels high₎ defaults to ⁽rows 24 pixels high,
-            note columns (natural) pixels wide₎ defaults to ⁽note columns 8 pixels wide,
-            parts listed in (natural) columns₎ defaults to ⁽parts listed in 4 columns,
-            part labels (natural) points wide₎ defaults to ⁽part labels 40 points wide,
-            keeps duplicate measures apart₎ is optional,
-            shows resting parts₎ is optional,
-            hides system dividers₎ is optional,
-            directive rows moved (decimal) right and (decimal) down₎
-                defaults to ⁽directive rows moved 0 right and 0 down,
-        ],
-        record (Styles) [
-            (title ⁽Text style) is optional,
-            (subtitle ⁽Text style) is optional,
-            (author ⁽Text style) is optional,
-            (sequence ⁽Text style) is optional,
-            (part legend ⁽Text style) is optional,
-            (measure numbers ⁽Text style) is optional,
-            (section labels ⁽Text style) is optional,
-            (page numbers ⁽Text style) is optional,
-            (part labels ⁽Text style) is optional,
-            (lyrics ⁽Text style) is optional,
-            (notes ⁽Text style) is optional,
-            (chords ⁽Text style) is optional,
-            (note dashes ⁽Text style) is optional,
-        ],
-        record (Text style) [
-            (font size ⁽decimal) is optional,
-            horizontal padding (decimal) points₎ is optional,
-            vertical padding (decimal) points₎ is optional,
-            (bold ⁽Answer) is optional,
-            (italic ⁽Answer) is optional,
-            (underlined ⁽Answer) is optional,
-            (in ⁽Font) is optional,
-        ],
-        variant (Answer) [yes, no],
-        variant (Font) [serif, sans serif, monospace],
-        ## A part's name, and its abbreviation when it has one.
-        variant (Part) [text₎ (Part settings), text₎ as (text) ⁽Part settings],
-        record (Part settings) [
-            (Part kind),
-            (instrument (natural) named ⁽text) is optional,
-            ## Left out: 100 percent and no shift, or, for a part that
-            ## follows another, that part's.
-            volume (natural) percent₎
-                is optional,
-            (octaves shifted by ⁽integer) is optional,
-        ],
-        variant (Part kind) [notes, chords, percussion, follows ⁽text, lyrics for ⁽text],
-        ## A section label, played with every part, without some, or with only some.
-        variant (Sequence entry) [
-            (text),
-            text₎ without ⁽list of ⁽text,
-            text₎ with only ⁽list of ⁽text,
-        ],
-    ],
-}
+## A Poentaro score, after Poentaro's `syntax.md`, as anyx core. A score
+## file is one value of `ROOT`: its structure is config, and its notes stay
+## in their own notation, in a raw string.
+
+ROOT Score,
+
+RECORD Score WITH [
+  title (title AS Text) DEFAULT title "",
+  subtitle (subtitle AS Text) DEFAULT subtitle "",
+  by (author AS Text) DEFAULT by "",
+  layout (layout AS Layout) DEFAULT layout {},
+  styles (styles AS List of (Style)) DEFAULT styles [],
+  parts (parts AS List of (Part)),
+  sequence (sequence AS List of (Sequence entry)) DEFAULT sequence [],
+  score (score AS Text),
+],
+
+RECORD Layout WITH [
+  at most (measures AS Natural) measures per system DEFAULT at most 4 measures per system,
+  rows (height AS Natural) pixels high DEFAULT rows 24 pixels high,
+  note columns (column width AS Natural) pixels wide DEFAULT note columns 8 pixels wide,
+  parts listed in (columns AS Natural) columns DEFAULT parts listed in 4 columns,
+  part labels (label width AS Natural) points wide DEFAULT part labels 40 points wide,
+  (merging AS Merging) DEFAULT merges duplicate measures,
+  (resting AS Resting parts) DEFAULT hides resting parts,
+  (dividers AS Dividers) DEFAULT shows system dividers,
+  directive rows moved (right AS Integer) right and (down AS Integer) down
+    DEFAULT directive rows moved 0 right and 0 down,
+],
+
+DATA Merging WITH [merges duplicate measures, keeps duplicate measures apart],
+DATA Resting parts WITH [hides resting parts, shows resting parts],
+DATA Dividers WITH [shows system dividers, hides system dividers],
+
+## Each kind of text, with only the settings that differ from Poentaro's.
+DATA Style WITH [(kind AS Text kind) styled (settings AS List of (Style setting))],
+DATA Text kind WITH [
+  title, subtitle, author, sequence, part legend, measure numbers, section labels,
+  page numbers, part labels, lyrics, notes, chords, note dashes,
+],
+DATA Style setting WITH [
+  font size (size AS Natural),
+  horizontal padding (points AS Natural) points,
+  vertical padding (points AS Natural) points,
+  bold, not bold, italic, not italic, underlined, not underlined,
+  in (font AS Font),
+],
+DATA Font WITH [serif, sans serif, monospace],
+
+## A part's name, its abbreviation when it has one, what it plays, and the
+## settings that differ from Poentaro's.
+DATA Part WITH [
+  (name AS Text) (kind AS Part kind) [with (settings AS List of (Part setting)) DEFAULT with []],
+  (name AS Text) as (abbreviation AS Text) (kind AS Part kind)
+    [with (settings AS List of (Part setting)) DEFAULT with []],
+],
+DATA Part kind WITH [
+  notes, chords, percussion, following (part AS Text), lyrics for (part AS Text),
+],
+## Left out: Poentaro's defaults, or, for a part that follows another, that
+## part's.
+DATA Part setting WITH [
+  instrument (number AS Natural) named (name AS Text),
+  volume (level AS Natural) percent,
+  octaves shifted by (octaves AS Integer),
+],
+
+## A section label, played with every part, without some, or with only some.
+DATA Sequence entry WITH [
+  play (label AS Text),
+  play (label AS Text) without (left out AS List of (Text)),
+  play (label AS Text) with only (kept AS List of (Text)),
+],

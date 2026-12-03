@@ -35,6 +35,7 @@ pub enum Declaration {
     ServedFunction(ServedFunction),
     ServerData(ServerData),
     Macro(Macro),
+    Root(Root),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -120,6 +121,12 @@ pub struct ServerData {
     pub public: Option<Span>,
     pub head: Head,
     pub result: Option<SignatureResult>,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Root {
+    pub r#type: Expression,
     pub span: Span,
 }
 
@@ -305,6 +312,7 @@ impl Declaration {
             Declaration::ServedFunction(value) => value.span,
             Declaration::ServerData(value) => value.span,
             Declaration::Macro(value) => value.span,
+            Declaration::Root(value) => value.span,
         }
     }
 }
@@ -433,6 +441,7 @@ impl support::Errors for Declaration {
             Declaration::ServedFunction(value) => support::Errors::errors(value, found),
             Declaration::ServerData(value) => support::Errors::errors(value, found),
             Declaration::Macro(value) => support::Errors::errors(value, found),
+            Declaration::Root(value) => support::Errors::errors(value, found),
         }
     }
 }
@@ -528,6 +537,12 @@ impl support::Errors for ServerData {
         support::Errors::errors(&self.public, found);
         support::Errors::errors(&self.head, found);
         support::Errors::errors(&self.result, found);
+    }
+}
+
+impl support::Errors for Root {
+    fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
+        support::Errors::errors(&self.r#type, found);
     }
 }
 
@@ -750,6 +765,7 @@ pub fn decode_declaration(node: &Node) -> Result<Declaration, DecodeError> {
         .or_else(|error| error.or(decode_served_function(node).map(Declaration::ServedFunction)))
         .or_else(|error| error.or(decode_server_data(node).map(Declaration::ServerData)))
         .or_else(|error| error.or(decode_macro(node).map(Declaration::Macro)))
+        .or_else(|error| error.or(decode_root(node).map(Declaration::Root)))
 }
 
 pub fn decode_use(node: &Node) -> Result<Use, DecodeError> {
@@ -1009,6 +1025,18 @@ pub fn decode_server_data(node: &Node) -> Result<ServerData, DecodeError> {
         } else {
             None
         },
+        span: node.span,
+    };
+    parts.finish()?;
+    Ok(decoded)
+}
+
+pub fn decode_root(node: &Node) -> Result<Root, DecodeError> {
+    let mut parts = support::call(node, "the call `ROOT _`")?;
+    let decoded = Root {
+        r#type: parts
+            .word("ROOT")?
+            .one(decode_expression, "an expression")?,
         span: node.span,
     };
     parts.finish()?;

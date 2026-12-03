@@ -1,9 +1,9 @@
-//! `anyx-config SCHEMA [FILE]`: checks FILE against SCHEMA, or, without
-//! FILE, checks SCHEMA against the meta-schema.
+//! `anyx-config SCHEMA [FILE]`: checks FILE as a value of SCHEMA's `ROOT`,
+//! or, without FILE, checks SCHEMA alone.
 
 use std::process::ExitCode;
 
-use anyx_config::{Problem, Schema};
+use anyx_config::Schema;
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -15,31 +15,27 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let read =
-        |path: &String| std::fs::read_to_string(path).map_err(|error| eprintln!("{path}: {error}"));
-    let Ok(schema_source) = read(schema_path) else {
-        return ExitCode::from(2);
-    };
-    let report = |path: &str, source: &str, problems: &[Problem]| {
-        for problem in problems {
-            eprintln!("{}", problem.render(path, source));
-        }
-    };
-    let schema = match Schema::parse(&schema_source) {
+    let schema = match Schema::load(schema_path, |path: &str| std::fs::read_to_string(path)) {
         Ok(schema) => schema,
-        Err(problems) => {
-            report(schema_path, &schema_source, &problems);
+        Err(message) => {
+            eprintln!("{message}");
             return ExitCode::FAILURE;
         }
     };
     let Some(file_path) = file_path else {
         return ExitCode::SUCCESS;
     };
-    let Ok(source) = read(file_path) else {
-        return ExitCode::from(2);
+    let source = match std::fs::read_to_string(file_path) {
+        Ok(source) => source,
+        Err(error) => {
+            eprintln!("{file_path}: {error}");
+            return ExitCode::from(2);
+        }
     };
     let problems = schema.check(&source);
-    report(file_path, &source, &problems);
+    for problem in &problems {
+        eprintln!("{}", problem.render(file_path, &source));
+    }
     if problems.is_empty() {
         ExitCode::SUCCESS
     } else {

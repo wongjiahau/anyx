@@ -14,6 +14,9 @@ pub struct Document {
     /// The `CALLABLE` functions, by the kernel's name: those a client may
     /// call.
     pub callable: Vec<String>,
+    /// The type `ROOT` names: what a config file checked against this
+    /// document holds.
+    pub root: Option<Term>,
 }
 
 /// What `#` docs say, for the generators to write into the code.
@@ -326,6 +329,7 @@ impl<'source> Resolver<'source> {
             declarations,
             docs: std::mem::take(&mut self.docs),
             callable: std::mem::take(&mut self.callable),
+            root: self.root.take(),
         })
     }
 
@@ -340,7 +344,9 @@ impl<'source> Resolver<'source> {
         };
         let text = |doc: &parser::Spanned<StringLiteral>| doc.value.value.trim().to_owned();
         let (doc, head) = match declaration {
-            parser::Declaration::Use(_) | parser::Declaration::Macro(_) => return Ok(()),
+            parser::Declaration::Use(_)
+            | parser::Declaration::Macro(_)
+            | parser::Declaration::Root(_) => return Ok(()),
             parser::Declaration::Data(data) => (&data.doc, &data.head),
             parser::Declaration::ServerData(data) => (&data.doc, &data.head),
             parser::Declaration::Record(record) => (&record.doc, &record.head),
@@ -417,6 +423,16 @@ impl<'source> Resolver<'source> {
             match declaration {
                 // A macro's uses are expanded before lowering.
                 parser::Declaration::Use(_) | parser::Declaration::Macro(_) => {}
+                parser::Declaration::Root(root) => {
+                    if resolver.root.is_some() {
+                        return Err(LoweringError {
+                            span: root.span,
+                            message: "a document has one `ROOT`".to_owned(),
+                        });
+                    }
+                    resolver.root = Some(resolver.term(&root.r#type)?);
+                    resolver.locals.clear();
+                }
                 parser::Declaration::Data(data) => {
                     let signature =
                         resolver.declaration_signature(&data.head, data.result.as_ref())?;
@@ -701,6 +717,7 @@ struct Resolver<'source> {
     uses: Vec<&'source [usize]>,
     docs: Docs,
     callable: Vec<String>,
+    root: Option<Term>,
     /// For each function or constructor with implicit parameters, whether
     /// each of its parameters is one, by its whole name.
     implicits: HashMap<String, Vec<bool>>,
@@ -836,7 +853,8 @@ impl<'source> Resolver<'source> {
                     parser::Declaration::Record(_)
                     | parser::Declaration::ServerData(_)
                     | parser::Declaration::Use(_)
-                    | parser::Declaration::Macro(_) => {}
+                    | parser::Declaration::Macro(_)
+                    | parser::Declaration::Root(_) => {}
                 }
             }
         }
@@ -861,7 +879,9 @@ impl<'source> Resolver<'source> {
             for declaration in &file.document.declaration {
                 self.public = is_public(declaration);
                 match declaration {
-                    parser::Declaration::Use(_) | parser::Declaration::Macro(_) => {}
+                    parser::Declaration::Use(_)
+                    | parser::Declaration::Macro(_)
+                    | parser::Declaration::Root(_) => {}
                     parser::Declaration::ServerData(data) => {
                         self.register(&data.head, GlobalKind::Data)?;
                     }
@@ -2076,7 +2096,7 @@ impl<'source> Resolver<'source> {
 /// Whether a file that uses this one may name `declaration`.
 fn is_public(declaration: &parser::Declaration) -> bool {
     match declaration {
-        parser::Declaration::Use(_) => false,
+        parser::Declaration::Use(_) | parser::Declaration::Root(_) => false,
         parser::Declaration::Data(data) => data.public.is_some(),
         parser::Declaration::ServerData(data) => data.public.is_some(),
         parser::Declaration::Record(record) => record.public.is_some(),

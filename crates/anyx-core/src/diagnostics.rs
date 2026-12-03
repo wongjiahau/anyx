@@ -30,7 +30,9 @@ impl DeclarationCheckingError {
     fn find(&self, document: &parser::Document) -> Option<Span> {
         for declaration in &document.declaration {
             match declaration {
-                parser::Declaration::Use(_) | parser::Declaration::Macro(_) => {}
+                parser::Declaration::Use(_)
+                | parser::Declaration::Macro(_)
+                | parser::Declaration::Root(_) => {}
                 parser::Declaration::Function(function) => {
                     let names = |failed: &str| declares(&function.head, failed);
                     if matches!(self, Self::Body { name: failed, .. } if names(failed)) {
