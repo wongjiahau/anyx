@@ -72,6 +72,9 @@ pub enum CheckingError {
     PatternFieldOutOfOrder(String),
     /// A record's default names a local outside the record.
     DefaultNamesOuterLocal,
+    /// A field left out takes its default, whose type, worked out from the
+    /// fields before it, the default doesn't have.
+    DefaultDoesNotHold(String),
     /// Two fields share a name and nothing tells their types apart.
     FieldsClash(String),
     /// A `{ }` value with no record type expected and none of its own.
@@ -184,6 +187,10 @@ impl fmt::Display for CheckingError {
             Self::DefaultNamesOuterLocal => write!(
                 formatter,
                 "a field's `DEFAULT` can name only the fields before it"
+            ),
+            Self::DefaultDoesNotHold(field) => write!(
+                formatter,
+                "{field} is left out, and its `DEFAULT` doesn't have its type for the fields before it: write the field, or change those fields"
             ),
             Self::FieldsClash(name) => write!(
                 formatter,

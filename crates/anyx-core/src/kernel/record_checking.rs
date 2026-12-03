@@ -17,9 +17,15 @@ pub(super) fn field_text(name: &str) -> String {
 impl Scope<'_> {
     /// The universe of `RECORD { ... }`: `Kind` when a slot holds a type,
     /// and `Type` otherwise. Each default is checked against its field.
+    ///
+    /// A default whose type names the slots before it may fit only some of
+    /// their values, as `obviously` fits `((parts) are distinct) holds`
+    /// only when they are. Such a default is checked here if it fits every
+    /// value, and otherwise against each record that leaves its field out.
     pub(super) fn record_universe(&self, fields: &[RecordField]) -> Result<Value, CheckingError> {
         let mut scope = self.clone();
         let mut universe = Value::Type;
+        let mut slots = 0;
         for field in fields {
             if let Some(defaults) = &field.default {
                 if defaults.len() != field.types.len() {
@@ -28,12 +34,20 @@ impl Scope<'_> {
                 // A default is in scope of the slots before its field; its
                 // later slots' types see its earlier values.
                 let mut typing = scope.environment.clone();
-                for (slot_type, default) in field.types.iter().zip(defaults) {
+                for (position, (slot_type, default)) in field.types.iter().zip(defaults).enumerate()
+                {
+                    let dependent = names_slot_before(slot_type, slots + position);
                     let slot_type = scope.definitions.evaluate(slot_type, &typing)?;
-                    scope.check_value(default, &slot_type)?;
+                    let checked = scope
+                        .definitions
+                        .try_candidate(|| scope.check_value(default, &slot_type));
+                    if !dependent {
+                        checked?;
+                    }
                     typing.push(scope.definitions.evaluate(default, &scope.environment)?);
                 }
             }
+            slots += field.types.len();
             for slot_type in &field.types {
                 if matches!(scope.type_universe(slot_type)?, Value::Kind) {
                     universe = Value::Kind;
@@ -119,6 +133,20 @@ impl Scope<'_> {
                         return Err(CheckingError::RecordFieldMissing(field_text(&field.name)));
                     };
                     let before = typing.clone();
+                    // Each slot's type for the values before it, and the
+                    // default checked against it: a default whose type
+                    // names those values may fit only some of them.
+                    for (slot_type, default) in field.types.iter().zip(defaults) {
+                        let slot_type = self.definitions.evaluate(slot_type, &typing)?;
+                        let value = self.definitions.evaluate(default, &before)?;
+                        let written = self.definitions.read_back(&value, depth)?;
+                        self.definitions
+                            .try_candidate(|| self.check_value(&written, &slot_type))
+                            .map_err(|_| {
+                                CheckingError::DefaultDoesNotHold(field_text(&field.name))
+                            })?;
+                        typing.push(value);
+                    }
                     for default in defaults {
                         let read = self.definitions.read_back(
                             &self.definitions.evaluate(default, &opened)?,
@@ -133,7 +161,6 @@ impl Scope<'_> {
                         )
                         .ok_or(CheckingError::DefaultNamesOuterLocal)?;
                         layout.push(Slot::Default(read));
-                        typing.push(self.definitions.evaluate(default, &before)?);
                     }
                 }
             }
@@ -286,4 +313,10 @@ impl Scope<'_> {
         }
         Ok(taken)
     }
+}
+
+/// Whether `slot_type`, in scope of `slots` slots before it, names one.
+fn names_slot_before(slot_type: &super::super::Term, slots: usize) -> bool {
+    super::super::implicit::reindex(slot_type, &|index| (index >= slots).then_some(index), 0)
+        .is_none()
 }

@@ -120,14 +120,16 @@ fn a_default_may_name_an_earlier_field() {
          FUNCTION spelled out AS Range IS { from 3, to 3 },";
     check(source).unwrap();
     assert_eq!(body(source, "short"), body(source, "spelled out"));
-    // Its type is the field's, with the earlier fields as they are.
-    let error = check_error(
-        "RECORD Pair AS Type WITH {
+    // Its type is the field's, with the earlier fields as they are: `empty`
+    // fits `Vector of (size)` only when the size is zero, so it is checked
+    // against each record that leaves `items` out.
+    let pair = "RECORD Pair AS Type WITH {
            length (size AS Natural),
            items (elements AS Vector of (size)) DEFAULT items (empty),
-         },",
-    );
-    assert!(error.contains("body of `Pair`"), "{error}");
+         },";
+    check(&format!("{pair} FUNCTION none AS Pair IS {{ length 0 }},")).unwrap();
+    let error = check_error(&format!("{pair} FUNCTION two AS Pair IS {{ length 2 }},"));
+    assert!(error.contains("`DEFAULT` doesn't have its type"), "{error}");
 }
 
 #[test]
@@ -365,4 +367,40 @@ fn a_field_without_words_can_have_several_slots() {
          FUNCTION spelled out AS Flag IS off,";
     check(source).unwrap();
     assert_eq!(body(source, "second"), body(source, "spelled out"));
+}
+
+/// A default whose type names the fields before it is checked against each
+/// record that leaves its field out: `obviously` fits only when the
+/// condition works out to `true` for that record's values.
+#[test]
+fn a_dependent_default_is_checked_where_it_is_used() {
+    let schema = r#"
+        DATA (condition AS Boolean) holds AS Type WITH [obviously AS (true) holds],
+        RECORD Part WITH {
+            name (name AS Text),
+            follows (target AS Text),
+            (checked AS ((name) is the same text as (target)) holds) DEFAULT obviously,
+        },"#;
+    check(&format!(
+        r#"{schema}
+        FUNCTION fine AS Part IS {{ name "S", follows "S" }},"#
+    ))
+    .unwrap();
+    assert_eq!(
+        check_error(&format!(
+            r#"{schema}
+            FUNCTION wrong AS Part IS {{ name "S", follows "A" }},"#
+        )),
+        "body of `wrong`: the field `_` is left out, and its `DEFAULT` doesn't have its type for the fields before it: write the field, or change those fields"
+    );
+    // With values not known yet, the condition can't be worked out.
+    assert!(
+        check(&format!(
+            r#"{schema}
+            FUNCTION any (name AS Text) AS Part IS {{ name (name), follows "S" }},"#
+        ))
+        .is_err()
+    );
+    // A default whose type names no field before it is still checked once.
+    assert!(check(r#"RECORD Port WITH { number (number AS Natural) DEFAULT "eighty" },"#).is_err());
 }
