@@ -170,6 +170,9 @@ struct ElementInfo {
     candidates: Vec<Vec<usize>>,
     /// The elements inside its brackets.
     children: Vec<usize>,
+    /// Whether it is alone in parentheses that only group, as in `f ((1))`,
+    /// so its own grouping shapes nothing.
+    grouped_anyway: bool,
 }
 
 impl<'a> Walk<'a> {
@@ -179,12 +182,12 @@ impl<'a> Walk<'a> {
             elements: Vec::new(),
             top: Vec::new(),
         };
-        walk.top = walk.sequence(&tree.sequence);
+        walk.top = walk.sequence(&tree.sequence, false);
         walk.tokens.push(&tree.end);
         walk
     }
 
-    fn sequence(&mut self, sequence: &'a Sequence) -> Vec<usize> {
+    fn sequence(&mut self, sequence: &'a Sequence, grouped_anyway: bool) -> Vec<usize> {
         let mut ids = Vec::new();
         for element in &sequence.elements {
             let start = self.tokens.len();
@@ -196,6 +199,7 @@ impl<'a> Walk<'a> {
                 tokens: start..self.tokens.len(),
                 candidates,
                 children,
+                grouped_anyway,
             });
             if let Some(comma) = &element.comma {
                 self.tokens.push(comma);
@@ -218,13 +222,14 @@ impl<'a> Walk<'a> {
                         Item::Group(group) => {
                             let open = self.tokens.len();
                             self.tokens.push(&group.open);
-                            children.extend(self.sequence(&group.sequence));
-                            if let Some(close) = &group.close {
-                                let groups_one = matches!(
+                            let groups_one = group.kind == GroupKind::Parens
+                                && matches!(
                                     &group.sequence.elements[..],
                                     [element] if element.comma.is_none()
                                 );
-                                if group.kind == GroupKind::Parens && groups_one {
+                            children.extend(self.sequence(&group.sequence, groups_one));
+                            if let Some(close) = &group.close {
+                                if groups_one {
                                     candidates.push(vec![open, self.tokens.len()]);
                                 }
                                 self.tokens.push(close);
@@ -254,6 +259,13 @@ impl<'a> Walk<'a> {
             parse(&join(tokens.map(|i| (self.tokens[i], replacements[i]))))
         };
         let target = reparse(kept, replacements).syntax.nodes();
+        let same = |nodes: &[Node]| {
+            if element.grouped_anyway {
+                same_arguments(nodes, &target)
+            } else {
+                same_nodes(nodes, &target)
+            }
+        };
         loop {
             let mut changed = false;
             for candidate in &element.candidates {
@@ -267,7 +279,7 @@ impl<'a> Walk<'a> {
                 }
                 candidate.iter().for_each(|&i| kept[i] = false);
                 let parsed = reparse(kept, replacements);
-                if parsed.errors.is_empty() && same_nodes(&parsed.syntax.nodes(), &target) {
+                if parsed.errors.is_empty() && same(&parsed.syntax.nodes()) {
                     changed = true;
                 } else {
                     candidate.iter().for_each(|&i| kept[i] = true);
@@ -285,7 +297,7 @@ impl<'a> Walk<'a> {
                         kept[removed] = false;
                         replacements[marker] = Some(text);
                         let parsed = reparse(kept, replacements);
-                        if parsed.errors.is_empty() && same_nodes(&parsed.syntax.nodes(), &target) {
+                        if parsed.errors.is_empty() && same(&parsed.syntax.nodes()) {
                             changed = true;
                             break;
                         }
@@ -304,7 +316,19 @@ impl<'a> Walk<'a> {
     }
 }
 
+/// Whether two lists of elements are the same. An element alone in
+/// parentheses, as `(any case)`, differs from one without, as `any case`: a
+/// record reads the first as a value and the second as a field's name.
 fn same_nodes(a: &[Node], b: &[Node]) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(a, b)| a.grouped == b.grouped && same_node(a, b))
+}
+
+/// Whether two lists of arguments are the same. An argument's grouping only
+/// shapes the call around it, which `same_node` compares.
+fn same_arguments(a: &[Node], b: &[Node]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same_node(a, b))
 }
 
@@ -320,7 +344,7 @@ fn same_node(a: &Node, b: &Node) -> bool {
                     (NamePart::Slot, NamePart::Slot) => true,
                     _ => false,
                 })
-                && same_nodes(&a.arguments, &b.arguments)
+                && same_arguments(&a.arguments, &b.arguments)
         }
         (NodeKind::Parens(a), NodeKind::Parens(b))
         | (NodeKind::Brackets(a), NodeKind::Brackets(b))

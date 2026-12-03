@@ -81,7 +81,6 @@ fn redundant_sugar_and_parens_are_removed() {
         ("f ⁽[a]", "f [a]\n"),
         ("f ((1))", "f 1\n"),
         ("f ((x))", "f ⁽x\n"),
-        ("(x)", "x\n"),
         ("(a₎ b)₎ c", "a₎ b₎ c\n"),
         ("1₎ + 2", "1 + 2\n"),
         ("a₎ + b₎ + c", "a + b₎ + c\n"),
@@ -90,6 +89,25 @@ fn redundant_sugar_and_parens_are_removed() {
             "IF (x > 0) THEN (x) ELSE (0 - x)",
             "IF x > 0 THEN x ELSE 0 - x\n",
         ),
+    ];
+    for (source, expected) in cases {
+        assert_eq!(fmt(source), expected, "{source:?}");
+    }
+}
+
+/// An element alone in parentheses is a value, not a name: a record reads
+/// `{ (any case) }` as a field without a name, and `{ any case }` as the field
+/// `any case`. Parentheses nested in it still go.
+#[test]
+fn an_element_alone_in_parentheses_keeps_them() {
+    let cases = [
+        ("(x)", "(x)\n"),
+        (
+            "{ (any case), max depth (zero) }",
+            "{ (any case), max depth ⁽zero }\n",
+        ),
+        ("[(text), x]", "[(text), x]\n"),
+        ("(((x)))", "(x)\n"),
     ];
     for (source, expected) in cases {
         assert_eq!(fmt(source), expected, "{source:?}");

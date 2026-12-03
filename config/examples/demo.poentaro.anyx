@@ -1,0 +1,24 @@
+## Poentaro's complete minimal example, with a few more of its settings.
+{
+    title "Demo",
+    by "Author",
+    layout { at most 6 measures per system, hides system dividers },
+    styles { title { font size 32, bold ⁽yes }, lyrics { font size 18, in ⁽sans serif } },
+    parts [
+        "Melody" as "M" { notes, instrument 52 named "Choir Aahs", volume 80 percent },
+        "Melody lyrics" as "Mv1" { lyrics for "M" },
+        "Harmony" as "H" { follows "M", octaves shifted by -1 },
+        "Harmony lyrics" as "Hv1" { lyrics for "H" },
+    ],
+    sequence ["Verse", "Verse" without ["H"], "Verse" with only ["M", "Mv1"]],
+    score """
+            bpm=120 key=C4 time=4/4 label="Verse"
+            [M] 1 2 4 5
+            [Mv1] do re mi fa
+
+            [M] 1 2 4 5
+            [Mv1] _
+            [H] 3 5 6 7
+            [Hv1] do re mi fa
+        """,
+}

@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "config",
     "crates/anyx",
     "crates/anyx-core",
     "crates/anyx-core-generate",

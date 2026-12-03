@@ -1,0 +1,12 @@
+## The schema of anyx config schemas, written as an anyx config file itself,
+## as JSON Schema's meta-schema is JSON. It checks itself. See `README.md`.
+{
+    root ⁽Schema,
+    definitions [
+        record (Schema) [root ⁽Type, definitions ⁽list of ⁽Definition],
+        variant (Definition) [record (name) ⁽list of ⁽Field, variant (name) ⁽list of ⁽shape],
+        ## A field is declared as it is used, with types in place of values.
+        variant (Field) [shape₎ is optional, shape₎ defaults to ⁽value, (shape)],
+        variant (Type) [text, natural, integer, decimal, name, shape, value, list of ⁽Type, (name)],
+    ],
+}

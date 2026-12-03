@@ -22,6 +22,13 @@ name = "anyx"
 version = "0.1.0"
 
 [[package]]
+name = "anyx-config"
+version = "0.1.0"
+dependencies = [
+ "anyx",
+]
+
+[[package]]
 name = "anyx-core"
 version = "0.1.0"
 dependencies = [
