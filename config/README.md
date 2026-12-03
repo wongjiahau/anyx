@@ -40,10 +40,28 @@ constructor for a closed set of values and text for an open one.
 
 ## Example
 
-`examples/poentaro.schema.anyx` describes a Poentaro score, after Poentaro's
-`syntax.md`: its metadata, layout, styles, parts and sequence. Its notes stay
-in their own notation, in a raw string. `examples/demo.poentaro.anyx` is a
-score checked against it.
+`examples/poentaro.schema.anyx` describes a Poentaro score, ported from
+Poentaro's `crates/poentaro-grammar/poentaro.grammar.anyx`: its metadata,
+parts, sequence and presets. Its notes stay in their own notation, in a raw
+string. `examples/demo.poentaro.anyx` is a score checked against it.
+
+What a `.poentaro` file changes to become this config:
+
+| `.poentaro` | anyx config |
+|---|---|
+| `metadata { … }, parts [ … ], score """…"""` | one record: `{ metadata [ … ], parts [ … ], score """…""" }` |
+| `metadata { title "X" }`, `lyrics style { … }` | lists: `metadata [title "X"]`, `lyrics style [ … ]` |
+| `"Soprano 1" [S1]: notes { volume 80 % }` | `"Soprano 1" as "S1" (notes) with [volume 80 percent]` |
+| `follow [S1]`, `lyrics [S1, S2]` | `follow "S1"`, `lyrics ["S1", "S2"]` |
+| `sound 41`, `sound chimera soprano` | `program 41`, `voice "chimera soprano"` |
+| `range C3 to G4` | `range from "C3" to "G4"` |
+| `directive row offset (0, -4)` | `directive row offset 0 -4` |
+| `preset "P" { visible parts [A], hide resting parts no }` | `presets [preset "P" with [visible parts ["A"]] overriding [hide resting parts no]]` |
+| `Verse WITH [w] 2 ONLY [S]` | `play "Verse" with lines ["w" line 2] with only ["S"]` |
+
+Abbreviations, labels and instruments become text, as open sets of values.
+Settings that may be left out are lists, so a preset overrides metadata with
+the same settings.
 
 ## Not yet
 

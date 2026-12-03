@@ -1,24 +1,30 @@
-## Poentaro's complete minimal example, with a few more of its settings.
+## A small choir score, with each kind of section the schema allows.
 {
-  title "Demo",
-  by "Author",
-  layout { at most 6 measures per system, (hides system dividers) },
-  styles [(title) styled [font size 32, bold], (lyrics) styled [font size 18, in ⁽sans serif]],
-  parts [
-    "Melody" as "M" (notes) with [instrument 52 named "Choir Aahs", volume 80 percent],
-    "Melody lyrics" as "Mv1" (lyrics for "M"),
-    "Harmony" as "H" (following "M") with [octaves shifted by -1],
-    "Harmony lyrics" as "Hv1" (lyrics for "H"),
+  metadata [
+    title "Demo",
+    author "Author",
+    max measures per system 6,
+    hide system dividers yes,
+    title style [font size 32, bold yes],
+    lyrics style [font size 18, font family sans serif],
   ],
-  sequence [play "Verse", play "Verse" without ["H"], play "Verse" with only ["M", "Mv1"]],
+  parts [
+    "Soprano" as "S" (notes) with [instrument "choir aahs", volume 80 percent],
+    "Alto" as "A" (follow "S") with [octave -1],
+    "Words" as "w" (lyrics ["S", "A"]),
+  ],
+  sequence [
+    play "Verse",
+    play "Verse" without ["A"],
+    play "Verse" with lines ["w" line 2] with only ["S", "w"],
+  ],
+  presets [
+    preset "Alto practice" with [visible parts ["A", "w"], soloed parts ["A"], notation ⁽guitar]
+      overriding [hide resting parts no],
+  ],
   score """
     bpm=120 key=C4 time=4/4 label="Verse"
-    [M] 1 2 4 5
-    [Mv1] do re mi fa
-
-    [M] 1 2 4 5
-    [Mv1] _
-    [H] 3 5 6 7
-    [Hv1] do re mi fa
+    [S] 1 2 4 5
+    [w] do re mi fa
   """,
 }

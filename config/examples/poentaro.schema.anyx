@@ -1,73 +1,130 @@
-## A Poentaro score, after Poentaro's `syntax.md`, as anyx core. A score
-## file is one value of `ROOT`: its structure is config, and its notes stay
-## in their own notation, in a raw string.
+## A Poentaro score, ported from Poentaro's
+## `crates/poentaro-grammar/poentaro.grammar.anyx` (master, 2026-12-01). A
+## score file is one value of `ROOT`. Its notes stay in their own notation,
+## in a raw string. It keeps the grammar's spelling where the core allows:
+## settings a score may leave out, which are all of the metadata, a part's
+## options and a style's, are lists of constructors, so a preset can hold
+## the same settings to override.
 
 ROOT Score,
 
 RECORD Score WITH [
-  title (title AS Text) DEFAULT title "",
-  subtitle (subtitle AS Text) DEFAULT subtitle "",
-  by (author AS Text) DEFAULT by "",
-  layout (layout AS Layout) DEFAULT layout {},
-  styles (styles AS List of (Style)) DEFAULT styles [],
-  parts (parts AS List of (Part)),
+  metadata (metadata AS List of (Metadata setting)) DEFAULT metadata [],
+  parts (parts AS List of (Part)) DEFAULT parts [],
   sequence (sequence AS List of (Sequence entry)) DEFAULT sequence [],
-  score (score AS Text),
+  presets (presets AS List of (Preset)) DEFAULT presets [],
+  score (score AS Text) DEFAULT score "",
+  ## Text the converter from the old syntax kept because it could not read it.
+  could not convert (unconverted AS List of (Text)) DEFAULT could not convert [],
 ],
 
-RECORD Layout WITH [
-  at most (measures AS Natural) measures per system DEFAULT at most 4 measures per system,
-  rows (height AS Natural) pixels high DEFAULT rows 24 pixels high,
-  note columns (column width AS Natural) pixels wide DEFAULT note columns 8 pixels wide,
-  parts listed in (columns AS Natural) columns DEFAULT parts listed in 4 columns,
-  part labels (label width AS Natural) points wide DEFAULT part labels 40 points wide,
-  (merging AS Merging) DEFAULT merges duplicate measures,
-  (resting AS Resting parts) DEFAULT hides resting parts,
-  (dividers AS Dividers) DEFAULT shows system dividers,
-  directive rows moved (right AS Integer) right and (down AS Integer) down
-    DEFAULT directive rows moved 0 right and 0 down,
+## ── metadata ─────────────────────────────────────────────────────────────
+
+DATA Metadata setting WITH [
+  title (text AS Text),
+  subtitle (text AS Text),
+  author (text AS Text),
+  title style (style AS List of (Style setting)),
+  subtitle style (style AS List of (Style setting)),
+  author style (style AS List of (Style setting)),
+  sequence style (style AS List of (Style setting)),
+  part legend style (style AS List of (Style setting)),
+  measure number style (style AS List of (Style setting)),
+  section label style (style AS List of (Style setting)),
+  part label style (style AS List of (Style setting)),
+  page number style (style AS List of (Style setting)),
+  running title style (style AS List of (Style setting)),
+  lyrics style (style AS List of (Style setting)),
+  notes style (style AS List of (Style setting)),
+  chords style (style AS List of (Style setting)),
+  note dash style (style AS List of (Style setting)),
+  dynamics style (style AS List of (Style setting)),
+  row height (pixels AS Natural),
+  max measures per system (measures AS Natural),
+  note number width (pixels AS Natural),
+  parts list columns (columns AS Natural),
+  part label width pt (points AS Natural),
+  page margin pt (points AS Natural),
+  dynamics font size (size AS Natural),
+  merge duplicate measures across parts yes,
+  merge duplicate measures across parts no,
+  hide resting parts yes,
+  hide resting parts no,
+  hide system dividers yes,
+  hide system dividers no,
+  ## How far the directives above a row move, in points.
+  directive row offset (x AS Integer) (y AS Integer),
+  could not convert (text AS Text),
 ],
 
-DATA Merging WITH [merges duplicate measures, keeps duplicate measures apart],
-DATA Resting parts WITH [hides resting parts, shows resting parts],
-DATA Dividers WITH [shows system dividers, hides system dividers],
-
-## Each kind of text, with only the settings that differ from Poentaro's.
-DATA Style WITH [(kind AS Text kind) styled (settings AS List of (Style setting))],
-DATA Text kind WITH [
-  title, subtitle, author, sequence, part legend, measure numbers, section labels,
-  page numbers, part labels, lyrics, notes, chords, note dashes,
-],
 DATA Style setting WITH [
   font size (size AS Natural),
-  horizontal padding (points AS Natural) points,
-  vertical padding (points AS Natural) points,
-  bold, not bold, italic, not italic, underlined, not underlined,
-  in (font AS Font),
+  horizontal padding pt (points AS Natural),
+  vertical padding pt (points AS Natural),
+  bold yes, bold no,
+  italic yes, italic no,
+  underline yes, underline no,
+  font family serif, font family sans serif, font family monospace,
 ],
-DATA Font WITH [serif, sans serif, monospace],
 
-## A part's name, its abbreviation when it has one, what it plays, and the
-## settings that differ from Poentaro's.
+## ── presets ──────────────────────────────────────────────────────────────
+
+## A preset's own settings, and the metadata it overrides.
+DATA Preset WITH [
+  preset (name AS Text) with (settings AS List of (Preset setting))
+    [overriding (metadata AS List of (Metadata setting)) DEFAULT overriding []],
+],
+
+DATA Preset setting WITH [
+  visible parts (parts AS List of (Text)),
+  soloed parts (parts AS List of (Text)),
+  notation (notation AS Notation),
+],
+
+DATA Notation WITH [numbered, violin, cello, abc, guitar, harmonica],
+
+## ── parts ────────────────────────────────────────────────────────────────
+
+## A part's display name, its abbreviation when it has one, its kind, and
+## the options that differ from Poentaro's.
 DATA Part WITH [
-  (name AS Text) (kind AS Part kind) [with (settings AS List of (Part setting)) DEFAULT with []],
-  (name AS Text) as (abbreviation AS Text) (kind AS Part kind)
-    [with (settings AS List of (Part setting)) DEFAULT with []],
-],
-DATA Part kind WITH [
-  notes, chords, percussion, following (part AS Text), lyrics for (part AS Text),
-],
-## Left out: Poentaro's defaults, or, for a part that follows another, that
-## part's.
-DATA Part setting WITH [
-  instrument (number AS Natural) named (name AS Text),
-  volume (level AS Natural) percent,
-  octaves shifted by (octaves AS Integer),
+  (display AS Text) (kind AS Part kind) [with (options AS List of (Part option)) DEFAULT with []],
+  (display AS Text) as (abbreviation AS Text) (kind AS Part kind)
+    [with (options AS List of (Part option)) DEFAULT with []],
+  could not convert (text AS Text),
 ],
 
-## A section label, played with every part, without some, or with only some.
+DATA Part kind WITH [
+  notes,
+  chords,
+  percussion,
+  follow (target AS Text),
+  lyrics (targets AS List of (Text)),
+],
+
+DATA Part option WITH [
+  instrument (name AS Text),
+  range from (lowest AS Text) to (highest AS Text),
+  ## A General MIDI program.
+  program (number AS Natural),
+  ## A singing voice, such as "chimera soprano".
+  voice (name AS Text),
+  volume (level AS Natural) percent,
+  octave (shift AS Integer),
+],
+
+## ── sequence ─────────────────────────────────────────────────────────────
+
+## A section label, played with every part, without some, or with only some,
+## and with some parts playing another of their lines.
 DATA Sequence entry WITH [
   play (label AS Text),
-  play (label AS Text) without (left out AS List of (Text)),
-  play (label AS Text) with only (kept AS List of (Text)),
+  play (label AS Text) without (parts AS List of (Text)),
+  play (label AS Text) with only (parts AS List of (Text)),
+  play (label AS Text) with lines (lines AS List of (Line choice)),
+  play (label AS Text) with lines (lines AS List of (Line choice)) without (parts AS List of (Text)),
+  play (label AS Text) with lines (lines AS List of (Line choice)) with only (parts AS List of (Text)),
 ],
+
+## `"w" line 2`: a part and the number of the line it plays.
+DATA Line choice WITH [(part AS Text) line (line AS Natural)],
