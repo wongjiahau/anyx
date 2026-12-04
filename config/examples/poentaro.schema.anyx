@@ -9,85 +9,94 @@
 ROOT Score,
 
 RECORD Score WITH {
-  metadata (metadata AS List of (Metadata setting)) DEFAULT metadata [],
-  parts (parts AS List of (Part)) DEFAULT parts [],
-  sequence (sequence AS List of (Sequence entry)) DEFAULT sequence [],
-  presets (presets AS List of (Preset)) DEFAULT presets [],
-  score (score AS Text) DEFAULT score "",
-  ## Text the converter from the old syntax kept because it could not read it.
-  could not convert (unconverted AS List of (Text)) DEFAULT could not convert [],
-  ## Never written: the checker fills it in, and `obviously` fits only when
-  ## the score has no problems: every part it names is one of its parts, and
-  ## no volume is over 100 percent. Each problem left is reported.
-  (checked AS (
-    (wrong part names in (
-      (part names in all of (parts))₎ joined with (part names in all of (sequence))₎ joined with (part names in all of (presets))
-    ) among (parts))₎
-    joined with (volumes over 100 percent in (parts))
-  ) are none) DEFAULT obviously,
+    metadata (metadata AS List of ⁽Metadata setting) DEFAULT metadata [],
+    parts (parts AS List of ⁽Part) DEFAULT parts [],
+    sequence (sequence AS List of ⁽Sequence entry) DEFAULT sequence [],
+    presets (presets AS List of ⁽Preset) DEFAULT presets [],
+    score (score AS Text) DEFAULT score "",
+    ## Text the converter from the old syntax kept because it could not read it.
+    could not convert (unconverted AS List of ⁽Text) DEFAULT could not convert [],
+    ## Never written: the checker fills it in, and `obviously` fits only when
+    ## the score has no problems: every part it names is one of its parts, and
+    ## no volume is over 100 percent. Each problem left is reported.
+    checked AS (
+        (
+            wrong part names in (
+                (part names in all of ⁽parts) joined with (part names in all of ⁽sequence)₎
+                    joined with ⁽part names in all of ⁽presets
+            ) among ⁽parts
+        ) joined with ⁽volumes over 100 percent in ⁽parts
+    ) are none₎
+        DEFAULT obviously,
 },
 
 ## ── metadata ─────────────────────────────────────────────────────────────
 
 DATA Metadata setting WITH [
-  title (text AS Text),
-  subtitle (text AS Text),
-  author (text AS Text),
-  title style (style AS List of (Style setting)),
-  subtitle style (style AS List of (Style setting)),
-  author style (style AS List of (Style setting)),
-  sequence style (style AS List of (Style setting)),
-  part legend style (style AS List of (Style setting)),
-  measure number style (style AS List of (Style setting)),
-  section label style (style AS List of (Style setting)),
-  part label style (style AS List of (Style setting)),
-  page number style (style AS List of (Style setting)),
-  running title style (style AS List of (Style setting)),
-  lyrics style (style AS List of (Style setting)),
-  notes style (style AS List of (Style setting)),
-  chords style (style AS List of (Style setting)),
-  note dash style (style AS List of (Style setting)),
-  dynamics style (style AS List of (Style setting)),
-  row height (pixels AS Natural),
-  max measures per system (measures AS Natural),
-  note number width (pixels AS Natural),
-  parts list columns (columns AS Natural),
-  part label width pt (points AS Natural),
-  page margin pt (points AS Natural),
-  dynamics font size (size AS Natural),
-  merge duplicate measures across parts yes,
-  merge duplicate measures across parts no,
-  hide resting parts yes,
-  hide resting parts no,
-  hide system dividers yes,
-  hide system dividers no,
-  ## How far the directives above a row move, in points.
-  directive row offset (x AS Integer) (y AS Integer),
-  could not convert (text AS Text),
+    title ⁽text AS Text,
+    subtitle ⁽text AS Text,
+    author ⁽text AS Text,
+    title style ⁽style AS List of ⁽Style setting,
+    subtitle style ⁽style AS List of ⁽Style setting,
+    author style ⁽style AS List of ⁽Style setting,
+    sequence style ⁽style AS List of ⁽Style setting,
+    part legend style ⁽style AS List of ⁽Style setting,
+    measure number style ⁽style AS List of ⁽Style setting,
+    section label style ⁽style AS List of ⁽Style setting,
+    part label style ⁽style AS List of ⁽Style setting,
+    page number style ⁽style AS List of ⁽Style setting,
+    running title style ⁽style AS List of ⁽Style setting,
+    lyrics style ⁽style AS List of ⁽Style setting,
+    notes style ⁽style AS List of ⁽Style setting,
+    chords style ⁽style AS List of ⁽Style setting,
+    note dash style ⁽style AS List of ⁽Style setting,
+    dynamics style ⁽style AS List of ⁽Style setting,
+    row height ⁽pixels AS Natural,
+    max measures per system ⁽measures AS Natural,
+    note number width ⁽pixels AS Natural,
+    parts list columns ⁽columns AS Natural,
+    part label width pt ⁽points AS Natural,
+    page margin pt ⁽points AS Natural,
+    dynamics font size ⁽size AS Natural,
+    merge duplicate measures across parts yes,
+    merge duplicate measures across parts no,
+    hide resting parts yes,
+    hide resting parts no,
+    hide system dividers yes,
+    hide system dividers no,
+    ## How far the directives above a row move, in points.
+    directive row offset (x AS Integer) ⁽y AS Integer,
+    could not convert ⁽text AS Text,
 ],
 
 DATA Style setting WITH [
-  font size (size AS Natural),
-  horizontal padding pt (points AS Natural),
-  vertical padding pt (points AS Natural),
-  bold yes, bold no,
-  italic yes, italic no,
-  underline yes, underline no,
-  font family serif, font family sans serif, font family monospace,
+    font size ⁽size AS Natural,
+    horizontal padding pt ⁽points AS Natural,
+    vertical padding pt ⁽points AS Natural,
+    bold yes,
+    bold no,
+    italic yes,
+    italic no,
+    underline yes,
+    underline no,
+    font family serif,
+    font family sans serif,
+    font family monospace,
 ],
 
 ## ── presets ──────────────────────────────────────────────────────────────
 
 ## A preset's own settings, and the metadata it overrides.
 DATA Preset WITH [
-  preset (name AS Text) with (settings AS List of (Preset setting))
-    [overriding (metadata AS List of (Metadata setting)) DEFAULT overriding []],
+    preset (name AS Text) with (settings AS List of ⁽Preset setting) [
+        overriding (metadata AS List of ⁽Metadata setting) DEFAULT overriding [],
+    ],
 ],
 
 DATA Preset setting WITH [
-  visible parts (parts AS List of (Text)),
-  soloed parts (parts AS List of (Text)),
-  notation (notation AS Notation),
+    visible parts ⁽parts AS List of ⁽Text,
+    soloed parts ⁽parts AS List of ⁽Text,
+    notation ⁽notation AS Notation,
 ],
 
 DATA Notation WITH [numbered, violin, cello, abc, guitar, harmonica],
@@ -97,29 +106,31 @@ DATA Notation WITH [numbered, violin, cello, abc, guitar, harmonica],
 ## A part's display name, its abbreviation when it has one, its kind, and
 ## the options that differ from Poentaro's.
 DATA Part WITH [
-  (display AS Text) (kind AS Part kind) [with (options AS List of (Part option)) DEFAULT with []],
-  (display AS Text) as (abbreviation AS Text) (kind AS Part kind)
-    [with (options AS List of (Part option)) DEFAULT with []],
-  could not convert (text AS Text),
+    display AS Text₎ (kind AS Part kind) [with (options AS List of ⁽Part option) DEFAULT with []],
+    display AS Text₎
+        as (abbreviation AS Text) (kind AS Part kind) [
+            with (options AS List of ⁽Part option) DEFAULT with [],
+        ],
+    could not convert ⁽text AS Text,
 ],
 
 DATA Part kind WITH [
-  notes,
-  chords,
-  percussion,
-  follow (target AS Text),
-  lyrics (targets AS List of (Text)),
+    notes,
+    chords,
+    percussion,
+    follow ⁽target AS Text,
+    lyrics ⁽targets AS List of ⁽Text,
 ],
 
 DATA Part option WITH [
-  instrument (name AS Text),
-  range from (lowest AS Text) to (highest AS Text),
-  ## `sound (choir aahs)`, `sound (chimera soprano)`.
-  sound (sound AS Sound),
-  ## A percussion part's drum: `drum (acoustic snare)`.
-  drum (drum AS Drum),
-  volume (level AS Natural) percent,
-  octave (shift AS Integer),
+    instrument ⁽name AS Text,
+    range from (lowest AS Text) to ⁽highest AS Text,
+    ## `sound (choir aahs)`, `sound (chimera soprano)`.
+    sound ⁽sound AS Sound,
+    ## A percussion part's drum: `drum (acoustic snare)`.
+    drum ⁽drum AS Drum,
+    volume (level AS Natural) percent,
+    octave ⁽shift AS Integer,
 ],
 
 ## A part's sound: a sung Chimera voice, which sings the part's lyrics, or
@@ -128,50 +139,190 @@ DATA Part option WITH [
 ## name is spelled out, and what General MIDI puts in parentheses is part
 ## of the name: `acoustic guitar nylon`, `square lead`, `rain effect`.
 DATA Sound WITH [
-  chimera soprano, chimera alto, chimera tenor, chimera bass,
-  acoustic grand piano, bright acoustic piano, electric grand piano,
-  honky tonk piano, electric piano one, electric piano two, harpsichord,
-  clavinet, celesta, glockenspiel, music box, vibraphone, marimba,
-  xylophone, tubular bells, dulcimer, drawbar organ, percussive organ,
-  rock organ, church organ, reed organ, accordion, harmonica,
-  tango accordion, acoustic guitar nylon, acoustic guitar steel,
-  electric guitar jazz, electric guitar clean, electric guitar muted,
-  overdriven guitar, distortion guitar, guitar harmonics, acoustic bass,
-  electric bass finger, electric bass pick, fretless bass,
-  slap bass one, slap bass two, synth bass one, synth bass two, violin,
-  viola, cello, contrabass, tremolo strings, pizzicato strings,
-  orchestral harp, timpani, string ensemble one, string ensemble two,
-  synth strings one, synth strings two, choir aahs, voice oohs,
-  synth voice, orchestra hit, trumpet, trombone, tuba, muted trumpet,
-  french horn, brass section, synth brass one, synth brass two,
-  soprano sax, alto sax, tenor sax, baritone sax, oboe, english horn,
-  bassoon, clarinet, piccolo, flute, recorder, pan flute, blown bottle,
-  shakuhachi, whistle, ocarina, square lead, sawtooth lead,
-  calliope lead, chiff lead, charang lead, voice lead, fifths lead,
-  bass and lead, new age pad, warm pad, polysynth pad, choir pad,
-  bowed pad, metallic pad, halo pad, sweep pad, rain effect,
-  soundtrack effect, crystal effect, atmosphere effect,
-  brightness effect, goblins effect, echoes effect,
-  science fiction effect, sitar, banjo, shamisen, koto, kalimba,
-  bagpipe, fiddle, shanai, tinkle bell, agogo, steel drums, woodblock,
-  taiko drum, melodic tom, synth drum, reverse cymbal,
-  guitar fret noise, breath noise, seashore, bird tweet, telephone ring,
-  helicopter, applause, gunshot,
+    chimera soprano,
+    chimera alto,
+    chimera tenor,
+    chimera bass,
+    acoustic grand piano,
+    bright acoustic piano,
+    electric grand piano,
+    honky tonk piano,
+    electric piano one,
+    electric piano two,
+    harpsichord,
+    clavinet,
+    celesta,
+    glockenspiel,
+    music box,
+    vibraphone,
+    marimba,
+    xylophone,
+    tubular bells,
+    dulcimer,
+    drawbar organ,
+    percussive organ,
+    rock organ,
+    church organ,
+    reed organ,
+    accordion,
+    harmonica,
+    tango accordion,
+    acoustic guitar nylon,
+    acoustic guitar steel,
+    electric guitar jazz,
+    electric guitar clean,
+    electric guitar muted,
+    overdriven guitar,
+    distortion guitar,
+    guitar harmonics,
+    acoustic bass,
+    electric bass finger,
+    electric bass pick,
+    fretless bass,
+    slap bass one,
+    slap bass two,
+    synth bass one,
+    synth bass two,
+    violin,
+    viola,
+    cello,
+    contrabass,
+    tremolo strings,
+    pizzicato strings,
+    orchestral harp,
+    timpani,
+    string ensemble one,
+    string ensemble two,
+    synth strings one,
+    synth strings two,
+    choir aahs,
+    voice oohs,
+    synth voice,
+    orchestra hit,
+    trumpet,
+    trombone,
+    tuba,
+    muted trumpet,
+    french horn,
+    brass section,
+    synth brass one,
+    synth brass two,
+    soprano sax,
+    alto sax,
+    tenor sax,
+    baritone sax,
+    oboe,
+    english horn,
+    bassoon,
+    clarinet,
+    piccolo,
+    flute,
+    recorder,
+    pan flute,
+    blown bottle,
+    shakuhachi,
+    whistle,
+    ocarina,
+    square lead,
+    sawtooth lead,
+    calliope lead,
+    chiff lead,
+    charang lead,
+    voice lead,
+    fifths lead,
+    bass and lead,
+    new age pad,
+    warm pad,
+    polysynth pad,
+    choir pad,
+    bowed pad,
+    metallic pad,
+    halo pad,
+    sweep pad,
+    rain effect,
+    soundtrack effect,
+    crystal effect,
+    atmosphere effect,
+    brightness effect,
+    goblins effect,
+    echoes effect,
+    science fiction effect,
+    sitar,
+    banjo,
+    shamisen,
+    koto,
+    kalimba,
+    bagpipe,
+    fiddle,
+    shanai,
+    tinkle bell,
+    agogo,
+    steel drums,
+    woodblock,
+    taiko drum,
+    melodic tom,
+    synth drum,
+    reverse cymbal,
+    guitar fret noise,
+    breath noise,
+    seashore,
+    bird tweet,
+    telephone ring,
+    helicopter,
+    applause,
+    gunshot,
 ],
 
 ## A percussion part's drum: a General MIDI percussion key, by its name,
 ## from `acoustic bass drum` (key 35) to `open triangle` (81).
 DATA Drum WITH [
-  acoustic bass drum, bass drum, side stick, acoustic snare, hand clap,
-  electric snare, low floor tom, closed hi hat, high floor tom,
-  pedal hi hat, low tom, open hi hat, low middle tom, high middle tom,
-  crash cymbal one, high tom, ride cymbal one, chinese cymbal,
-  ride bell, tambourine, splash cymbal, cowbell, crash cymbal two,
-  vibraslap, ride cymbal two, high bongo, low bongo, muted high conga,
-  open high conga, low conga, high timbale, low timbale, high agogo,
-  low agogo, cabasa, maracas, short whistle, long whistle, short guiro,
-  long guiro, claves, high wood block, low wood block, muted cuica,
-  open cuica, muted triangle, open triangle,
+    acoustic bass drum,
+    bass drum,
+    side stick,
+    acoustic snare,
+    hand clap,
+    electric snare,
+    low floor tom,
+    closed hi hat,
+    high floor tom,
+    pedal hi hat,
+    low tom,
+    open hi hat,
+    low middle tom,
+    high middle tom,
+    crash cymbal one,
+    high tom,
+    ride cymbal one,
+    chinese cymbal,
+    ride bell,
+    tambourine,
+    splash cymbal,
+    cowbell,
+    crash cymbal two,
+    vibraslap,
+    ride cymbal two,
+    high bongo,
+    low bongo,
+    muted high conga,
+    open high conga,
+    low conga,
+    high timbale,
+    low timbale,
+    high agogo,
+    low agogo,
+    cabasa,
+    maracas,
+    short whistle,
+    long whistle,
+    short guiro,
+    long guiro,
+    claves,
+    high wood block,
+    low wood block,
+    muted cuica,
+    open cuica,
+    muted triangle,
+    open triangle,
 ],
 
 ## ── sequence ─────────────────────────────────────────────────────────────
@@ -179,90 +330,118 @@ DATA Drum WITH [
 ## A section label, played with every part, without some, or with only some,
 ## and with some parts playing another of their lines.
 DATA Sequence entry WITH [
-  play (label AS Text)
-    [with lines (lines AS List of (Line choice)) DEFAULT with lines []]
-    [without (parts AS List of (Text)) DEFAULT without []],
-  play (label AS Text)
-    [with lines (lines AS List of (Line choice)) DEFAULT with lines []]
-    with only (parts AS List of (Text)),
+    play (label AS Text) [with lines (lines AS List of ⁽Line choice) DEFAULT with lines []] [
+        without (parts AS List of ⁽Text) DEFAULT without [],
+    ],
+    play (label AS Text) [
+        with lines (lines AS List of ⁽Line choice) DEFAULT with lines [],
+    ] with only ⁽parts AS List of ⁽Text,
 ],
 
 ## `"w" line 2`: a part and the number of the line it plays.
-DATA Line choice WITH [(part AS Text) line (line AS Natural)],
+DATA Line choice WITH [part AS Text₎ line ⁽line AS Natural],
 
 ## ── constraints ──────────────────────────────────────────────────────────
 
 ## What a score can get wrong, each written as its message.
 DATA Problem WITH [
-  (name AS Text) is not a part,
-  volume (level AS Natural) percent is over (limit AS Natural) percent,
+    name AS Text₎ is not a part,
+    volume (level AS Natural) percent is over (limit AS Natural) percent,
 ],
 
 ## No problems: `obviously` fits only an empty list of them.
-DATA (problems AS List of (Problem)) are none WITH [obviously AS ([]) are none],
+DATA (problems AS List of ⁽Problem) are none WITH [obviously AS [] are none],
 
 ## The names that are no part's, each a problem.
-FUNCTION wrong part names in (names AS List of (Text)) among (parts AS List of (Part)) AS List of (Problem)
-  IS ⁽(names) keeping only (LAMBDA name IS not ((parts) has one where (LAMBDA part IS (names of (part)) includes (name))))₎
-    each turned into (LAMBDA name IS (name) is not a part),
+FUNCTION wrong part names in (names AS List of ⁽Text) among (parts AS List of ⁽Part) AS List of (
+    Problem
+) IS ⁽names₎
+    keeping only (
+        LAMBDA name IS not ⁽parts₎ has one where ⁽LAMBDA part IS (names of ⁽part) includes ⁽name
+    )₎
+    each turned into ⁽LAMBDA name IS (name) is not a part,
 
 ## A part's names: its display name, and its abbreviation if it has one.
 FUNCTION names of (part AS Part) AS List of (Text) IS ⁽MATCH part WITH [
-  WHEN (display) (kind) with (options) THEN [display],
-  WHEN (display) as (abbreviation) (kind) with (options) THEN [display, abbreviation],
-  WHEN could not convert (text) THEN [],
+    WHEN (display) (kind) with (options) THEN [display],
+    WHEN (display) as (abbreviation) (kind) with (options) THEN [display, abbreviation],
+    WHEN could not convert (text) THEN [],
 ],
 
 ## The parts a part names: the one it follows, or those whose lyrics it sings.
 FUNCTION part names in (part AS Part) AS List of (Text) IS ⁽MATCH part WITH [
-  WHEN (display) (kind) with (options) THEN parts named by (kind),
-  WHEN (display) as (abbreviation) (kind) with (options) THEN parts named by (kind),
-  WHEN could not convert (text) THEN [],
+    WHEN (display) (kind) with (options) THEN parts named by ⁽kind,
+    WHEN (display) as (abbreviation) (kind) with (options) THEN parts named by ⁽kind,
+    WHEN could not convert (text) THEN [],
 ],
 
 FUNCTION parts named by (kind AS Part kind) AS List of (Text) IS ⁽MATCH kind WITH [
-  WHEN follow (target) THEN [target],
-  WHEN lyrics (targets) THEN targets,
-  WHEN other THEN [],
+    WHEN follow (target) THEN [target],
+    WHEN lyrics (targets) THEN targets,
+    WHEN other THEN [],
 ],
 
 FUNCTION part names in (entry AS Sequence entry) AS List of (Text) IS ⁽MATCH entry WITH [
-  WHEN play (label) with lines (lines) without (named) THEN (parts chosen in (lines)) joined with (named),
-  WHEN play (label) with lines (lines) with only (named) THEN (parts chosen in (lines)) joined with (named),
+    WHEN play (label) with lines (lines) without (named) THEN (
+        parts chosen in ⁽lines
+    ) joined with ⁽named,
+    WHEN play (label) with lines (lines) with only (named) THEN (
+        parts chosen in ⁽lines
+    ) joined with ⁽named,
 ],
 
 FUNCTION part names in (preset AS Preset) AS List of (Text) IS ⁽MATCH preset WITH [
-  WHEN preset (name) with (settings) overriding (metadata) THEN
-    ⁽(settings) each as (List of (Text)) by (LAMBDA setting IS ⁽MATCH setting WITH [
-      WHEN visible parts (named) THEN named,
-      WHEN soloed parts (named) THEN named,
-      WHEN notation (notation) THEN [],
-    ])₎ joined together,
+    WHEN preset (name) with (settings) overriding (metadata) THEN ⁽settings₎
+        each as (List of ⁽Text) by (
+            LAMBDA setting IS ⁽MATCH setting WITH [
+                WHEN visible parts (named) THEN named,
+                WHEN soloed parts (named) THEN named,
+                WHEN notation (notation) THEN [],
+            ]
+        )₎
+        joined together,
 ],
 
-FUNCTION parts chosen in (lines AS List of (Line choice)) AS List of (Text)
-  IS ⁽(lines) each as (Text) by (LAMBDA line IS ⁽MATCH line WITH [WHEN (part) line (number) THEN part]),
+FUNCTION parts chosen in (lines AS List of ⁽Line choice) AS List of (Text) IS (lines) each as (
+    Text
+) by ⁽LAMBDA line IS ⁽MATCH line WITH [WHEN (part) line (number) THEN part],
 
-FUNCTION part names in all of (parts AS List of (Part)) AS List of (Text)
-  IS ⁽(parts) each turned into (LAMBDA part IS part names in (part))₎ joined together,
+FUNCTION part names in all of (parts AS List of ⁽Part) AS List of (Text) IS ⁽parts₎
+    each turned into (LAMBDA part IS part names in ⁽part)₎
+    joined together,
 
-FUNCTION part names in all of (entries AS List of (Sequence entry)) AS List of (Text)
-  IS ⁽(entries) each turned into (LAMBDA entry IS part names in (entry))₎ joined together,
+FUNCTION part names in all of (entries AS List of ⁽Sequence entry) AS List of (Text) IS ⁽entries₎
+    each turned into (LAMBDA entry IS part names in ⁽entry)₎
+    joined together,
 
-FUNCTION part names in all of (presets AS List of (Preset)) AS List of (Text)
-  IS ⁽(presets) each turned into (LAMBDA preset IS part names in (preset))₎ joined together,
+FUNCTION part names in all of (presets AS List of ⁽Preset) AS List of (Text) IS ⁽presets₎
+    each turned into (LAMBDA preset IS part names in ⁽preset)₎
+    joined together,
 
 ## Each volume over `limit`, a problem.
-FUNCTION volumes over (limit AS Natural) percent in (parts AS List of (Part)) AS List of (Problem)
-  IS ⁽(parts) each as (List of (Problem)) by (LAMBDA part IS ⁽MATCH part WITH [
-    WHEN (display) (kind) with (options) THEN volumes over (limit) percent among (options),
-    WHEN (display) as (abbreviation) (kind) with (options) THEN volumes over (limit) percent among (options),
-    WHEN could not convert (text) THEN [],
-  ])₎ joined together,
+FUNCTION volumes over (limit AS Natural) percent in (parts AS List of ⁽Part) AS List of (
+    Problem
+) IS ⁽parts₎
+    each as (List of ⁽Problem) by (
+        LAMBDA part IS ⁽MATCH part WITH [
+            WHEN (display) (kind) with (options) THEN volumes over (limit) percent among ⁽options,
+            WHEN (display) as (abbreviation) (kind) with (options) THEN volumes over (
+                limit
+            ) percent among ⁽options,
+            WHEN could not convert (text) THEN [],
+        ]
+    )₎
+    joined together,
 
-FUNCTION volumes over (limit AS Natural) percent among (options AS List of (Part option)) AS List of (Problem)
-  IS ⁽(options) each as (List of (Problem)) by (LAMBDA option IS ⁽MATCH option WITH [
-    WHEN volume (level) percent THEN
-      ⁽IF (level) <= (limit) THEN [] ELSE [volume (level) percent is over (limit) percent],
-    WHEN other THEN [],
-  ])₎ joined together,
+FUNCTION volumes over (limit AS Natural) percent among (
+    options AS List of ⁽Part option
+) AS List of (Problem) IS ⁽options₎
+    each as (List of ⁽Problem) by (
+        LAMBDA option IS ⁽MATCH option WITH [
+            WHEN volume (level) percent THEN ⁽IF level <= limit THEN [] ELSE [
+                volume (level) percent is over (limit) percent,
+            ],
+            WHEN other THEN [],
+        ]
+    )₎
+    joined together,
