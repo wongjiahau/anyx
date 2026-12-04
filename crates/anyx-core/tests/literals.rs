@@ -85,8 +85,8 @@ fn arithmetic_on_literals_computes_by_peeling() {
     );
 }
 
-/// `_ is the same text as _` compares two literals character for character,
-/// and waits on an unknown one.
+/// `_ = _` on `Text` compares two literals character for character, and
+/// waits on an unknown one.
 #[test]
 fn text_equality_computes_on_literals() {
     let constructor = |name: &str| {
@@ -96,15 +96,12 @@ fn text_equality_computes_on_literals() {
         })
     };
     assert_eq!(
-        body(
-            r#"FUNCTION same AS Boolean IS "S1" is the same text as "S1","#,
-            "same"
-        ),
+        body(r#"FUNCTION same AS Boolean IS "S1" = "S1","#, "same"),
         constructor("true")
     );
     assert_eq!(
         body(
-            r#"FUNCTION different AS Boolean IS "S1" is the same text as "S2","#,
+            r#"FUNCTION different AS Boolean IS "S1" = "S2","#,
             "different"
         ),
         constructor("false")
@@ -112,13 +109,12 @@ fn text_equality_computes_on_literals() {
     // Composed é and e with a combining accent are different texts.
     assert_eq!(
         body(
-            "FUNCTION accents AS Boolean IS \"\u{e9}\" is the same text as \"e\u{301}\",",
+            "FUNCTION accents AS Boolean IS \"\u{e9}\" = \"e\u{301}\",",
             "accents"
         ),
         constructor("false")
     );
-    check(r#"FUNCTION waits (name AS Text) AS Boolean IS (name) is the same text as "S1","#)
-        .unwrap();
+    check(r#"FUNCTION waits (name AS Text) AS Boolean IS (name) = "S1","#).unwrap();
 }
 
 #[test]

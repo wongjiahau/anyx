@@ -264,14 +264,14 @@ pub const NATURAL: &str = "Natural";
 pub const INTEGER: &str = "Integer";
 /// The built-in `Text`, the type of text literals.
 pub const TEXT: &str = "Text";
-/// The built-in `Boolean`, the type of what `_ is the same text as _` says.
+/// The built-in `Boolean`, the type of what `_ = _` says.
 pub const BOOLEAN: &str = "Boolean";
 pub const TRUE: &str = "true";
 pub const FALSE: &str = "false";
 /// Whether two texts are the same, character for character, computed when
-/// both are literals. A built-in can't be overloaded, so it doesn't take
-/// the name `_ is _`, which files declare for their own types.
-pub const TEXT_EQUALITY: &str = "_ is the same text as _";
+/// both are literals. A built-in can't be overloaded, so `_ = _` is on
+/// `Text` only, and a file can't declare it for its own types.
+pub const TEXT_EQUALITY: &str = "_ = _";
 /// The built-in `List of _`, the type of `[ ]` literals.
 pub const LIST: &str = "List of _";
 pub const EMPTY_LIST: &str = "empty list of _";
@@ -287,7 +287,7 @@ pub const BUILT_IN: [&str; 5] = [NATURAL, INTEGER, TEXT, LIST, BOOLEAN];
 /// - `Natural` and `List of _` are ordinary data types whose literals stand
 ///   for constructors.
 /// - `Boolean` is an ordinary data type, `true` or `false`, which
-///   `_ is the same text as _` answers in.
+///   `_ = _` answers in.
 pub fn built_in_declarations() -> Vec<Declaration> {
     let data = |name: &str| Global {
         name: name.to_owned(),

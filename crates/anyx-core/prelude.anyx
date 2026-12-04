@@ -95,7 +95,7 @@ PUBLIC FUNCTION (items AS List of ((| item AS Type |)))
   each as (result AS Type) by (change AS ((it AS item) TO result)) AS List of (result)
   IS (items) each turned into (change),
 
-## `["a", "b"] keeping only (LAMBDA t IS (t) is the same text as "a")` is
+## `["a", "b"] keeping only (LAMBDA t IS (t) = "a")` is
 ## `["a"]`.
 PUBLIC FUNCTION (items AS List of ((| item AS Type |))) keeping only (test AS ((it AS item) TO Boolean))
   AS List of (item) IS ⁽MATCH items WITH [
@@ -125,4 +125,4 @@ PUBLIC FUNCTION (items AS List of ((| item AS Type |))) all pass (test AS ((it A
 
 ## `["a", "b"] includes "b"`.
 PUBLIC FUNCTION (texts AS List of (Text)) includes (text AS Text) AS Boolean
-  IS (texts) has one where (LAMBDA other IS (other) is the same text as (text)),
+  IS (texts) has one where (LAMBDA other IS (other) = (text)),

@@ -382,7 +382,7 @@ fn a_dependent_default_is_checked_where_it_is_used() {
         RECORD Part WITH {
             name (name AS Text),
             follows (target AS Text),
-            (checked AS ((name) is the same text as (target)) holds) DEFAULT obviously,
+            (checked AS ((name) = (target)) holds) DEFAULT obviously,
         },"#;
     check(&format!(
         r#"{schema}
@@ -416,7 +416,7 @@ fn a_dependent_default_reports_the_problems_its_type_lists() {
         DATA Problem WITH [(name AS Text) is not known],
         DATA (problems AS List of (Problem)) are none WITH [obviously AS ([]) are none],
         FUNCTION problems with (name AS Text) AS List of (Problem)
-          IS ⁽MATCH (name) is the same text as "S" WITH [
+          IS ⁽MATCH (name) = "S" WITH [
             WHEN true THEN empty list of (Problem),
             WHEN false THEN [(name) is not known],
           ],
