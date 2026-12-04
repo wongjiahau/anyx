@@ -314,7 +314,10 @@ impl Definitions {
                 if arguments.len() == definition.parameter_count
                     && matches!(
                         arguments[position],
-                        Value::Constructor { .. } | Value::Natural(_) | Value::List(_)
+                        Value::Constructor { .. }
+                            | Value::Natural(_)
+                            | Value::List(_)
+                            | Value::Record(_)
                     )
                 {
                     return self.evaluate(&definition.body, &arguments);

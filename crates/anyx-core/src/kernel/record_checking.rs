@@ -83,6 +83,27 @@ impl Scope<'_> {
     /// Check `{ ... }` against a record type: find the entry that fills
     /// each field, in the type's order, and record where each slot's value
     /// comes from.
+    /// A record's values, one per slot in its type's order: each checked
+    /// against its slot's type, given the values before it.
+    pub(super) fn check_fields(
+        &self,
+        values: &[super::super::Term],
+        environment: &Environment,
+        fields: &[RecordField],
+    ) -> Result<(), CheckingError> {
+        let slot_types: Vec<_> = fields.iter().flat_map(|field| &field.types).collect();
+        if slot_types.len() != values.len() {
+            return Err(CheckingError::TypeMismatch);
+        }
+        let mut typing = environment.clone();
+        for (slot_type, value) in slot_types.into_iter().zip(values) {
+            let slot_type = self.definitions.evaluate(slot_type, &typing)?;
+            self.check_value(value, &slot_type)?;
+            typing.push(self.definitions.evaluate(value, &self.environment)?);
+        }
+        Ok(())
+    }
+
     pub(super) fn check_record(
         &self,
         id: crate::lowering::OverloadIdentifier,

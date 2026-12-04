@@ -432,3 +432,36 @@ fn a_dependent_default_reports_the_problems_its_type_lists() {
         r#"body of `wrong`: "A" is not known"#
     );
 }
+
+/// A field's default may be a record itself, `{}` filled with that record's
+/// own defaults, and a field left out takes it.
+#[test]
+fn a_default_may_be_a_record() {
+    check(
+        "RECORD Options WITH { search (search : Search) DEFAULT search { max depth 3 } },
+         FUNCTION options : Options = {},",
+    )
+    .unwrap();
+    assert!(
+        check(
+            "RECORD Options WITH { search (search : Search) DEFAULT search { max depth (any case) } },
+             FUNCTION options : Options = {},",
+        )
+        .is_err()
+    );
+}
+
+/// A function that takes its record apart and calls itself on a field
+/// computes on a record value, as on a constructor.
+#[test]
+fn a_call_on_a_record_computes() {
+    let source = "RECORD Outer WITH { inner (inner : Search) DEFAULT inner { max depth 3 } },
+         FUNCTION depth in (search : Search) : Natural
+           = ⁽LET { max depth (depth), ETC } BE search IN depth,
+         FUNCTION depth in (outer : Outer) : Natural
+           = ⁽LET { inner (inner) } BE outer IN depth in (inner),
+         FUNCTION outer : Outer = {},
+         FUNCTION three : Natural = depth in (outer),";
+    check(source).unwrap();
+    assert_eq!(body(source, "three"), Term::Natural(3));
+}

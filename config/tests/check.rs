@@ -33,7 +33,7 @@ fn the_smallest_score_needs_nothing() {
 #[test]
 fn a_score_from_poentaro_reads_as_config() {
     let source = r#"{
-        metadata [title "Example"],
+        metadata { (title "Example") },
         parts [
             "Soprano 1" as "S1" (notes),
             "Soprano 2" as "S2" (follow "S1"),
@@ -52,10 +52,14 @@ fn a_score_from_poentaro_reads_as_config() {
 #[test]
 fn a_left_out_field_takes_its_default() {
     let value = poentaro().value(r#"{ score "1" }"#).unwrap();
-    // No metadata, parts, sequence, presets or leftovers: each an empty list.
+    // Metadata all unset; no parts, sequence or presets.
     let written = format!("{value:?}");
     assert!(
-        written.starts_with("Fields([List([]), List([]), List([]), List([])"),
+        written.starts_with(r#"Fields([Fields([Global(Global { name: "unset : Title""#),
+        "{written}"
+    );
+    assert!(
+        written.contains("List([])]), List([]), List([]), List([]), Text(\"1\")"),
         "{written}"
     );
 }
@@ -69,12 +73,12 @@ fn mistakes_are_reported() {
         ),
         // A bare word is a constructor, never text: no Norway problem.
         (
-            r#"{ metadata [title ⁽Demo] }"#,
-            "score.anyx:1:20: unknown name `Demo`",
+            r#"{ metadata { (title ⁽Demo) } }"#,
+            "score.anyx:1:22: unknown name `Demo`",
         ),
         (
-            r#"{ metadata [lyrics style [comic sans]] }"#,
-            "score.anyx:1:27: unknown name `comic sans`",
+            r#"{ metadata { lyrics style { (comic sans) } } }"#,
+            "score.anyx:1:30: unknown name `comic sans`",
         ),
         (
             r#"{ parts ["Melody" (notes) with [volume -5 percent]] }"#,
@@ -91,7 +95,7 @@ fn mistakes_are_reported() {
 #[test]
 fn a_config_file_calls_no_function() {
     assert_eq!(
-        messages(r#"{ metadata [max measures per system (2 * 3)] }"#),
+        messages(r#"{ metadata { at most ((2 * 3) measures) per system } }"#),
         [
             "score.anyx:1:1: a config file holds values only, constructors and literals, so it can't use the function `_ * _`"
         ]
@@ -214,12 +218,12 @@ fn a_long_list_checks_on_a_small_stack() {
 #[test]
 fn a_wrong_value_is_reported_where_it_is() {
     let source = "{
-  metadata [title \"Hymn\", row height \"15\"],
+  metadata { (title \"Hymn\"), row height \"15\" },
   parts [\"Tenor\" as \"T\" (notes) with [octave \"low\"]],
 }";
     assert_eq!(
         messages(source),
-        [r#"score.anyx:2:38: `"15"` is `Text`, where `Points` is expected"#]
+        [r#"score.anyx:2:41: `"15"` is `Text`, where `Length` is expected"#]
     );
     let source = "{
   parts [\"Tenor\" as \"T\" (notes) with [octave \"low\"]],
@@ -283,46 +287,42 @@ fn a_sequence_entry_leaves_out_what_it_does_not_need() {
     );
 }
 
-/// A setting is set at most once, in the metadata, in a preset's and in
-/// each style, and no size or count is zero.
+/// The metadata and each style are records, so a setting is set at most
+/// once, and no size or count is zero.
 #[test]
 fn a_setting_is_set_once_and_no_size_is_zero() {
-    let fine = r#"{ metadata [
-        row height (24 points),
-        title style [font size (32 points), bold, serif],
-        lyrics style [upright, (show) underline, vertical padding (0 points)],
-    ] }"#;
+    let fine = r#"{
+        metadata {
+            row height (24 points),
+            title style { font size (32 points), (bold), (serif) },
+            lyrics style { (upright), ((show) underline), vertical padding (0 points) },
+        },
+        presets [preset "Big" with [] overriding { row height (30 points) }],
+    }"#;
     assert_eq!(messages(fine), Vec::<String>::new());
+    for twice in [
+        r#"{ metadata { (title "A"), (title "B") } }"#,
+        r#"{ metadata { title style { (bold), (regular) } } }"#,
+        r#"{ metadata { ((hide) resting parts), ((show) resting parts) } }"#,
+    ] {
+        assert!(!messages(twice).is_empty(), "{twice}");
+    }
     let at = |message: &str| format!("score.anyx:1:1: {message}");
     let wrong = [
         (
-            r#"{ metadata [title "A", title "B"] }"#,
-            vec![at(r#""title" is set more than once in "metadata""#)],
-        ),
-        (
-            r#"{ metadata [title style [bold, regular, italic]] }"#,
-            vec![at(
-                r#""font weight" is set more than once in "title style""#,
-            )],
-        ),
-        (
-            r#"{ metadata [(hide) resting parts, (show) resting parts] }"#,
-            vec![at(r#""resting parts" is set more than once in "metadata""#)],
-        ),
-        (
-            r#"{ presets [preset "Big" with [] overriding [row height (30 points), row height (32 points)]] }"#,
-            vec![at(r#""row height" is set more than once in "metadata""#)],
-        ),
-        (
-            r#"{ metadata [row height (0 points), lyrics style [font size (0 points)]] }"#,
+            r#"{ metadata { row height (0 points), lyrics style { font size (0 points) } } }"#,
             vec![
                 at(r#""row height" must not be zero"#),
                 at(r#""font size" must not be zero"#),
             ],
         ),
         (
-            r#"{ metadata [max measures per system 0] }"#,
-            vec![at(r#""max measures per system" must not be zero"#)],
+            r#"{ metadata { at most (0 measures) per system } }"#,
+            vec![at(r#""measures per system" must not be zero"#)],
+        ),
+        (
+            r#"{ presets [preset "Small" with [] overriding { row height (0 points) }] }"#,
+            vec![at(r#""row height" must not be zero"#)],
         ),
     ];
     for (source, expected) in wrong {

@@ -1107,6 +1107,16 @@ impl Scope<'_> {
             return self.check_record(*id, entries, environment, fields);
         }
 
+        // A record's values in its type's order, as a default reads back.
+        if let Term::Fields(values) = term
+            && let Value::RecordType {
+                environment,
+                fields,
+            } = &expected
+        {
+            return self.check_fields(values, environment, fields);
+        }
+
         // An overloaded call picks by the type it is checked against too.
         if let Term::Overloaded {
             id,
