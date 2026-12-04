@@ -833,6 +833,11 @@ group.
     minutes on the Poentaro schema. Run directly, it takes 0.07 seconds;
     the slow run went through `cargo run`, likely waiting on the build
     lock.
+66. (done) The core writes `:`, `->` and `=` for `AS`, `TO` and `IS`:
+    `FUNCTION (m : Natural) plus (n : Natural) : Natural = ⁽...`. `:` and
+    `->` are the core's; `=` stays free, as a definition is `_ : _ = _`.
+    A head or a body that is itself a symbol call is grouped. The steps
+    above still write the old keywords.
 
 ## Later
 

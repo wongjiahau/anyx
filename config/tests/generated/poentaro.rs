@@ -828,17 +828,17 @@ const FILES: &[(&str, &str)] = &[
 ROOT Score,
 
 RECORD Score WITH {
-    metadata (metadata AS List of ⁽Metadata setting) DEFAULT metadata [],
-    parts (parts AS List of ⁽Part) DEFAULT parts [],
-    sequence (sequence AS List of ⁽Sequence entry) DEFAULT sequence [],
-    presets (presets AS List of ⁽Preset) DEFAULT presets [],
-    score (score AS Text) DEFAULT score "",
+    metadata (metadata : List of ⁽Metadata setting) DEFAULT metadata [],
+    parts (parts : List of ⁽Part) DEFAULT parts [],
+    sequence (sequence : List of ⁽Sequence entry) DEFAULT sequence [],
+    presets (presets : List of ⁽Preset) DEFAULT presets [],
+    score (score : Text) DEFAULT score "",
     ## Text the converter from the old syntax kept because it could not read it.
-    could not convert (unconverted AS List of ⁽Text) DEFAULT could not convert [],
+    could not convert (unconverted : List of ⁽Text) DEFAULT could not convert [],
     ## Never written: the checker fills it in, and `obviously` fits only when
     ## the score has no problems: every part it names is one of its parts, and
     ## no volume is over 100 percent. Each problem left is reported.
-    checked AS (
+    checked : (
         (
             wrong part names in (
                 (part names in all of ⁽parts) joined with (part names in all of ⁽sequence)₎
@@ -852,31 +852,31 @@ RECORD Score WITH {
 ## ── metadata ─────────────────────────────────────────────────────────────
 
 DATA Metadata setting WITH [
-    title ⁽text AS Text,
-    subtitle ⁽text AS Text,
-    author ⁽text AS Text,
-    title style ⁽style AS List of ⁽Style setting,
-    subtitle style ⁽style AS List of ⁽Style setting,
-    author style ⁽style AS List of ⁽Style setting,
-    sequence style ⁽style AS List of ⁽Style setting,
-    part legend style ⁽style AS List of ⁽Style setting,
-    measure number style ⁽style AS List of ⁽Style setting,
-    section label style ⁽style AS List of ⁽Style setting,
-    part label style ⁽style AS List of ⁽Style setting,
-    page number style ⁽style AS List of ⁽Style setting,
-    running title style ⁽style AS List of ⁽Style setting,
-    lyrics style ⁽style AS List of ⁽Style setting,
-    notes style ⁽style AS List of ⁽Style setting,
-    chords style ⁽style AS List of ⁽Style setting,
-    note dash style ⁽style AS List of ⁽Style setting,
-    dynamics style ⁽style AS List of ⁽Style setting,
-    row height ⁽pixels AS Natural,
-    max measures per system ⁽measures AS Natural,
-    note number width ⁽pixels AS Natural,
-    parts list columns ⁽columns AS Natural,
-    part label width pt ⁽points AS Natural,
-    page margin pt ⁽points AS Natural,
-    dynamics font size ⁽size AS Natural,
+    title ⁽text : Text,
+    subtitle ⁽text : Text,
+    author ⁽text : Text,
+    title style ⁽style : List of ⁽Style setting,
+    subtitle style ⁽style : List of ⁽Style setting,
+    author style ⁽style : List of ⁽Style setting,
+    sequence style ⁽style : List of ⁽Style setting,
+    part legend style ⁽style : List of ⁽Style setting,
+    measure number style ⁽style : List of ⁽Style setting,
+    section label style ⁽style : List of ⁽Style setting,
+    part label style ⁽style : List of ⁽Style setting,
+    page number style ⁽style : List of ⁽Style setting,
+    running title style ⁽style : List of ⁽Style setting,
+    lyrics style ⁽style : List of ⁽Style setting,
+    notes style ⁽style : List of ⁽Style setting,
+    chords style ⁽style : List of ⁽Style setting,
+    note dash style ⁽style : List of ⁽Style setting,
+    dynamics style ⁽style : List of ⁽Style setting,
+    row height ⁽pixels : Natural,
+    max measures per system ⁽measures : Natural,
+    note number width ⁽pixels : Natural,
+    parts list columns ⁽columns : Natural,
+    part label width pt ⁽points : Natural,
+    page margin pt ⁽points : Natural,
+    dynamics font size ⁽size : Natural,
     merge duplicate measures across parts yes,
     merge duplicate measures across parts no,
     hide resting parts yes,
@@ -884,14 +884,14 @@ DATA Metadata setting WITH [
     hide system dividers yes,
     hide system dividers no,
     ## How far the directives above a row move, in points.
-    directive row offset (x AS Integer) ⁽y AS Integer,
-    could not convert ⁽text AS Text,
+    directive row offset (x : Integer) ⁽y : Integer,
+    could not convert ⁽text : Text,
 ],
 
 DATA Style setting WITH [
-    font size ⁽size AS Natural,
-    horizontal padding pt ⁽points AS Natural,
-    vertical padding pt ⁽points AS Natural,
+    font size ⁽size : Natural,
+    horizontal padding pt ⁽points : Natural,
+    vertical padding pt ⁽points : Natural,
     bold yes,
     bold no,
     italic yes,
@@ -907,15 +907,15 @@ DATA Style setting WITH [
 
 ## A preset's own settings, and the metadata it overrides.
 DATA Preset WITH [
-    preset (name AS Text) with (settings AS List of ⁽Preset setting) [
-        overriding (metadata AS List of ⁽Metadata setting) DEFAULT overriding [],
+    preset (name : Text) with (settings : List of ⁽Preset setting) [
+        overriding (metadata : List of ⁽Metadata setting) DEFAULT overriding [],
     ],
 ],
 
 DATA Preset setting WITH [
-    visible parts ⁽parts AS List of ⁽Text,
-    soloed parts ⁽parts AS List of ⁽Text,
-    notation ⁽notation AS Notation,
+    visible parts ⁽parts : List of ⁽Text,
+    soloed parts ⁽parts : List of ⁽Text,
+    notation ⁽notation : Notation,
 ],
 
 DATA Notation WITH [numbered, violin, cello, abc, guitar, harmonica],
@@ -925,31 +925,31 @@ DATA Notation WITH [numbered, violin, cello, abc, guitar, harmonica],
 ## A part's display name, its abbreviation when it has one, its kind, and
 ## the options that differ from Poentaro's.
 DATA Part WITH [
-    display AS Text₎ (kind AS Part kind) [with (options AS List of ⁽Part option) DEFAULT with []],
-    display AS Text₎
-        as (abbreviation AS Text) (kind AS Part kind) [
-            with (options AS List of ⁽Part option) DEFAULT with [],
+    display : Text₎ (kind : Part kind) [with (options : List of ⁽Part option) DEFAULT with []],
+    display : Text₎
+        as (abbreviation : Text) (kind : Part kind) [
+            with (options : List of ⁽Part option) DEFAULT with [],
         ],
-    could not convert ⁽text AS Text,
+    could not convert ⁽text : Text,
 ],
 
 DATA Part kind WITH [
     notes,
     chords,
     percussion,
-    follow ⁽target AS Text,
-    lyrics ⁽targets AS List of ⁽Text,
+    follow ⁽target : Text,
+    lyrics ⁽targets : List of ⁽Text,
 ],
 
 DATA Part option WITH [
-    instrument ⁽name AS Text,
-    range from (lowest AS Text) to ⁽highest AS Text,
+    instrument ⁽name : Text,
+    range from (lowest : Text) to ⁽highest : Text,
     ## `sound (choir aahs)`, `sound (chimera soprano)`.
-    sound ⁽sound AS Sound,
+    sound ⁽sound : Sound,
     ## A percussion part's drum: `drum (acoustic snare)`.
-    drum ⁽drum AS Drum,
-    volume (level AS Natural) percent,
-    octave ⁽shift AS Integer,
+    drum ⁽drum : Drum,
+    volume (level : Natural) percent,
+    octave ⁽shift : Integer,
 ],
 
 ## A part's sound: a sung Chimera voice, which sings the part's lyrics, or
@@ -1149,58 +1149,58 @@ DATA Drum WITH [
 ## A section label, played with every part, without some, or with only some,
 ## and with some parts playing another of their lines.
 DATA Sequence entry WITH [
-    play (label AS Text) [with lines (lines AS List of ⁽Line choice) DEFAULT with lines []] [
-        without (parts AS List of ⁽Text) DEFAULT without [],
+    play (label : Text) [with lines (lines : List of ⁽Line choice) DEFAULT with lines []] [
+        without (parts : List of ⁽Text) DEFAULT without [],
     ],
-    play (label AS Text) [
-        with lines (lines AS List of ⁽Line choice) DEFAULT with lines [],
-    ] with only ⁽parts AS List of ⁽Text,
+    play (label : Text) [
+        with lines (lines : List of ⁽Line choice) DEFAULT with lines [],
+    ] with only ⁽parts : List of ⁽Text,
 ],
 
 ## `"w" line 2`: a part and the number of the line it plays.
-DATA Line choice WITH [part AS Text₎ line ⁽line AS Natural],
+DATA Line choice WITH [part : Text₎ line ⁽line : Natural],
 
 ## ── constraints ──────────────────────────────────────────────────────────
 
 ## What a score can get wrong, each written as its message.
 DATA Problem WITH [
-    name AS Text₎ is not a part,
-    volume (level AS Natural) percent is over (limit AS Natural) percent,
+    name : Text₎ is not a part,
+    volume (level : Natural) percent is over (limit : Natural) percent,
 ],
 
 ## No problems: `obviously` fits only an empty list of them.
-DATA (problems AS List of ⁽Problem) are none WITH [obviously AS [] are none],
+DATA (problems : List of ⁽Problem) are none WITH [obviously : [] are none],
 
 ## The names that are no part's, each a problem.
-FUNCTION wrong part names in (names AS List of ⁽Text) among (parts AS List of ⁽Part) AS List of (
+FUNCTION wrong part names in (names : List of ⁽Text) among (parts : List of ⁽Part) : List of (
     Problem
-) IS ⁽names₎
+) = ⁽names₎
     keeping only (
-        LAMBDA name IS not ⁽parts₎ has one where ⁽LAMBDA part IS (names of ⁽part) includes ⁽name
+        LAMBDA name = not ⁽parts₎ has one where ⁽LAMBDA part = (names of ⁽part) includes ⁽name
     )₎
-    each turned into ⁽LAMBDA name IS (name) is not a part,
+    each turned into ⁽LAMBDA name = (name) is not a part,
 
 ## A part's names: its display name, and its abbreviation if it has one.
-FUNCTION names of (part AS Part) AS List of (Text) IS ⁽MATCH part WITH [
+FUNCTION names of (part : Part) : List of (Text) = ⁽MATCH part WITH [
     WHEN (display) (kind) with (options) THEN [display],
     WHEN (display) as (abbreviation) (kind) with (options) THEN [display, abbreviation],
     WHEN could not convert (text) THEN [],
 ],
 
 ## The parts a part names: the one it follows, or those whose lyrics it sings.
-FUNCTION part names in (part AS Part) AS List of (Text) IS ⁽MATCH part WITH [
+FUNCTION part names in (part : Part) : List of (Text) = ⁽MATCH part WITH [
     WHEN (display) (kind) with (options) THEN parts named by ⁽kind,
     WHEN (display) as (abbreviation) (kind) with (options) THEN parts named by ⁽kind,
     WHEN could not convert (text) THEN [],
 ],
 
-FUNCTION parts named by (kind AS Part kind) AS List of (Text) IS ⁽MATCH kind WITH [
+FUNCTION parts named by (kind : Part kind) : List of (Text) = ⁽MATCH kind WITH [
     WHEN follow (target) THEN [target],
     WHEN lyrics (targets) THEN targets,
     WHEN other THEN [],
 ],
 
-FUNCTION part names in (entry AS Sequence entry) AS List of (Text) IS ⁽MATCH entry WITH [
+FUNCTION part names in (entry : Sequence entry) : List of (Text) = ⁽MATCH entry WITH [
     WHEN play (label) with lines (lines) without (named) THEN (
         parts chosen in ⁽lines
     ) joined with ⁽named,
@@ -1209,10 +1209,10 @@ FUNCTION part names in (entry AS Sequence entry) AS List of (Text) IS ⁽MATCH e
     ) joined with ⁽named,
 ],
 
-FUNCTION part names in (preset AS Preset) AS List of (Text) IS ⁽MATCH preset WITH [
+FUNCTION part names in (preset : Preset) : List of (Text) = ⁽MATCH preset WITH [
     WHEN preset (name) with (settings) overriding (metadata) THEN ⁽settings₎
         each as (List of ⁽Text) by (
-            LAMBDA setting IS ⁽MATCH setting WITH [
+            LAMBDA setting = ⁽MATCH setting WITH [
                 WHEN visible parts (named) THEN named,
                 WHEN soloed parts (named) THEN named,
                 WHEN notation (notation) THEN [],
@@ -1221,28 +1221,28 @@ FUNCTION part names in (preset AS Preset) AS List of (Text) IS ⁽MATCH preset W
         joined together,
 ],
 
-FUNCTION parts chosen in (lines AS List of ⁽Line choice) AS List of (Text) IS (lines) each as (
+FUNCTION parts chosen in (lines : List of ⁽Line choice) : List of (Text) = (lines) each as (
     Text
-) by ⁽LAMBDA line IS ⁽MATCH line WITH [WHEN (part) line (number) THEN part],
+) by ⁽LAMBDA line = ⁽MATCH line WITH [WHEN (part) line (number) THEN part],
 
-FUNCTION part names in all of (parts AS List of ⁽Part) AS List of (Text) IS ⁽parts₎
-    each turned into (LAMBDA part IS part names in ⁽part)₎
+FUNCTION part names in all of (parts : List of ⁽Part) : List of (Text) = ⁽parts₎
+    each turned into (LAMBDA part = part names in ⁽part)₎
     joined together,
 
-FUNCTION part names in all of (entries AS List of ⁽Sequence entry) AS List of (Text) IS ⁽entries₎
-    each turned into (LAMBDA entry IS part names in ⁽entry)₎
+FUNCTION part names in all of (entries : List of ⁽Sequence entry) : List of (Text) = ⁽entries₎
+    each turned into (LAMBDA entry = part names in ⁽entry)₎
     joined together,
 
-FUNCTION part names in all of (presets AS List of ⁽Preset) AS List of (Text) IS ⁽presets₎
-    each turned into (LAMBDA preset IS part names in ⁽preset)₎
+FUNCTION part names in all of (presets : List of ⁽Preset) : List of (Text) = ⁽presets₎
+    each turned into (LAMBDA preset = part names in ⁽preset)₎
     joined together,
 
 ## Each volume over `limit`, a problem.
-FUNCTION volumes over (limit AS Natural) percent in (parts AS List of ⁽Part) AS List of (
+FUNCTION volumes over (limit : Natural) percent in (parts : List of ⁽Part) : List of (
     Problem
-) IS ⁽parts₎
+) = ⁽parts₎
     each as (List of ⁽Problem) by (
-        LAMBDA part IS ⁽MATCH part WITH [
+        LAMBDA part = ⁽MATCH part WITH [
             WHEN (display) (kind) with (options) THEN volumes over (limit) percent among ⁽options,
             WHEN (display) as (abbreviation) (kind) with (options) THEN volumes over (
                 limit
@@ -1252,11 +1252,11 @@ FUNCTION volumes over (limit AS Natural) percent in (parts AS List of ⁽Part) A
     )₎
     joined together,
 
-FUNCTION volumes over (limit AS Natural) percent among (
-    options AS List of ⁽Part option
-) AS List of (Problem) IS ⁽options₎
+FUNCTION volumes over (limit : Natural) percent among (
+    options : List of ⁽Part option
+) : List of (Problem) = ⁽options₎
     each as (List of ⁽Problem) by (
-        LAMBDA option IS ⁽MATCH option WITH [
+        LAMBDA option = ⁽MATCH option WITH [
             WHEN volume (level) percent THEN ⁽IF level <= limit THEN [] ELSE [
                 volume (level) percent is over (limit) percent,
             ],

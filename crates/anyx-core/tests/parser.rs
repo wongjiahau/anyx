@@ -3,9 +3,9 @@ use anyx_core::parser::{Declaration, Expression, SignatureResult, parse_document
 #[test]
 fn parses_core_declarations() {
     let source = "
-DATA Natural AS Type WITH [zero AS Natural, successor of (number AS Natural) AS Natural],
-FUNCTION predecessor of (number AS Natural) AS Natural IS (MATCH number WITH [WHEN zero THEN zero, WHEN successor of (previous) THEN previous]),
-FUNCTION successor function AS ((number AS Natural) TO Natural) IS (successor of _),
+DATA Natural : Type WITH [zero : Natural, successor of (number : Natural) : Natural],
+FUNCTION predecessor of (number : Natural) : Natural = (MATCH number WITH [WHEN zero THEN zero, WHEN successor of (previous) THEN previous]),
+FUNCTION successor function : ((number : Natural) -> Natural) = (successor of _),
 ";
     let parsed = parse_document(source);
     assert!(
@@ -23,20 +23,22 @@ FUNCTION successor function AS ((number AS Natural) TO Natural) IS (successor of
         panic!("expected Natural and two function declarations");
     };
     assert_eq!(natural.constructors.value.len(), 2);
-    assert!(matches!(&predecessor.body, Expression::Match { cases, .. } if cases.value.len() == 2));
+    assert!(
+        matches!(&predecessor.definition.body, Expression::Match { cases, .. } if cases.value.len() == 2)
+    );
     assert!(matches!(
-        successor_function.result,
+        successor_function.definition.result,
         SignatureResult::Expression(Expression::FunctionType { .. })
     ));
     assert!(
-        matches!(&successor_function.body, Expression::Call { arguments, .. }
+        matches!(&successor_function.definition.body, Expression::Call { arguments, .. }
         if matches!(arguments.as_slice(), [Expression::Hole(_)]))
     );
 }
 
 #[test]
 fn a_function_without_a_body_is_served() {
-    let source = "DATA Natural AS Type WITH [],\nSERVER FUNCTION served number AS Natural";
+    let source = "DATA Natural : Type WITH [],\nSERVER FUNCTION served number : Natural";
     let parsed = parse_document(source);
     assert!(
         parsed.syntax_errors.is_empty(),
@@ -53,32 +55,36 @@ fn a_function_without_a_body_is_served() {
 #[test]
 fn parses_integer_and_text_literals() {
     for (literal, expected) in [("12", "12"), ("-3", "-3")] {
-        let source = format!("FUNCTION example AS Integer IS {literal}");
+        let source = format!("FUNCTION example : Integer = {literal}");
         let document = parse_document(&source).document.unwrap();
         let [Declaration::Function(example)] = document.declaration.as_slice() else {
             panic!("expected one function");
         };
-        assert!(matches!(&example.body, Expression::Number(number) if number.value == expected));
+        assert!(
+            matches!(&example.definition.body, Expression::Number(number) if number.value == expected)
+        );
     }
-    let document = parse_document("FUNCTION example AS Text IS \"src\"")
+    let document = parse_document("FUNCTION example : Text = \"src\"")
         .document
         .unwrap();
     let [Declaration::Function(example)] = document.declaration.as_slice() else {
         panic!("expected one function");
     };
-    assert!(matches!(&example.body, Expression::Text(text) if text.value.value == "src"));
+    assert!(
+        matches!(&example.definition.body, Expression::Text(text) if text.value.value == "src")
+    );
 
-    let source = "FUNCTION example AS Natural IS 1.5";
+    let source = "FUNCTION example : Natural = 1.5";
     let parsed = parse_document(source);
     assert!(parsed.syntax_errors.is_empty());
     let rendered = parsed.document.unwrap_err().render(source, "sample.anyx");
-    assert!(rendered.starts_with("sample.anyx:1:32:"), "{rendered}");
+    assert!(rendered.starts_with("sample.anyx:1:30:"), "{rendered}");
 }
 
 #[test]
-fn requires_as_between_the_binder_and_its_type() {
+fn requires_a_colon_between_the_binder_and_its_type() {
     for parameter in ["(number ⁽Natural)", "(number + Natural)"] {
-        let source = format!("FUNCTION identity of {parameter} AS Natural IS number");
+        let source = format!("FUNCTION identity of {parameter} : Natural = number");
         let parsed = parse_document(&source);
         assert!(parsed.syntax_errors.is_empty());
         assert!(parsed.document.is_err(), "{source}");

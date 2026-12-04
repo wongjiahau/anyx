@@ -15,8 +15,8 @@ anyx-config SCHEMA [FILE]    # checks FILE against SCHEMA, or SCHEMA alone
 ROOT Server,
 
 RECORD Server WITH {
-  listens on (port AS Natural),
-  (restarts AS Restart policy) DEFAULT always restart,
+  listens on (port : Natural),
+  (restarts : Restart policy) DEFAULT always restart,
 },
 
 DATA Restart policy WITH [always restart, never restart, restart unless stopped],
@@ -70,13 +70,13 @@ rule lists what is wrong, each problem a constructor that reads as its
 message:
 
 ```anyx
-DATA Problem WITH [(name AS Text) is not a part],
-DATA (problems AS List of (Problem)) are none WITH [obviously AS ([]) are none],
+DATA Problem WITH [(name : Text) is not a part],
+DATA (problems : List of (Problem)) are none WITH [obviously : ([]) are none],
 
 RECORD Score WITH {
-  parts (parts AS List of (Part)) DEFAULT parts [],
-  sequence (sequence AS List of (Sequence entry)) DEFAULT sequence [],
-  (checked AS (wrong part names in (sequence) among (parts)) are none) DEFAULT obviously,
+  parts (parts : List of (Part)) DEFAULT parts [],
+  sequence (sequence : List of (Sequence entry)) DEFAULT sequence [],
+  (checked : (wrong part names in (sequence) among (parts)) are none) DEFAULT obviously,
 },
 ```
 

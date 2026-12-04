@@ -21,9 +21,9 @@ fn the_readme_config_checks() {
 fn a_duration_is_its_milliseconds() {
     let files = files::single(
         "time.anyx",
-        "FUNCTION a AS Duration IS 1 hours 30 seconds,
-         FUNCTION b AS Duration IS 3630000 milliseconds,
-         FUNCTION c AS Natural IS (2 * 3₎ + 4),",
+        "FUNCTION a : Duration = 1 hours 30 seconds,
+         FUNCTION b : Duration = 3630000 milliseconds,
+         FUNCTION c : Natural = (2 * 3₎ + 4),",
     )
     .unwrap();
     let checked = files.check().map_err(|error| error.message).unwrap();

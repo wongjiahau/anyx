@@ -99,8 +99,8 @@ fn a_config_file_calls_no_function() {
     let schema = Schema::single(
         "server.anyx",
         "ROOT Server,
-         RECORD Server WITH {listens on (port AS Natural)},
-         FUNCTION default port AS Natural IS 8080,",
+         RECORD Server WITH {listens on (port : Natural)},
+         FUNCTION default port : Natural = 8080,",
     )
     .unwrap();
     assert_eq!(schema.check("{ listens on (default port) }").len(), 1);
@@ -109,14 +109,14 @@ fn a_config_file_calls_no_function() {
 
 #[test]
 fn a_schema_has_one_root() {
-    let none = Schema::single("none.anyx", "RECORD Server WITH {port (port AS Natural)},");
+    let none = Schema::single("none.anyx", "RECORD Server WITH {port (port : Natural)},");
     assert_eq!(
         none.err().unwrap(),
         "none.anyx: no `ROOT` says what a config file holds, as `ROOT Score`"
     );
     let two = Schema::single(
         "two.anyx",
-        "ROOT Server, ROOT Server, RECORD Server WITH {port (port AS Natural)},",
+        "ROOT Server, ROOT Server, RECORD Server WITH {port (port : Natural)},",
     );
     assert_eq!(
         two.err().unwrap(),

@@ -1122,7 +1122,7 @@ fn record_value(
     })
 }
 
-/// Whether a kernel term builds a function value, `LAMBDA _ IS _`.
+/// Whether a kernel term builds a function value, `LAMBDA _ = _`.
 fn has_lambda(term: &Term) -> bool {
     match term {
         Term::Function { .. } => true,

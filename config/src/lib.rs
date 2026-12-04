@@ -5,7 +5,7 @@
 //! ```
 //! let schema = anyx_config::Schema::single(
 //!     "server.anyx",
-//!     "ROOT Server, RECORD Server WITH {listens on (port AS Natural)},",
+//!     "ROOT Server, RECORD Server WITH {listens on (port : Natural)},",
 //! )
 //! .unwrap();
 //! assert!(schema.check("{ listens on 8080 }").is_empty());
@@ -303,7 +303,7 @@ fn values_only(
         Term::Located { term, .. } => values_only(term, checker, defaults),
         Term::Match { .. } => Err("`MATCH`".to_owned()),
         Term::Function { .. } => Err("a function".to_owned()),
-        Term::Annotated { .. } => Err("`AS`".to_owned()),
+        Term::Annotated { .. } => Err("`:`".to_owned()),
         _ => Err("a type".to_owned()),
     }
 }

@@ -3,16 +3,16 @@
 USE "schema.anyx",
 
 # The files `owner` owns.
-CALLABLE FUNCTION files owned by (owner AS Text) AS List of (File) IS
+CALLABLE FUNCTION files owned by (owner : Text) : List of (File) =
   rows of (files) where ([on (files) where (file owner) is (owner)]),
 
 # The files `owner` owns, saved at least `count` times.
-CALLABLE FUNCTION files owned by (owner AS Text) saved (count AS Natural) times AS List of (File) IS
+CALLABLE FUNCTION files owned by (owner : Text) saved (count : Natural) times : List of (File) =
   rows of (files) where ([
     on (files) where (file owner) is (owner),
     on (files) where (revision) is at least (count),
   ]),
 
 # The keys starting with `prefix`.
-CALLABLE FUNCTION keys with prefix (prefix AS Text) AS List of (Key) IS
+CALLABLE FUNCTION keys with prefix (prefix : Text) : List of (Key) =
   rows of (keys) where ([on (keys) where (key prefix) is (prefix)]),

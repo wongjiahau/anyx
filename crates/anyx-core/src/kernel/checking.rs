@@ -214,7 +214,7 @@ impl fmt::Display for CheckingError {
             }
             Self::OverloadArgumentNeedsType { name, position } => write!(
                 formatter,
-                "argument {} of `{name}` picks among its overloads, so it needs a type of its own: write one with an ascription, as in `(red AS Colour)`",
+                "argument {} of `{name}` picks among its overloads, so it needs a type of its own: write one with an ascription, as in `(red : Colour)`",
                 position + 1
             ),
             Self::NoOverloadFits { name, types } => write!(
@@ -224,7 +224,7 @@ impl fmt::Display for CheckingError {
             ),
             Self::AmbiguousOverload { name, candidates } => write!(
                 formatter,
-                "`{name}` could be {}; say which with an ascription, such as `({name} AS {})`",
+                "`{name}` could be {}; say which with an ascription, such as `({name} : {})`",
                 candidates
                     .iter()
                     .map(|candidate| format!("`{candidate}`"))
@@ -232,7 +232,7 @@ impl fmt::Display for CheckingError {
                     .join(" or "),
                 candidates
                     .first()
-                    .and_then(|candidate| candidate.rsplit_once(" AS "))
+                    .and_then(|candidate| candidate.rsplit_once(" : "))
                     .map_or("Type", |(_, result)| result)
             ),
             Self::RecordFieldMissing(field) => {
@@ -272,7 +272,7 @@ impl fmt::Display for CheckingError {
             Self::RecordNeedsType => write!(formatter, "this record needs a record type"),
             Self::ImplicitNotFound => write!(
                 formatter,
-                "this call's implicit arguments can't be worked out from the type of the argument after them; write that argument's type with an ascription, as in `(x AS T)`"
+                "this call's implicit arguments can't be worked out from the type of the argument after them; write that argument's type with an ascription, as in `(x : T)`"
             ),
             Self::OverloadPickedTwice(name) => write!(
                 formatter,
@@ -314,7 +314,7 @@ pub enum DeclarationCheckingError {
     },
     ServedFunctionMustReturnAValue(String),
     /// A `SERVER` function whose type has no evident value: it could prove
-    /// anything, as `SERVER FUNCTION oops AS Never` would.
+    /// anything, as `SERVER FUNCTION oops : Never` would.
     ServerFunctionMayBeEmpty(String),
     /// A `CALLABLE` function's type reaches something `SERVER`, by name
     /// or through the fields of the data in `through`.
@@ -1216,7 +1216,7 @@ impl Scope<'_> {
     /// The type of `explicit`, when it is a `LAMBDA` given for a parameter
     /// of function type whose parameter's type is known: the body is
     /// synthesized with that type, and its type is the function's result,
-    /// so `(| result AS Type |)` in `(it AS item) TO (| result AS Type |)`
+    /// so `(| result : Type |)` in `(it : item) -> (| result : Type |)`
     /// is worked out. The type is in the scope past the `count` implicits
     /// being worked out, as the parameter's type is. `None` for any other
     /// argument.

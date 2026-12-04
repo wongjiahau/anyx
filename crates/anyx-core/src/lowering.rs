@@ -157,12 +157,12 @@ pub enum Term {
         id: OverloadIdentifier,
         entries: Vec<RecordEntry<Term>>,
     },
-    /// An argument the call doesn't write: the callee's `(| name AS Type |)`,
+    /// An argument the call doesn't write: the callee's `(| name : Type |)`,
     /// which the checker works out from a later argument's type.
     Implicit {
         id: OverloadIdentifier,
     },
-    /// `(red AS Colour)`: `term`, checked against `type`.
+    /// `(red : Colour)`: `term`, checked against `type`.
     Annotated {
         term: Box<Term>,
         r#type: Box<Term>,
@@ -255,7 +255,7 @@ pub fn record_fields(document: &parser::Document) -> HashMap<String, Vec<RecordF
         .iter()
         .filter_map(|declaration| match declaration {
             parser::Declaration::Record(record) => Some((
-                head_parts(&record.head).0.text.into_owned(),
+                head_parts(record.declared.head()).0.text.into_owned(),
                 record
                     .fields
                     .value
@@ -353,22 +353,24 @@ impl<'source> Resolver<'source> {
             parser::Declaration::Use(_)
             | parser::Declaration::Macro(_)
             | parser::Declaration::Root(_) => return Ok(()),
-            parser::Declaration::Data(data) => (&data.doc, &data.head),
-            parser::Declaration::ServerData(data) => (&data.doc, &data.head),
-            parser::Declaration::Record(record) => (&record.doc, &record.head),
-            parser::Declaration::Function(parser::Function { doc, head, .. })
-            | parser::Declaration::ServedFunction(parser::ServedFunction { doc, head, .. }) => {
-                (doc, head)
-            }
+            parser::Declaration::Data(data) => (&data.doc, data.declared.head()),
+            parser::Declaration::ServerData(data) => (&data.doc, data.declared.head()),
+            parser::Declaration::Record(record) => (&record.doc, record.declared.head()),
+            parser::Declaration::Function(function) => (&function.doc, &function.definition.head),
+            parser::Declaration::ServedFunction(function) => (&function.doc, &function.typed.head),
         };
         if let Some(span) = misplaced_doc(head, false) {
             return Err(misplaced(span));
         }
         let name = match declaration {
-            parser::Declaration::Function(parser::Function { result, .. })
-            | parser::Declaration::ServedFunction(parser::ServedFunction { result, .. }) => {
-                self.declared_name(head, function_result_text(result).as_deref())
-            }
+            parser::Declaration::Function(function) => self.declared_name(
+                head,
+                function_result_text(&function.definition.result).as_deref(),
+            ),
+            parser::Declaration::ServedFunction(function) => self.declared_name(
+                head,
+                function_result_text(&function.typed.result).as_deref(),
+            ),
             _ => head_parts(head).0.text.into_owned(),
         };
         if let Some(doc) = doc {
@@ -384,7 +386,7 @@ impl<'source> Resolver<'source> {
                     if let Some(doc) = head_doc(head) {
                         let own = self.declared_name(
                             head,
-                            constructor_result_text(&data.head, constructor).as_deref(),
+                            constructor_result_text(data.declared.head(), constructor).as_deref(),
                         );
                         self.docs.declarations.insert(own, text(doc));
                     }
@@ -440,16 +442,17 @@ impl<'source> Resolver<'source> {
                     resolver.locals.clear();
                 }
                 parser::Declaration::Data(data) => {
-                    let signature =
-                        resolver.declaration_signature(&data.head, data.result.as_ref())?;
+                    let signature = resolver
+                        .declaration_signature(data.declared.head(), data.declared.result())?;
                     resolver.locals.clear();
                     let mut constructors = Vec::new();
                     let mut defaults = Vec::new();
                     for constructor in &data.constructors.value {
-                        let mut signature = resolver.constructor(&data.head, constructor)?;
+                        let mut signature =
+                            resolver.constructor(data.declared.head(), constructor)?;
                         signature.name = resolver.declared_name(
                             constructor_head(constructor),
-                            constructor_result_text(&data.head, constructor).as_deref(),
+                            constructor_result_text(data.declared.head(), constructor).as_deref(),
                         );
                         constructors.push(signature);
                         resolver.locals.clear();
@@ -464,41 +467,45 @@ impl<'source> Resolver<'source> {
                 }
                 // A name for a record type: a function returning it.
                 parser::Declaration::Record(record) => {
-                    let signature =
-                        resolver.declaration_signature(&record.head, record.result.as_ref())?;
+                    let signature = resolver
+                        .declaration_signature(record.declared.head(), record.declared.result())?;
                     let body = resolver.record_type(&record.fields.value)?;
                     resolver.locals.clear();
                     declarations.push(Declaration::Function { signature, body });
                 }
                 parser::Declaration::Function(function) => {
-                    let mut signature =
-                        resolver.declaration_signature(&function.head, Some(&function.result))?;
+                    let mut signature = resolver.declaration_signature(
+                        &function.definition.head,
+                        Some(&function.definition.result),
+                    )?;
                     signature.name = resolver.declared_name(
-                        &function.head,
-                        function_result_text(&function.result).as_deref(),
+                        &function.definition.head,
+                        function_result_text(&function.definition.result).as_deref(),
                     );
-                    let body = resolver.term(&function.body)?;
+                    let body = resolver.term(&function.definition.body)?;
                     resolver.locals.clear();
                     if function.callable.is_some() {
                         resolver.callable.push(signature.name.clone());
                     }
                     declarations.push(Declaration::Function { signature, body });
-                    declarations.extend(resolver.optional_defaults(&function.head)?);
+                    declarations.extend(resolver.optional_defaults(&function.definition.head)?);
                 }
                 parser::Declaration::ServedFunction(function) => {
-                    let mut signature =
-                        resolver.declaration_signature(&function.head, Some(&function.result))?;
+                    let mut signature = resolver.declaration_signature(
+                        &function.typed.head,
+                        Some(&function.typed.result),
+                    )?;
                     signature.name = resolver.declared_name(
-                        &function.head,
-                        function_result_text(&function.result).as_deref(),
+                        &function.typed.head,
+                        function_result_text(&function.typed.result).as_deref(),
                     );
                     resolver.locals.clear();
                     declarations.push(Declaration::Served { signature });
-                    declarations.extend(resolver.optional_defaults(&function.head)?);
+                    declarations.extend(resolver.optional_defaults(&function.typed.head)?);
                 }
                 parser::Declaration::ServerData(data) => {
-                    let signature =
-                        resolver.declaration_signature(&data.head, data.result.as_ref())?;
+                    let signature = resolver
+                        .declaration_signature(data.declared.head(), data.declared.result())?;
                     resolver.locals.clear();
                     declarations.push(Declaration::ServerData { signature });
                 }
@@ -575,7 +582,7 @@ impl<'a> HeadName<'a> {
     }
 }
 
-/// `[in (paths AS List of (Text)) DEFAULT in []]`: a part of a head that a
+/// `[in (paths : List of (Text)) DEFAULT in []]`: a part of a head that a
 /// call may leave out.
 pub(crate) struct OptionalPart<'a> {
     /// The part's words with its slots, `in _`.
@@ -593,6 +600,24 @@ pub(crate) struct OptionalPart<'a> {
 pub(crate) fn constructor_head(constructor: &parser::Constructor) -> &parser::Head {
     match constructor {
         parser::Constructor::Returning { head, .. } | parser::Constructor::Head(head) => head,
+    }
+}
+
+impl parser::DeclaredHead {
+    /// The head declared, with or without the type it has.
+    pub fn head(&self) -> &parser::Head {
+        match self {
+            parser::DeclaredHead::Typed(typed) => &typed.head,
+            parser::DeclaredHead::Head(head) => head,
+        }
+    }
+
+    /// The type written after `:`, if any.
+    pub fn result(&self) -> Option<&parser::SignatureResult> {
+        match self {
+            parser::DeclaredHead::Typed(typed) => Some(&typed.result),
+            parser::DeclaredHead::Head(_) => None,
+        }
     }
 }
 
@@ -842,10 +867,12 @@ impl<'source> Resolver<'source> {
             for declaration in &file.document.declaration {
                 let public = is_public(declaration);
                 match declaration {
-                    parser::Declaration::Function(parser::Function { head, result, .. })
+                    parser::Declaration::Function(parser::Function {
+                        definition: parser::Definition { head, result, .. },
+                        ..
+                    })
                     | parser::Declaration::ServedFunction(parser::ServedFunction {
-                        head,
-                        result,
+                        typed: parser::TypedHead { head, result, .. },
                         ..
                     }) => members.push((
                         head,
@@ -856,7 +883,7 @@ impl<'source> Resolver<'source> {
                         public,
                     )),
                     parser::Declaration::Data(data) => {
-                        let data_head = &data.head;
+                        let data_head = data.declared.head();
                         let mut names = HashSet::new();
                         for constructor in &data.constructors.value {
                             let head = constructor_head(constructor);
@@ -914,11 +941,11 @@ impl<'source> Resolver<'source> {
                     | parser::Declaration::Macro(_)
                     | parser::Declaration::Root(_) => {}
                     parser::Declaration::ServerData(data) => {
-                        self.register(&data.head, GlobalKind::Data)?;
+                        self.register(data.declared.head(), GlobalKind::Data)?;
                     }
                     parser::Declaration::Data(data) => {
-                        self.register(&data.head, GlobalKind::Data)?;
-                        let (data_name, _) = head_parts(&data.head);
+                        self.register(data.declared.head(), GlobalKind::Data)?;
+                        let (data_name, _) = head_parts(data.declared.head());
                         for constructor in &data.constructors.value {
                             let head = constructor_head(constructor);
                             let (name, _) = head_parts(head);
@@ -931,11 +958,15 @@ impl<'source> Resolver<'source> {
                         }
                     }
                     parser::Declaration::Record(record) => {
-                        self.register(&record.head, GlobalKind::Function)?;
+                        self.register(record.declared.head(), GlobalKind::Function)?;
                     }
-                    parser::Declaration::Function(parser::Function { head, .. })
+                    parser::Declaration::Function(parser::Function {
+                        definition: parser::Definition { head, .. },
+                        ..
+                    })
                     | parser::Declaration::ServedFunction(parser::ServedFunction {
-                        head, ..
+                        typed: parser::TypedHead { head, .. },
+                        ..
                     }) => {
                         if !self
                             .overloads
@@ -986,8 +1017,8 @@ impl<'source> Resolver<'source> {
     }
 
     /// Registers one of the functions or constructors sharing an overloaded
-    /// name under its own name, `path of (Details) AS Text` for
-    /// `path of (details AS Details) AS Text`.
+    /// name under its own name, `path of (Details) : Text` for
+    /// `path of (details : Details) : Text`.
     fn register_overload(
         &mut self,
         head: &'source parser::Head,
@@ -1007,7 +1038,7 @@ impl<'source> Resolver<'source> {
             return Err(LoweringError {
                 span: name.span,
                 message: format!(
-                    "`{}` is declared more than once, so each must take or return a named type, such as `(details AS Details)`",
+                    "`{}` is declared more than once, so each must take or return a named type, such as `(details : Details)`",
                     name.text
                 ),
             });
@@ -1546,7 +1577,7 @@ impl<'source> Resolver<'source> {
             } => {
                 let scope_start = self.locals.len();
                 let parameter = self.parameter(parameter, scope_start)?;
-                // `(change AS ((it AS item) TO (| result AS Type |)))`: a call
+                // `(change : ((it : item) -> (| result : Type |)))`: a call
                 // works the result out from the `LAMBDA` it gives.
                 // Declared outside the function type's parameter, so the
                 // declaration's result can name it.
@@ -1566,9 +1597,10 @@ impl<'source> Resolver<'source> {
                     result: Box::new(result?),
                 }
             }
-            parser::Expression::Lambda {
-                parameter, body, ..
-            } => {
+            parser::Expression::Lambda { definition, .. } => {
+                let parser::LambdaDefinition {
+                    parameter, body, ..
+                } = definition;
                 let scope_start = self.locals.len();
                 let name = &parameter.name;
                 let parameter = self.named_binding(&name.value, name.span, scope_start)?;
@@ -1688,7 +1720,7 @@ impl<'source> Resolver<'source> {
         })
     }
 
-    /// `(| item AS Type |)` in a declaration parameter's type: a parameter
+    /// `(| item : Type |)` in a declaration parameter's type: a parameter
     /// of the declaration that a call works out, and a reference to it.
     fn implicit(
         &mut self,
@@ -1788,7 +1820,7 @@ impl<'source> Resolver<'source> {
                 return Err(LoweringError {
                     span: field_span,
                     message: format!(
-                        "the field `{0}` holds nothing: give it a slot, as in `{0} (name AS Type)`",
+                        "the field `{0}` holds nothing: give it a slot, as in `{0} (name : Type)`",
                         field_name.text
                     ),
                 });
@@ -1901,7 +1933,7 @@ impl<'source> Resolver<'source> {
         );
         for argument in arguments {
             lowered_arguments.push(match argument {
-                // `(| access AS Access |)`: an index of a data type in a
+                // `(| access : Access |)`: an index of a data type in a
                 // declaration parameter's type, so a call can work it out.
                 parser::Expression::Implicit(parameter) => {
                     if !data {
@@ -2026,6 +2058,7 @@ impl<'source> Resolver<'source> {
             outer = expansion.outer.as_deref();
         }
         let slots = declaration
+            .definition
             .head
             .arguments
             .iter()
@@ -2040,7 +2073,7 @@ impl<'source> Resolver<'source> {
             outer: self.expansion.take(),
         }));
         self.file = file;
-        let term = self.term(&declaration.template.expression)?;
+        let term = self.term(&declaration.definition.template.expression)?;
         let expansion = self.expansion.take().expect("the use being expanded");
         self.file = expansion.file;
         self.locals = expansion.locals;
@@ -2225,7 +2258,7 @@ fn is_public(declaration: &parser::Declaration) -> bool {
 }
 
 /// An overload's own name: its name with each slot's type written in, and
-/// its result, `parse (Text) AS Natural`. Every type is written, so adding an
+/// its result, `parse (Text) : Natural`. Every type is written, so adding an
 /// overload never renames another.
 pub(crate) fn overload_name(head: &parser::Head, result: Option<&str>) -> String {
     let (name, parameters) = head_parts(head);
@@ -2246,7 +2279,7 @@ pub(crate) fn overload_name(head: &parser::Head, result: Option<&str>) -> String
         .collect::<Vec<_>>()
         .join(" ");
     match result {
-        Some(result) => format!("{own} AS {result}"),
+        Some(result) => format!("{own} : {result}"),
         None => own,
     }
 }
@@ -2336,7 +2369,7 @@ fn implicit_misplaced(span: Span) -> LoweringError {
     }
 }
 
-/// How many implicit parameters `(| name AS Type |)` an expression declares.
+/// How many implicit parameters `(| name : Type |)` an expression declares.
 fn count_implicits(expression: &parser::Expression) -> usize {
     match expression {
         parser::Expression::Implicit(_) => 1,

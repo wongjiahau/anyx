@@ -6,8 +6,8 @@ and its values are written the same way. `core.grammar.anyx` is its grammar.
 
 ```
 DATA Colour WITH [red, green],
-FUNCTION (m AS Natural) plus (n AS Natural) AS Natural IS ...,
-FUNCTION favourite AS Colour IS red,
+FUNCTION (m : Natural) plus (n : Natural) : Natural = ...,
+FUNCTION favourite : Colour = red,
 ```
 
 ## Files
@@ -21,7 +21,7 @@ PUBLIC DATA Colour WITH [red, green],
 
 ## main.anyx
 USE "colours.anyx",
-FUNCTION favourite AS Colour IS red,
+FUNCTION favourite : Colour = red,
 ```
 
 A file names only what it declares and what the files it uses themselves
@@ -51,18 +51,18 @@ PUBLIC DATA Colour WITH [
 
 ## Implicit parameters
 
-`(| name AS Type |)`, in a slot of a data type in a parameter's type, declares
+`(| name : Type |)`, in a slot of a data type in a parameter's type, declares
 a parameter that a call doesn't write. The checker works it out from that
 argument's type.
 
 ```
-FUNCTION serve (endpoint AS (| access AS Access |) Endpoint returning (| response AS Type |))
-  with (credential AS (access) Credential) AS Optional (response) IS ...,
-FUNCTION a AS Optional (Text) IS serve (sign in) with (anonymous),
+FUNCTION serve (endpoint : (| access : Access |) Endpoint returning (| response : Type |))
+  with (credential : (access) Credential) : Optional (response) = ...,
+FUNCTION a : Optional (Text) = serve (sign in) with (anonymous),
 ```
 
 An argument with no type of its own, such as `[]`, says it with an
-ascription: `count ([] AS List of (Text))`.
+ascription: `count ([] : List of (Text))`.
 
 ## Macros
 
@@ -71,13 +71,13 @@ macro's template, with each `UNQUOTE (name)` standing for what the use wrote
 in that slot, so the checker never sees it. The prelude's `IF` is one:
 
 ```
-PUBLIC MACRO (IF (condition) THEN (yes) ELSE (no)) IS ⁽QUOTE (
+PUBLIC MACRO (IF (condition) THEN (yes) ELSE (no)) = ⁽QUOTE (
   MATCH (UNQUOTE (condition)) WITH [
     WHEN true THEN ⁽UNQUOTE (yes),
     WHEN false THEN ⁽UNQUOTE (no),
   ]
 ),
-PUBLIC FUNCTION (a AS Boolean) and (b AS Boolean) AS Boolean IS ⁽IF a THEN b ELSE false,
+PUBLIC FUNCTION (a : Boolean) and (b : Boolean) : Boolean = ⁽IF a THEN b ELSE false,
 ```
 
 As a function, `IF` would evaluate both branches; as a macro, only the one
@@ -96,14 +96,14 @@ is an experiment, step 38 of `TODO.md`.
 
 ```
 SERVER DATA Account,
-SERVER FUNCTION account from (token AS Text) AS Optional (Account),
-CALLABLE FUNCTION signed in (token AS Text) AS Boolean IS ...,
+SERVER FUNCTION account from (token : Text) : Optional (Account),
+CALLABLE FUNCTION signed in (token : Text) : Boolean = ...,
 ```
 
 - `SERVER DATA` has values but no constructors: the server chooses how to
   hold them, and no `MATCH` takes one apart.
 - `SERVER FUNCTION` has no body: the server implements it. Its type must
-  evidently have a value, so `SERVER FUNCTION oops AS Never` is an error.
+  evidently have a value, so `SERVER FUNCTION oops : Never` is an error.
 - `CALLABLE FUNCTION` is one a client may call. Its body runs on the
   server, so it may use what is `SERVER`, but its type can't.
 
@@ -119,33 +119,33 @@ which the tests type-check.
 
 ```
 DATA Weekday WITH [monday, tuesday, wednesday, thursday, friday, saturday, sunday],
-DATA Time WITH [(hour AS Natural) am, (hour AS Natural) pm],
+DATA Time WITH [(hour : Natural) am, (hour : Natural) pm],
 DATA Schedule WITH [
-  every (interval AS Duration),
-  every (day AS Weekday) at (time AS Time),
-  weekdays at (time AS Time),
+  every (interval : Duration),
+  every (day : Weekday) at (time : Time),
+  weekdays at (time : Time),
 ],
 DATA Retry WITH [
   never retry,
-  retry (times AS Natural) times waiting (first AS Duration) then doubling up to (longest AS Duration),
+  retry (times : Natural) times waiting (first : Duration) then doubling up to (longest : Duration),
 ],
 DATA Team WITH [ops, platform],
 DATA Metric WITH [error rate, latency, queue depth],
 DATA Alert WITH [
-  page (team AS Team) when (metric AS Metric) stays above (limit AS Natural) for (duration AS Duration),
+  page (team : Team) when (metric : Metric) stays above (limit : Natural) for (duration : Duration),
 ],
 RECORD Job WITH {
-  runs (schedule AS Schedule),
-  (retry AS Retry) DEFAULT never retry,
-  alerts (alerts AS List of (Alert)) DEFAULT alerts [],
+  runs (schedule : Schedule),
+  (retry : Retry) DEFAULT never retry,
+  alerts (alerts : List of (Alert)) DEFAULT alerts [],
 },
 
-FUNCTION nightly backup AS Job IS {
+FUNCTION nightly backup : Job = {
   runs ⁽every (sunday) at (2 am),
   (retry 3 times waiting (30 seconds) then doubling up to (10 minutes)),
   alerts [page (ops) when (error rate) stays above 5 for (10 minutes)],
 },
-FUNCTION report AS Job IS { runs ⁽weekdays at (9 am) },
+FUNCTION report : Job = { runs ⁽weekdays at (9 am) },
 ```
 
 The same `nightly backup` in YAML:

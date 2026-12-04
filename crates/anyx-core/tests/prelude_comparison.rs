@@ -53,7 +53,7 @@ fn literals_are_compared_in_one_step() {
     ] {
         assert_eq!(
             body(
-                &format!("FUNCTION answer AS Boolean IS ({left}) <= ({right}),"),
+                &format!("FUNCTION answer : Boolean = ⁽({left}) <= ({right}),"),
                 "answer"
             ),
             boolean(answer),
@@ -69,14 +69,14 @@ fn literals_are_compared_in_one_step() {
 fn the_definition_computes_on_unknown_numbers() {
     assert_eq!(
         body(
-            "FUNCTION least (number AS Natural) AS Boolean IS (0) <= (number),",
+            "FUNCTION least (number : Natural) : Boolean = ⁽(0) <= (number),",
             "least _"
         ),
         boolean(true)
     );
     assert_eq!(
         body(
-            "FUNCTION never (number AS Natural) AS Boolean IS (successor of (number)) <= (0),",
+            "FUNCTION never (number : Natural) : Boolean = ⁽(successor of (number)) <= (0),",
             "never _"
         ),
         boolean(false)
@@ -89,10 +89,14 @@ fn the_definition_computes_on_unknown_numbers() {
 fn a_file_cannot_redeclare_it() {
     let error = files::single(
         "main.anyx",
-        "FUNCTION (left AS Natural) <= (right AS Natural) AS Boolean IS false,",
+        "FUNCTION ((left : Natural) <= (right : Natural)) : Boolean = false,",
     )
     .and_then(|files| files.check())
     .map(|_| ())
     .unwrap_err();
-    assert!(error.message.contains("<="), "{}", error.message);
+    assert!(
+        error.message.contains("duplicate declaration of `_ <= _`"),
+        "{}",
+        error.message
+    );
 }

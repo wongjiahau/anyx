@@ -4,20 +4,20 @@ use anyx_core::{
 };
 
 const RESULT: &str = "
-DATA Result of (item AS Type) WITH [
-  success of (item AS Type) with (value AS item) AS Result of (item),
-  failure of (item AS Type) because (reason AS Text) AS Result of (item),
+DATA Result of (item : Type) WITH [
+  success of (item : Type) with (value : item) : Result of (item),
+  failure of (item : Type) because (reason : Text) : Result of (item),
 ],
-FUNCTION continue (action AS Result of (| item AS Type |))
-  on success with (next AS ⁽(value AS item) TO Result of (Natural))
-  AS Result of (Natural) IS ⁽MATCH action WITH [
+FUNCTION continue (action : Result of (| item : Type |))
+  on success with (next : ⁽(value : item) -> Result of (Natural))
+  : Result of (Natural) = ⁽MATCH action WITH [
     WHEN success of (item) with (value) THEN next (value),
     WHEN failure of (item) because (reason) THEN failure of (Natural) because (reason),
   ],
 FUNCTION continue on success
-  AS ((action AS Result of (Natural)) TO
-      ⁽(next AS ⁽(value AS Natural) TO Result of (Natural)) TO Result of (Natural))
-  IS ⁽LAMBDA action IS ⁽LAMBDA next IS continue (action) on success with (next),
+  : ((action : Result of (Natural)) ->
+      ⁽(next : ⁽(value : Natural) -> Result of (Natural)) -> Result of (Natural))
+  = ⁽LAMBDA action = ⁽LAMBDA next = continue (action) on success with (next),
 ";
 
 fn check(source: &str) -> Result<files::Checked, String> {
@@ -42,10 +42,10 @@ fn body(checked: &files::Checked, name: &str) -> Term {
 #[test]
 fn a_named_lambda_captures_outer_bindings_and_can_call_a_local() {
     let checked = check(
-        "FUNCTION choose (first AS Natural) AS ((other AS Natural) TO Natural)
-           IS ⁽LAMBDA other IS first,
-         FUNCTION use (get value AS ⁽(n AS Natural) TO Natural) AS Natural IS get value 0,
-         FUNCTION answer AS Natural IS use (choose 7),",
+        "FUNCTION choose (first : Natural) : ((other : Natural) -> Natural)
+           = ⁽LAMBDA other = first,
+         FUNCTION use (get value : ⁽(n : Natural) -> Natural) : Natural = get value 0,
+         FUNCTION answer : Natural = use (choose 7),",
     )
     .unwrap();
     assert_eq!(body(&checked, "answer"), Term::Natural(7));
@@ -54,15 +54,15 @@ fn a_named_lambda_captures_outer_bindings_and_can_call_a_local() {
 #[test]
 fn a_named_lambda_uses_the_existing_type_and_termination_checks() {
     assert!(
-        check("FUNCTION wrong AS Natural IS ⁽LAMBDA n IS n,")
+        check("FUNCTION wrong : Natural = ⁽LAMBDA n = n,")
             .err()
             .unwrap()
             .contains("expected a function type")
     );
     let error = check(
-        "FUNCTION looping (n AS Natural) AS ((other AS Natural) TO Natural)
-               IS ⁽LAMBDA other IS use (looping (n)),
-             FUNCTION use (f AS ⁽(n AS Natural) TO Natural) AS Natural IS f 0,",
+        "FUNCTION looping (n : Natural) : ((other : Natural) -> Natural)
+               = ⁽LAMBDA other = use (looping (n)),
+             FUNCTION use (f : ⁽(n : Natural) -> Natural) : Natural = f 0,",
     )
     .err()
     .unwrap();
@@ -76,23 +76,23 @@ fn a_named_lambda_uses_the_existing_type_and_termination_checks() {
 fn nested_gets_are_ordinary_bind_calls_with_fresh_continuations() {
     let checked = check(&format!(
         "{RESULT}
-         FUNCTION load (works AS Boolean) AS Result of (Text) IS ⁽IF works
+         FUNCTION load (works : Boolean) : Result of (Text) = ⁽IF works
            THEN (success of (Text) with \"4\") ELSE (failure of (Text) because \"load\"),
-         FUNCTION parse revision (text AS Text) for (works AS Boolean) AS Result of (Natural)
-           IS ⁽IF works THEN (success of (Natural) with 4) ELSE (failure of (Natural) because \"parse\"),
-         FUNCTION revision (loads AS Boolean) and (parses AS Boolean) AS Result of (Natural)
-           IS ⁽USING (continue _ on success with _) IN ⁽success of (Natural) with
+         FUNCTION parse revision (text : Text) for (works : Boolean) : Result of (Natural)
+           = ⁽IF works THEN (success of (Natural) with 4) ELSE (failure of (Natural) because \"parse\"),
+         FUNCTION revision (loads : Boolean) and (parses : Boolean) : Result of (Natural)
+           = ⁽USING (continue _ on success with _) IN ⁽success of (Natural) with
              ⁽successor of ⁽GET ⁽parse revision (GET ⁽load (loads)) for (parses),
-         FUNCTION explicit revision (loads AS Boolean) and (parses AS Boolean) AS Result of (Natural)
-           IS continue (load (loads)) on success with ⁽LAMBDA text IS
-             ⁽continue (parse revision (text) for (parses)) on success with ⁽LAMBDA number IS
+         FUNCTION explicit revision (loads : Boolean) and (parses : Boolean) : Result of (Natural)
+           = continue (load (loads)) on success with ⁽LAMBDA text =
+             ⁽continue (parse revision (text) for (parses)) on success with ⁽LAMBDA number =
                ⁽success of (Natural) with ⁽successor of (number),
-         FUNCTION written AS Result of (Natural) IS revision (true) and (true),
-         FUNCTION explicit AS Result of (Natural) IS explicit revision (true) and (true),
-         FUNCTION first failure AS Result of (Natural) IS revision (false) and (false),
-         FUNCTION second failure AS Result of (Natural) IS revision (true) and (false),
-         FUNCTION load error AS Result of (Natural) IS failure of (Natural) because \"load\",
-         FUNCTION parse error AS Result of (Natural) IS failure of (Natural) because \"parse\","
+         FUNCTION written : Result of (Natural) = revision (true) and (true),
+         FUNCTION explicit : Result of (Natural) = explicit revision (true) and (true),
+         FUNCTION first failure : Result of (Natural) = revision (false) and (false),
+         FUNCTION second failure : Result of (Natural) = revision (true) and (false),
+         FUNCTION load error : Result of (Natural) = failure of (Natural) because \"load\",
+         FUNCTION parse error : Result of (Natural) = failure of (Natural) because \"parse\","
     ))
     .unwrap();
     assert_eq!(body(&checked, "written"), body(&checked, "explicit"));
@@ -110,12 +110,12 @@ fn nested_gets_are_ordinary_bind_calls_with_fresh_continuations() {
 fn a_bind_value_sequences_sibling_gets_left_to_right() {
     let checked = check(&format!(
         "{RESULT}
-         FUNCTION combine (a AS Natural) with (b AS Natural) AS Result of (Natural)
-           IS success of (Natural) with (a),
-         FUNCTION written AS Result of (Natural) IS ⁽USING (continue on success) IN
+         FUNCTION combine (a : Natural) with (b : Natural) : Result of (Natural)
+           = success of (Natural) with (a),
+         FUNCTION written : Result of (Natural) = ⁽USING (continue on success) IN
            ⁽combine (GET ⁽failure of (Natural) because \"left\") with
                     (GET ⁽failure of (Natural) because \"right\"),
-         FUNCTION expected AS Result of (Natural) IS failure of (Natural) because \"left\","
+         FUNCTION expected : Result of (Natural) = failure of (Natural) because \"left\","
     ))
     .unwrap();
     assert_eq!(body(&checked, "written"), body(&checked, "expected"));
@@ -126,11 +126,11 @@ fn get_requires_a_scope_in_the_current_body() {
     for body in [
         "GET (success of (Natural) with 1)",
         "USING (continue on success) IN ⁽IF true THEN (GET ⁽success of (Natural) with 1) ELSE 0",
-        "USING (continue on success) IN ⁽LAMBDA n IS ⁽GET ⁽success of (Natural) with (n)",
+        "USING (continue on success) IN ⁽LAMBDA n = ⁽GET ⁽success of (Natural) with (n)",
         "USING (continue on success) IN ⁽LET n BE 1 IN ⁽GET ⁽success of (Natural) with (n)",
         "USING (continue on success) IN ⁽success of _ with (GET ⁽success of (Natural) with 1)",
     ] {
-        let error = check(&format!("{RESULT} FUNCTION wrong AS Natural IS ⁽{body},"))
+        let error = check(&format!("{RESULT} FUNCTION wrong : Natural = ⁽{body},"))
             .err()
             .unwrap();
         assert!(error.contains("`GET` needs a `USING ... IN`"), "{error}");
@@ -141,13 +141,13 @@ fn get_requires_a_scope_in_the_current_body() {
 fn a_branch_can_delimit_its_own_get() {
     let checked = check(&format!(
         "{RESULT}
-         FUNCTION written AS Result of (Natural)
-           IS ⁽USING (continue on success) IN
+         FUNCTION written : Result of (Natural)
+           = ⁽USING (continue on success) IN
              ⁽success of (Natural) with ⁽GET ⁽IF true
                THEN (success of (Natural) with 1)
                ELSE ⁽USING (continue on success) IN ⁽success of (Natural) with
                  ⁽GET ⁽failure of (Natural) because \"not selected\",
-         FUNCTION expected AS Result of (Natural) IS success of (Natural) with 1,"
+         FUNCTION expected : Result of (Natural) = success of (Natural) with 1,"
     ))
     .unwrap();
     assert_eq!(body(&checked, "written"), body(&checked, "expected"));
@@ -156,9 +156,9 @@ fn a_branch_can_delimit_its_own_get() {
 #[test]
 fn a_lambda_cannot_introduce_an_implicit_declaration_parameter() {
     let error = check(
-        "DATA Indexed by (family AS ⁽(n AS Natural) TO Type) WITH [],
-         FUNCTION wrong (value AS Indexed by
-              (LAMBDA n IS Optional (| item AS Type |))) AS Natural IS 0,",
+        "DATA Indexed by (family : ⁽(n : Natural) -> Type) WITH [],
+         FUNCTION wrong (value : Indexed by
+              (LAMBDA n = Optional (| item : Type |))) : Natural = 0,",
     )
     .err()
     .unwrap();

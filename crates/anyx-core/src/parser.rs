@@ -12,11 +12,15 @@ static REGEX_2: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| 
     regex::Regex::new("(?:^| )[A-Z][A-Z0-9]*(?: |$)").expect("the generator checked it")
 });
 
-static REGEX_3: std::sync::LazyLock<regex::Regex> =
+static REGEX_3: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new("(?:^| )(?::|->)(?: |$)").expect("the generator checked it")
+});
+
+static REGEX_4: std::sync::LazyLock<regex::Regex> =
     std::sync::LazyLock::new(|| regex::Regex::new("^[^_]+$").expect("the generator checked it"));
 
-static REGEX_4: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-    regex::Regex::new("^(?:(?:MATCH|UNQUOTE|RECORD|LET|LAMBDA|USING|GET)(?: |$)|_ (?:AS|TO) _$)")
+static REGEX_5: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new("^(?:MATCH|UNQUOTE|RECORD|LET|LAMBDA|USING|GET)(?: |$)")
         .expect("the generator checked it")
 });
 
@@ -48,8 +52,7 @@ pub struct Use {
 pub struct Data {
     pub doc: Option<Spanned<StringLiteral>>,
     pub public: Option<Span>,
-    pub head: Head,
-    pub result: Option<SignatureResult>,
+    pub declared: DeclaredHead,
     pub constructors: Spanned<Vec<Constructor>>,
     pub span: Span,
 }
@@ -58,8 +61,7 @@ pub struct Data {
 pub struct Record {
     pub doc: Option<Spanned<StringLiteral>>,
     pub public: Option<Span>,
-    pub head: Head,
-    pub result: Option<SignatureResult>,
+    pub declared: DeclaredHead,
     pub fields: Spanned<Vec<Field>>,
     pub span: Span,
 }
@@ -100,6 +102,12 @@ pub struct Function {
     pub doc: Option<Spanned<StringLiteral>>,
     pub public: Option<Span>,
     pub callable: Option<Span>,
+    pub definition: Definition,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Definition {
     pub head: Head,
     pub result: SignatureResult,
     pub body: Expression,
@@ -107,11 +115,23 @@ pub struct Function {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub enum DeclaredHead {
+    Typed(TypedHead),
+    Head(Head),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TypedHead {
+    pub head: Head,
+    pub result: SignatureResult,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct ServedFunction {
     pub doc: Option<Spanned<StringLiteral>>,
     pub public: Option<Span>,
-    pub head: Head,
-    pub result: SignatureResult,
+    pub typed: TypedHead,
     pub span: Span,
 }
 
@@ -119,8 +139,7 @@ pub struct ServedFunction {
 pub struct ServerData {
     pub doc: Option<Spanned<StringLiteral>>,
     pub public: Option<Span>,
-    pub head: Head,
-    pub result: Option<SignatureResult>,
+    pub declared: DeclaredHead,
     pub span: Span,
 }
 
@@ -134,6 +153,12 @@ pub struct Root {
 pub struct Macro {
     pub doc: Option<Spanned<StringLiteral>>,
     pub public: Option<Span>,
+    pub definition: MacroDefinition,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct MacroDefinition {
     pub head: MacroHead,
     pub template: Quote,
     pub span: Span,
@@ -149,6 +174,13 @@ pub struct MacroHead {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Quote {
     pub expression: Expression,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct LambdaDefinition {
+    pub parameter: Binder,
+    pub body: Box<Expression>,
     pub span: Span,
 }
 
@@ -207,8 +239,7 @@ pub enum Expression {
         span: Span,
     },
     Lambda {
-        parameter: Binder,
-        body: Box<Expression>,
+        definition: LambdaDefinition,
         span: Span,
     },
     Using {
@@ -345,6 +376,15 @@ impl Constructor {
     }
 }
 
+impl DeclaredHead {
+    pub fn span(&self) -> Span {
+        match self {
+            DeclaredHead::Typed(value) => value.span,
+            DeclaredHead::Head(value) => value.span(),
+        }
+    }
+}
+
 impl SignatureResult {
     pub fn span(&self) -> Span {
         match self {
@@ -456,8 +496,7 @@ impl support::Errors for Data {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
         support::Errors::errors(&self.doc, found);
         support::Errors::errors(&self.public, found);
-        support::Errors::errors(&self.head, found);
-        support::Errors::errors(&self.result, found);
+        support::Errors::errors(&self.declared, found);
         support::Errors::errors(&self.constructors, found);
     }
 }
@@ -466,8 +505,7 @@ impl support::Errors for Record {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
         support::Errors::errors(&self.doc, found);
         support::Errors::errors(&self.public, found);
-        support::Errors::errors(&self.head, found);
-        support::Errors::errors(&self.result, found);
+        support::Errors::errors(&self.declared, found);
         support::Errors::errors(&self.fields, found);
     }
 }
@@ -516,9 +554,31 @@ impl support::Errors for Function {
         support::Errors::errors(&self.doc, found);
         support::Errors::errors(&self.public, found);
         support::Errors::errors(&self.callable, found);
+        support::Errors::errors(&self.definition, found);
+    }
+}
+
+impl support::Errors for Definition {
+    fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
         support::Errors::errors(&self.head, found);
         support::Errors::errors(&self.result, found);
         support::Errors::errors(&self.body, found);
+    }
+}
+
+impl support::Errors for DeclaredHead {
+    fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
+        match self {
+            DeclaredHead::Typed(value) => support::Errors::errors(value, found),
+            DeclaredHead::Head(value) => support::Errors::errors(value, found),
+        }
+    }
+}
+
+impl support::Errors for TypedHead {
+    fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
+        support::Errors::errors(&self.head, found);
+        support::Errors::errors(&self.result, found);
     }
 }
 
@@ -526,8 +586,7 @@ impl support::Errors for ServedFunction {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
         support::Errors::errors(&self.doc, found);
         support::Errors::errors(&self.public, found);
-        support::Errors::errors(&self.head, found);
-        support::Errors::errors(&self.result, found);
+        support::Errors::errors(&self.typed, found);
     }
 }
 
@@ -535,8 +594,7 @@ impl support::Errors for ServerData {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
         support::Errors::errors(&self.doc, found);
         support::Errors::errors(&self.public, found);
-        support::Errors::errors(&self.head, found);
-        support::Errors::errors(&self.result, found);
+        support::Errors::errors(&self.declared, found);
     }
 }
 
@@ -550,6 +608,12 @@ impl support::Errors for Macro {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
         support::Errors::errors(&self.doc, found);
         support::Errors::errors(&self.public, found);
+        support::Errors::errors(&self.definition, found);
+    }
+}
+
+impl support::Errors for MacroDefinition {
+    fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
         support::Errors::errors(&self.head, found);
         support::Errors::errors(&self.template, found);
     }
@@ -565,6 +629,13 @@ impl support::Errors for MacroHead {
 impl support::Errors for Quote {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
         support::Errors::errors(&self.expression, found);
+    }
+}
+
+impl support::Errors for LambdaDefinition {
+    fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
+        support::Errors::errors(&self.parameter, found);
+        support::Errors::errors(&self.body, found);
     }
 }
 
@@ -635,11 +706,8 @@ impl support::Errors for Expression {
                 support::Errors::errors(parameter, found);
                 support::Errors::errors(result, found);
             }
-            Expression::Lambda {
-                parameter, body, ..
-            } => {
-                support::Errors::errors(parameter, found);
-                support::Errors::errors(body, found);
+            Expression::Lambda { definition, .. } => {
+                support::Errors::errors(definition, found);
             }
             Expression::Using { bind, body, .. } => {
                 support::Errors::errors(bind, found);
@@ -793,19 +861,9 @@ pub fn decode_data(node: &Node) -> Result<Data, DecodeError> {
         } else {
             None
         },
-        head: parts.word("DATA")?.one(decode_head, "a head")?,
-        result: if parts
-            .choose(&["AS"], false, true, &["the word `AS`"])?
-            .is_some()
-        {
-            Some(
-                parts
-                    .word("AS")?
-                    .one(decode_signature_result, "a signature result")?,
-            )
-        } else {
-            None
-        },
+        declared: parts
+            .word("DATA")?
+            .one(decode_declared_head, "a declared head")?,
         constructors: parts
             .word("WITH")?
             .one(decode_data_constructors, "`[...]`")?,
@@ -837,19 +895,9 @@ pub fn decode_record(node: &Node) -> Result<Record, DecodeError> {
         } else {
             None
         },
-        head: parts.word("RECORD")?.one(decode_head, "a head")?,
-        result: if parts
-            .choose(&["AS"], false, true, &["the word `AS`"])?
-            .is_some()
-        {
-            Some(
-                parts
-                    .word("AS")?
-                    .one(decode_signature_result, "a signature result")?,
-            )
-        } else {
-            None
-        },
+        declared: parts
+            .word("RECORD")?
+            .one(decode_declared_head, "a declared head")?,
         fields: parts.word("WITH")?.one(decode_record_fields, "`{...}`")?,
         span: node.span,
     };
@@ -931,10 +979,10 @@ pub fn decode_constructor(node: &Node) -> Result<Constructor, DecodeError> {
 }
 
 fn decode_constructor_returning(node: &Node) -> Result<Constructor, DecodeError> {
-    let mut parts = support::call(node, "the call `_ AS _`")?;
+    let mut parts = support::call(node, "the call `_ : _`")?;
     let decoded = Constructor::Returning {
         head: parts.one(decode_head, "a head")?,
-        r#type: parts.word("AS")?.one(decode_expression, "an expression")?,
+        r#type: parts.word(":")?.one(decode_expression, "an expression")?,
         span: node.span,
     };
     parts.finish()?;
@@ -942,7 +990,7 @@ fn decode_constructor_returning(node: &Node) -> Result<Constructor, DecodeError>
 }
 
 pub fn decode_function(node: &Node) -> Result<Function, DecodeError> {
-    let mut parts = support::call(node, "the call `_? FUNCTION _ AS _ IS _`")?;
+    let mut parts = support::call(node, "the call `_? FUNCTION _`")?;
     let decoded = Function {
         doc: parts.optional(|node| support::line_string(node, |_| true, "a `#` line string")),
         public: if parts
@@ -961,11 +1009,42 @@ pub fn decode_function(node: &Node) -> Result<Function, DecodeError> {
         } else {
             None
         },
-        head: parts.word("FUNCTION")?.one(decode_head, "a head")?,
+        definition: parts
+            .word("FUNCTION")?
+            .one(decode_definition, "a definition")?,
+        span: node.span,
+    };
+    parts.finish()?;
+    Ok(decoded)
+}
+
+pub fn decode_definition(node: &Node) -> Result<Definition, DecodeError> {
+    let mut parts = support::call(node, "the call `_ : _ = _`")?;
+    let decoded = Definition {
+        head: parts.one(decode_head, "a head")?,
         result: parts
-            .word("AS")?
+            .word(":")?
             .one(decode_signature_result, "a signature result")?,
-        body: parts.word("IS")?.one(decode_expression, "an expression")?,
+        body: parts.word("=")?.one(decode_expression, "an expression")?,
+        span: node.span,
+    };
+    parts.finish()?;
+    Ok(decoded)
+}
+
+pub fn decode_declared_head(node: &Node) -> Result<DeclaredHead, DecodeError> {
+    decode_typed_head(node)
+        .map(DeclaredHead::Typed)
+        .or_else(|error| error.or(decode_head(node).map(DeclaredHead::Head)))
+}
+
+pub fn decode_typed_head(node: &Node) -> Result<TypedHead, DecodeError> {
+    let mut parts = support::call(node, "the call `_ : _`")?;
+    let decoded = TypedHead {
+        head: parts.one(decode_head, "a head")?,
+        result: parts
+            .word(":")?
+            .one(decode_signature_result, "a signature result")?,
         span: node.span,
     };
     parts.finish()?;
@@ -973,7 +1052,7 @@ pub fn decode_function(node: &Node) -> Result<Function, DecodeError> {
 }
 
 pub fn decode_served_function(node: &Node) -> Result<ServedFunction, DecodeError> {
-    let mut parts = support::call(node, "the call `_? SERVER FUNCTION _ AS _`")?;
+    let mut parts = support::call(node, "the call `_? SERVER FUNCTION _`")?;
     let decoded = ServedFunction {
         doc: parts.optional(|node| support::line_string(node, |_| true, "a `#` line string")),
         public: if parts
@@ -984,13 +1063,10 @@ pub fn decode_served_function(node: &Node) -> Result<ServedFunction, DecodeError
         } else {
             None
         },
-        head: parts
+        typed: parts
             .word("SERVER")?
             .word("FUNCTION")?
-            .one(decode_head, "a head")?,
-        result: parts
-            .word("AS")?
-            .one(decode_signature_result, "a signature result")?,
+            .one(decode_typed_head, "a typed head")?,
         span: node.span,
     };
     parts.finish()?;
@@ -1009,22 +1085,10 @@ pub fn decode_server_data(node: &Node) -> Result<ServerData, DecodeError> {
         } else {
             None
         },
-        head: parts
+        declared: parts
             .word("SERVER")?
             .word("DATA")?
-            .one(decode_head, "a head")?,
-        result: if parts
-            .choose(&["AS"], false, true, &["the word `AS`"])?
-            .is_some()
-        {
-            Some(
-                parts
-                    .word("AS")?
-                    .one(decode_signature_result, "a signature result")?,
-            )
-        } else {
-            None
-        },
+            .one(decode_declared_head, "a declared head")?,
         span: node.span,
     };
     parts.finish()?;
@@ -1044,7 +1108,7 @@ pub fn decode_root(node: &Node) -> Result<Root, DecodeError> {
 }
 
 pub fn decode_macro(node: &Node) -> Result<Macro, DecodeError> {
-    let mut parts = support::call(node, "the call `_? MACRO _ IS _`")?;
+    let mut parts = support::call(node, "the call `_? MACRO _`")?;
     let decoded = Macro {
         doc: parts.optional(|node| support::line_string(node, |_| true, "a `#` line string")),
         public: if parts
@@ -1055,10 +1119,20 @@ pub fn decode_macro(node: &Node) -> Result<Macro, DecodeError> {
         } else {
             None
         },
-        head: parts
+        definition: parts
             .word("MACRO")?
-            .one(decode_macro_head, "a macro head")?,
-        template: parts.word("IS")?.one(decode_quote, "a quote")?,
+            .one(decode_macro_definition, "a macro definition")?,
+        span: node.span,
+    };
+    parts.finish()?;
+    Ok(decoded)
+}
+
+pub fn decode_macro_definition(node: &Node) -> Result<MacroDefinition, DecodeError> {
+    let mut parts = support::call(node, "the call `_ = _`")?;
+    let decoded = MacroDefinition {
+        head: parts.one(decode_macro_head, "a macro head")?,
+        template: parts.word("=")?.one(decode_quote, "a quote")?,
         span: node.span,
     };
     parts.finish()?;
@@ -1093,6 +1167,20 @@ pub fn decode_quote(node: &Node) -> Result<Quote, DecodeError> {
     Ok(decoded)
 }
 
+pub fn decode_lambda_definition(node: &Node) -> Result<LambdaDefinition, DecodeError> {
+    let mut parts = support::call(node, "the call `_ = _`")?;
+    let decoded = LambdaDefinition {
+        parameter: parts.one(decode_binder, "a binder")?,
+        body: parts.word("=")?.one(
+            |node| decode_expression(node).map(Box::new),
+            "an expression",
+        )?,
+        span: node.span,
+    };
+    parts.finish()?;
+    Ok(decoded)
+}
+
 pub fn decode_signature_result(node: &Node) -> Result<SignatureResult, DecodeError> {
     support::word(node, "Kind")
         .map(SignatureResult::Kind)
@@ -1106,8 +1194,12 @@ pub fn decode_head(node: &Node) -> Result<Head, DecodeError> {
 fn decode_head_with_parameters(node: &Node) -> Result<Head, DecodeError> {
     let (name, arguments) = support::any_call(
         node,
-        |name| !name.split(' ').any(anyx::is_keyword) && REGEX_1.is_match(name),
-        "a call whose name has no keyword and matches the regex `_`",
+        |name| {
+            !name.split(' ').any(anyx::is_keyword)
+                && REGEX_1.is_match(name)
+                && !REGEX_3.is_match(name)
+        },
+        "a call whose name has no keyword, matches the regex `_` and doesn't match the regex `(?:^| )(?::|->)(?: |$)`",
     )?;
     let mut arguments = support::arguments(node, arguments);
     let decoded = Head::WithParameters {
@@ -1124,10 +1216,11 @@ fn decode_head_plain(node: &Node) -> Result<Head, DecodeError> {
         node,
         |name| {
             !name.split(' ').any(anyx::is_keyword)
-                && REGEX_3.is_match(name)
+                && REGEX_4.is_match(name)
+                && !REGEX_3.is_match(name)
                 && !name.split(' ').any(|word| word == "_")
         },
-        "a call whose name has no keyword, matches the regex `^[^_]+$` and has no `_`",
+        "a call whose name has no keyword, matches the regex `^[^_]+$`, doesn't match the regex `(?:^| )(?::|->)(?: |$)` and has no `_`",
     )?;
     Ok(Head::Plain {
         name,
@@ -1176,10 +1269,10 @@ fn decode_head_argument_optional_part_item(
 }
 
 pub fn decode_parameter(node: &Node) -> Result<Parameter, DecodeError> {
-    let mut parts = support::call(node, "the call `_ AS _`")?;
+    let mut parts = support::call(node, "the call `_ : _`")?;
     let decoded = Parameter {
         binder: parts.one(decode_binder, "a binder")?,
-        r#type: parts.word("AS")?.one(
+        r#type: parts.word(":")?.one(
             |node| decode_expression(node).map(Box::new),
             "an expression",
         )?,
@@ -1238,10 +1331,10 @@ pub fn decode_expression(node: &Node) -> Result<Expression, DecodeError> {
 }
 
 fn decode_expression_function_type(node: &Node) -> Result<Expression, DecodeError> {
-    let mut parts = support::call(node, "the call `_ TO _`")?;
+    let mut parts = support::call(node, "the call `_ -> _`")?;
     let decoded = Expression::FunctionType {
         parameter: parts.one(decode_parameter, "a parameter")?,
-        result: parts.word("TO")?.one(
+        result: parts.word("->")?.one(
             |node| decode_expression(node).map(Box::new),
             "an expression",
         )?,
@@ -1252,13 +1345,11 @@ fn decode_expression_function_type(node: &Node) -> Result<Expression, DecodeErro
 }
 
 fn decode_expression_lambda(node: &Node) -> Result<Expression, DecodeError> {
-    let mut parts = support::call(node, "the call `LAMBDA _ IS _`")?;
+    let mut parts = support::call(node, "the call `LAMBDA _`")?;
     let decoded = Expression::Lambda {
-        parameter: parts.word("LAMBDA")?.one(decode_binder, "a binder")?,
-        body: parts.word("IS")?.one(
-            |node| decode_expression(node).map(Box::new),
-            "an expression",
-        )?,
+        definition: parts
+            .word("LAMBDA")?
+            .one(decode_lambda_definition, "a lambda definition")?,
         span: node.span,
     };
     parts.finish()?;
@@ -1362,13 +1453,13 @@ fn decode_expression_let(node: &Node) -> Result<Expression, DecodeError> {
 }
 
 fn decode_expression_ascription(node: &Node) -> Result<Expression, DecodeError> {
-    let mut parts = support::call(node, "the call `_ AS _`")?;
+    let mut parts = support::call(node, "the call `_ : _`")?;
     let decoded = Expression::Ascription {
         value: parts.one(
             |node| decode_expression(node).map(Box::new),
             "an expression",
         )?,
-        r#type: parts.word("AS")?.one(
+        r#type: parts.word(":")?.one(
             |node| decode_expression(node).map(Box::new),
             "an expression",
         )?,
@@ -1391,8 +1482,8 @@ fn decode_expression_unquote(node: &Node) -> Result<Expression, DecodeError> {
 fn decode_expression_macro_use(node: &Node) -> Result<Expression, DecodeError> {
     let (name, arguments) = support::any_call(
         node,
-        |name| REGEX_1.is_match(name) && REGEX_2.is_match(name) && !REGEX_4.is_match(name),
-        "a call whose name matches the regex `_`, matches the regex `(?:^| )[A-Z][A-Z0-9]*(?: |$)` and doesn't match the regex `^(?:(?:MATCH|UNQUOTE|RECORD|LET|LAMBDA|USING|GET)(?: |$)|_ (?:AS|TO) _$)`",
+        |name| REGEX_1.is_match(name) && REGEX_2.is_match(name) && !REGEX_5.is_match(name),
+        "a call whose name matches the regex `_`, matches the regex `(?:^| )[A-Z][A-Z0-9]*(?: |$)` and doesn't match the regex `^(?:MATCH|UNQUOTE|RECORD|LET|LAMBDA|USING|GET)(?: |$)`",
     )?;
     let mut arguments = support::arguments(node, arguments);
     let decoded = Expression::MacroUse {
@@ -1407,8 +1498,12 @@ fn decode_expression_macro_use(node: &Node) -> Result<Expression, DecodeError> {
 fn decode_expression_call(node: &Node) -> Result<Expression, DecodeError> {
     let (name, arguments) = support::any_call(
         node,
-        |name| !name.split(' ').any(anyx::is_keyword) && REGEX_1.is_match(name),
-        "a call whose name has no keyword and matches the regex `_`",
+        |name| {
+            !name.split(' ').any(anyx::is_keyword)
+                && REGEX_1.is_match(name)
+                && !REGEX_3.is_match(name)
+        },
+        "a call whose name has no keyword, matches the regex `_` and doesn't match the regex `(?:^| )(?::|->)(?: |$)`",
     )?;
     let mut arguments = support::arguments(node, arguments);
     let decoded = Expression::Call {
@@ -1425,10 +1520,11 @@ fn decode_expression_name(node: &Node) -> Result<Expression, DecodeError> {
         node,
         |name| {
             !name.split(' ').any(anyx::is_keyword)
-                && REGEX_3.is_match(name)
+                && REGEX_4.is_match(name)
+                && !REGEX_3.is_match(name)
                 && !name.split(' ').any(|word| word == "_")
         },
-        "a call whose name has no keyword, matches the regex `^[^_]+$` and has no `_`",
+        "a call whose name has no keyword, matches the regex `^[^_]+$`, doesn't match the regex `(?:^| )(?::|->)(?: |$)` and has no `_`",
     )?;
     Ok(Expression::Name {
         name,
@@ -1505,8 +1601,12 @@ pub fn decode_pattern(node: &Node) -> Result<Pattern, DecodeError> {
 fn decode_pattern_constructor(node: &Node) -> Result<Pattern, DecodeError> {
     let (name, arguments) = support::any_call(
         node,
-        |name| !name.split(' ').any(anyx::is_keyword) && REGEX_1.is_match(name),
-        "a call whose name has no keyword and matches the regex `_`",
+        |name| {
+            !name.split(' ').any(anyx::is_keyword)
+                && REGEX_1.is_match(name)
+                && !REGEX_3.is_match(name)
+        },
+        "a call whose name has no keyword, matches the regex `_` and doesn't match the regex `(?:^| )(?::|->)(?: |$)`",
     )?;
     let mut arguments = support::arguments(node, arguments);
     let decoded = Pattern::Constructor {
@@ -1523,10 +1623,11 @@ fn decode_pattern_name(node: &Node) -> Result<Pattern, DecodeError> {
         node,
         |name| {
             !name.split(' ').any(anyx::is_keyword)
-                && REGEX_3.is_match(name)
+                && REGEX_4.is_match(name)
+                && !REGEX_3.is_match(name)
                 && !name.split(' ').any(|word| word == "_")
         },
-        "a call whose name has no keyword, matches the regex `^[^_]+$` and has no `_`",
+        "a call whose name has no keyword, matches the regex `^[^_]+$`, doesn't match the regex `(?:^| )(?::|->)(?: |$)` and has no `_`",
     )?;
     Ok(Pattern::Name {
         name,
@@ -1582,12 +1683,12 @@ pub const LAYOUT: &[support::LayoutRule] = &[
         break_before: &["WITH"],
     },
     support::LayoutRule {
-        words: &["FUNCTION", "AS", "IS"],
-        break_before: &["IS"],
+        words: &[":", "="],
+        break_before: &["="],
     },
     support::LayoutRule {
-        words: &["MACRO", "IS"],
-        break_before: &["IS"],
+        words: &["="],
+        break_before: &["="],
     },
     support::LayoutRule {
         words: &["USING", "IN"],

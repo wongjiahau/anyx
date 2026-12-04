@@ -1,13 +1,13 @@
-FUNCTION (left AS Natural) plus (right AS Natural) AS Natural IS
+FUNCTION (left : Natural) plus (right : Natural) : Natural =
   ⁽MATCH left WITH [
     WHEN zero THEN right,
     WHEN successor of (previous) THEN successor of ((previous) plus (right)),
   ],
-FUNCTION successor function AS ((number AS Natural) TO Natural) IS
+FUNCTION successor function : ((number : Natural) -> Natural) =
   ⁽successor of _,
-DATA Vector of (item AS Type) length (length AS Natural) AS Kind WITH [
-  empty of (item AS Type) AS Vector of (item) length (zero),
-  prepend (item AS Type) length (length AS Natural) value (first AS item)
-    tail (rest AS Vector of (item) length (length))
-    AS Vector of (item) length (successor of (length)),
+DATA Vector of (item : Type) length (length : Natural) : Kind WITH [
+  empty of (item : Type) : Vector of (item) length (zero),
+  prepend (item : Type) length (length : Natural) value (first : item)
+    tail (rest : Vector of (item) length (length))
+    : Vector of (item) length (successor of (length)),
 ],

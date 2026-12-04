@@ -34,29 +34,33 @@ impl DeclarationCheckingError {
                 | parser::Declaration::Macro(_)
                 | parser::Declaration::Root(_) => {}
                 parser::Declaration::Function(function) => {
-                    let names = |failed: &str| declares(&function.head, failed);
+                    let names = |failed: &str| declares(&function.definition.head, failed);
                     if matches!(self, Self::Body { name: failed, .. } if names(failed)) {
-                        return Some(function.body.span());
+                        return Some(function.definition.body.span());
                     }
                     if matches!(self, Self::NonTerminatingFunctions(failed) if failed.iter().any(|failed| names(failed)))
                     {
-                        return Some(function.head.span());
+                        return Some(function.definition.head.span());
                     }
-                    if let Some(span) = self.signature_span(&function.head, function.result.span())
-                    {
+                    if let Some(span) = self.signature_span(
+                        &function.definition.head,
+                        function.definition.result.span(),
+                    ) {
                         return Some(span);
                     }
                 }
                 parser::Declaration::ServedFunction(function) => {
-                    if let Some(span) = self.signature_span(&function.head, function.result.span())
+                    if let Some(span) =
+                        self.signature_span(&function.typed.head, function.typed.result.span())
                     {
                         return Some(span);
                     }
                 }
                 parser::Declaration::ServerData(data) => {
-                    if let Some(span) = self
-                        .signature_span(&data.head, returns_span(&data.head, data.result.as_ref()))
-                    {
+                    if let Some(span) = self.signature_span(
+                        data.declared.head(),
+                        returns_span(data.declared.head(), data.declared.result()),
+                    ) {
                         return Some(span);
                     }
                 }
@@ -66,9 +70,10 @@ impl DeclarationCheckingError {
                     }
                 }
                 parser::Declaration::Data(data) => {
-                    if let Some(span) = self
-                        .signature_span(&data.head, returns_span(&data.head, data.result.as_ref()))
-                    {
+                    if let Some(span) = self.signature_span(
+                        data.declared.head(),
+                        returns_span(data.declared.head(), data.declared.result()),
+                    ) {
                         return Some(span);
                     }
                     for constructor in &data.constructors.value {
@@ -91,12 +96,12 @@ impl DeclarationCheckingError {
     /// the record type it names.
     fn record_span(&self, record: &parser::Record) -> Option<Span> {
         if let Some(span) = self.signature_span(
-            &record.head,
-            returns_span(&record.head, record.result.as_ref()),
+            record.declared.head(),
+            returns_span(record.declared.head(), record.declared.result()),
         ) {
             return Some(span);
         }
-        matches!(self, Self::Body { name, .. } if declares(&record.head, name))
+        matches!(self, Self::Body { name, .. } if declares(record.declared.head(), name))
             .then_some(record.fields.span)
     }
 
@@ -127,12 +132,12 @@ fn returns_span(head: &parser::Head, result: Option<&parser::SignatureResult>) -
 }
 
 /// Whether `head` declares the function the kernel knows as `name`: its
-/// own name, or its name as an overload, `path of (Details) AS Text`.
+/// own name, or its name as an overload, `path of (Details) : Text`.
 fn declares(head: &parser::Head, name: &str) -> bool {
     let own = overload_name(head, None);
     head_parts(head).0.text == name
         || own == name
         || name
             .strip_prefix(own.as_str())
-            .is_some_and(|rest| rest.starts_with(" AS "))
+            .is_some_and(|rest| rest.starts_with(" : "))
 }

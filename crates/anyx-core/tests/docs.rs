@@ -26,19 +26,19 @@ PUBLIC DATA Colour WITH [
   red,
   green,
   # Mixed to order.
-  mix of (n AS Natural),
+  mix of (n : Natural),
 ],
 
 # How much to paint.
 RECORD Job WITH {
   # Coats, one at a time.
-  coats (n AS Natural),
+  coats (n : Natural),
   # The colour.
-  (colour AS Colour),
+  (colour : Colour),
 },
 
 # The favourite.
-FUNCTION favourite AS Colour IS red,
+FUNCTION favourite : Colour = red,
 ";
 
 #[test]
@@ -66,7 +66,7 @@ fn docs_are_kept_by_what_they_document() {
 
 #[test]
 fn a_doc_inside_a_head_is_refused() {
-    let error = lowered("DATA Shape WITH [circle of (r AS Natural) # radius\n],").unwrap_err();
+    let error = lowered("DATA Shape WITH [circle of (r : Natural) # radius\n],").unwrap_err();
     assert!(error.contains("a doc goes before a declaration"), "{error}");
 }
 

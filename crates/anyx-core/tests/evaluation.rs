@@ -53,13 +53,13 @@ fn conversion_ignores_neutral_application_grouping() {
 fn evaluates_constructor_matches_from_source() {
     let parsed = parse_document(
         r#"
-DATA First AS Type WITH [],
-DATA Second AS Type WITH [],
-DATA Pair AS Kind WITH [pair (left AS Type) with (right AS Type) AS Pair],
-FUNCTION choose AS Type IS (MATCH (pair (First) with (Second)) WITH [
+DATA First : Type WITH [],
+DATA Second : Type WITH [],
+DATA Pair : Kind WITH [pair (left : Type) with (right : Type) : Pair],
+FUNCTION choose : Type = (MATCH (pair (First) with (Second)) WITH [
     WHEN pair (left) with (right) THEN left
 ]),
-FUNCTION expected AS Type IS First,
+FUNCTION expected : Type = First,
 "#,
     );
     assert!(

@@ -116,13 +116,13 @@ pub enum Term {
         arguments: Vec<Term>,
     },
     List(Vec<Term>),
-    /// An argument a call doesn't write, `(| name AS Type |)` in the callee's
+    /// An argument a call doesn't write, `(| name : Type |)` in the callee's
     /// signature. Checking the call works it out from a later argument's
     /// type and records it by `id`.
     Implicit {
         id: OverloadIdentifier,
     },
-    /// `(red AS Colour)`: `term`, checked against `type`, which is then its
+    /// `(red : Colour)`: `term`, checked against `type`, which is then its
     /// type. It evaluates to `term`.
     Annotated {
         term: Box<Term>,
@@ -141,8 +141,8 @@ pub enum Term {
     Integer(i128),
     /// A literal of the built-in `Text`, such as `"src"`.
     Text(String),
-    /// `RECORD { between (low AS Natural) and (high AS Natural),
-    /// (order AS Order) DEFAULT newest first }`: a record type, its fields
+    /// `RECORD { between (low : Natural) and (high : Natural),
+    /// (order : Order) DEFAULT newest first }`: a record type, its fields
     /// in order. Each slot's type, and each field's default, is in scope of
     /// every slot before it, so a field's type may depend on an earlier one.
     RecordType(Vec<RecordField>),
@@ -323,14 +323,14 @@ pub fn built_in_declarations() -> Vec<Declaration> {
                 result: Term::Type,
             },
             constructors: vec![
-                // `empty list of (item AS Type) AS List of (item)`
+                // `empty list of (item : Type) : List of (item)`
                 Signature {
                     name: EMPTY_LIST.to_owned(),
                     parameter_types: vec![Term::Type],
                     result: list_of(Term::Local(Index(0))),
                 },
-                // `list of (item AS Type) starting (first AS item)
-                //  then (rest AS List of (item)) AS List of (item)`
+                // `list of (item : Type) starting (first : item)
+                //  then (rest : List of (item)) : List of (item)`
                 Signature {
                     name: LIST_CELL.to_owned(),
                     parameter_types: vec![
@@ -385,8 +385,8 @@ pub const AT_MOST: &str = "_ <= _";
 pub const ARITHMETIC: [&str; 2] = [PLUS, TIMES];
 pub const SUCCESSOR: &str = "successor of _";
 
-/// `DATA Natural AS Type WITH [zero AS Natural, successor of
-/// (number AS Natural) AS Natural]`, checked before every document.
+/// `DATA Natural : Type WITH [zero : Natural, successor of
+/// (number : Natural) : Natural]`, checked before every document.
 pub fn natural_declaration() -> Declaration {
     let natural = || {
         Term::Global(Global {
@@ -894,10 +894,10 @@ pub fn writable(term: &Term) -> Option<String> {
     whole(term).then(|| written(term))
 }
 
-/// A name as written: an overload's own name, `could not convert (Text) AS
+/// A name as written: an overload's own name, `could not convert (Text) :
 /// Part`, without its types.
 fn written_name(name: &str) -> String {
-    let name = name.rsplit_once(" AS ").map_or(name, |(own, _)| own);
+    let name = name.rsplit_once(" : ").map_or(name, |(own, _)| own);
     let mut written = String::new();
     let mut depth = 0;
     for character in name.chars() {

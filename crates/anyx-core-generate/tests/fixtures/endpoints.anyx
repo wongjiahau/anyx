@@ -18,31 +18,31 @@ DATA Effect WITH [
 ],
 
 ## What the client sends.
-DATA (access AS Access) Credential WITH [
-  anonymous AS (public) Credential,
-  bearer token (token AS Text) AS (authenticated) Credential,
+DATA (access : Access) Credential WITH [
+  anonymous : (public) Credential,
+  bearer token (token : Text) : (authenticated) Credential,
 ],
 
 ## The server's own record of a signed-in account.
 SERVER DATA Account,
 
 ## What a handler receives.
-DATA (access AS Access) Caller WITH [
-  nobody AS (public) Caller,
-  signed in as (account AS Account) AS (authenticated) Caller,
+DATA (access : Access) Caller WITH [
+  nobody : (public) Caller,
+  signed in as (account : Account) : (authenticated) Caller,
 ],
 
-DATA Reply of (response AS Type) or (error AS Type) WITH [
-  answered (response AS Type) or (error AS Type) with (value AS response)
-    AS Reply of (response) or (error),
-  failed (response AS Type) or (error AS Type) with (problem AS error)
-    AS Reply of (response) or (error),
+DATA Reply of (response : Type) or (error : Type) WITH [
+  answered (response : Type) or (error : Type) with (value : response)
+    : Reply of (response) or (error),
+  failed (response : Type) or (error : Type) with (problem : error)
+    : Reply of (response) or (error),
   ## The bearer token names no session.
-  unauthenticated (response AS Type) or (error AS Type)
-    AS Reply of (response) or (error),
+  unauthenticated (response : Type) or (error : Type)
+    : Reply of (response) or (error),
   ## The server's own failure.
-  internal error (response AS Type) or (error AS Type)
-    AS Reply of (response) or (error),
+  internal error (response : Type) or (error : Type)
+    : Reply of (response) or (error),
 ],
 
 ## ---------------------------------------------------------------------------
@@ -50,98 +50,98 @@ DATA Reply of (response AS Type) or (error AS Type) WITH [
 
 RECORD Session WITH {
   ## Send `token` as a bearer token to every endpoint that isn't public.
-  token (token AS Text),
-  email (email AS Text),
+  token (token : Text),
+  email (email : Text),
 },
 
 RECORD Shared file WITH {
-  named (name AS Text),
-  content (content AS Text),
-  revision (revision AS Integer),
+  named (name : Text),
+  content (content : Text),
+  revision (revision : Integer),
 },
 
 RECORD Folder file WITH {
   ## Relative to the shared folder, such as `Advent/O Come.poentaro`.
-  at (path AS Text),
-  content (content AS Text),
-  revision (revision AS Integer),
+  at (path : Text),
+  content (content : Text),
+  revision (revision : Integer),
 },
 
 RECORD Shared folder WITH {
-  named (name AS Text),
-  files (files AS List of (Folder file)),
+  named (name : Text),
+  files (files : List of (Folder file)),
   ## The folders with no file in them.
-  empty folders (empty folders AS List of (Text)),
+  empty folders (empty folders : List of (Text)),
 },
 
 DATA Shared WITH [
   ## The link was stopped, the file is in the trash, or no link has this id.
   ended,
-  file (file AS Shared file),
-  folder (folder AS Shared folder),
+  file (file : Shared file),
+  folder (folder : Shared folder),
 ],
 
-FUNCTION Migration id AS Type IS Text,
-FUNCTION Key id AS Type IS Text,
+FUNCTION Migration id : Type = Text,
+FUNCTION Key id : Type = Text,
 
 RECORD File summary WITH {
   ## Made by the browser that created the file. It never changes.
-  id (id AS Text),
+  id (id : Text),
   ## A slash path, such as `Hymns/hymn.poentaro`.
-  at (path AS Text),
-  revision (revision AS Integer),
-  trashed at (trashed at AS Optional (Instant)),
+  at (path : Text),
+  revision (revision : Integer),
+  trashed at (trashed at : Optional (Instant)),
 },
 
 RECORD File WITH {
-  summary (summary AS File summary),
-  content (content AS Text),
+  summary (summary : File summary),
+  content (content : Text),
 },
 
 RECORD Version WITH {
-  revision (revision AS Integer),
-  saved at (saved at AS Instant),
+  revision (revision : Integer),
+  saved at (saved at : Instant),
 },
 
 RECORD Key WITH {
-  id (id AS Key id),
+  id (id : Key id),
   ## The start of the key, such as `poe_AbCd1234`.
-  prefix (prefix AS Text),
-  created at (created at AS Instant),
-  last used at (last used at AS Optional (Instant)),
-  expires at (expires at AS Instant),
+  prefix (prefix : Text),
+  created at (created at : Instant),
+  last used at (last used at : Optional (Instant)),
+  expires at (expires at : Instant),
   ## Whether it had stopped working when it was listed.
-  expired (expired AS Boolean),
+  expired (expired : Boolean),
 },
 
 RECORD Created key WITH {
-  key (key AS Key),
+  key (key : Key),
   ## What the owner pastes into their agent. It holds the whole key.
-  prompt (prompt AS Text),
+  prompt (prompt : Text),
 },
 
 DATA Status WITH [
   never shared,
   ## Anyone with the link sees the score as it changes.
-  live (share id AS Text),
+  live (share id : Text),
   ## The link shows nothing until it's started again.
-  stopped (share id AS Text),
+  stopped (share id : Text),
 ],
 
 RECORD File link WITH {
-  share id (share id AS Text),
-  for file (file id AS Text),
-  named (name AS Text),
+  share id (share id : Text),
+  for file (file id : Text),
+  named (name : Text),
 },
 
 RECORD Folder link WITH {
-  share id (share id AS Text),
-  for folder (folder AS Text),
+  share id (share id : Text),
+  for folder (folder : Text),
 },
 
 RECORD Links WITH {
-  files (files AS List of (File link)),
-  folders (folders AS List of (Folder link)),
+  files (files : List of (File link)),
+  folders (folders : List of (Folder link)),
 },
 
 ## ---------------------------------------------------------------------------
@@ -154,13 +154,13 @@ DATA Rate limit error WITH [
 
 DATA Size error WITH [
   ## The payload or shared folder exceeds its limit; `message` explains it.
-  too large (message AS Text),
+  too large (message : Text),
 ],
 
 DATA Credential error WITH [
   ## This isn't shaped like an email.
   invalid email,
-  rate limited (error AS Rate limit error),
+  rate limited (error : Rate limit error),
 ],
 
 DATA Lookup error WITH [
@@ -171,23 +171,23 @@ DATA Lookup error WITH [
 DATA File error WITH [
   ## The file is in the trash. Restore it first.
   trashed,
-  not found (error AS Lookup error),
+  not found (error : Lookup error),
 ],
 
 DATA Conflict error WITH [
-  (path AS Text) would be both file and folder,
+  (path : Text) would be both file and folder,
 ],
 
 DATA Bad path WITH [
   ## The path isn't valid, such as an empty folder name or a `..`.
-  invalid path (message AS Text),
+  invalid path (message : Text),
 ],
 
 DATA Path error WITH [
   ## Another file, in the trash or not, has this path.
   taken,
-  path conflict (error AS Conflict error),
-  bad path (error AS Bad path),
+  path conflict (error : Conflict error),
+  bad path (error : Bad path),
 ],
 
 DATA Folder lookup error WITH [
@@ -207,21 +207,21 @@ DATA Sign up error WITH [
   ## This email already has an account. Sign in instead.
   email taken,
   ## The password isn't strong enough; `message` says why.
-  weak password (message AS Text),
-  sign up refused (error AS Credential error),
+  weak password (message : Text),
+  sign up refused (error : Credential error),
 ],
 
 DATA Sign in error WITH [
   ## The email has no account, or the password is wrong.
   incorrect,
   ## Too many wrong passwords for this email.
-  locked for (duration AS Duration),
-  sign in refused (error AS Credential error),
+  locked for (duration : Duration),
+  sign in refused (error : Credential error),
 ],
 
 DATA Upload handoff error WITH [
-  handoff too large (error AS Size error),
-  handoff rate limited (error AS Rate limit error),
+  handoff too large (error : Size error),
+  handoff rate limited (error : Rate limit error),
 ],
 
 DATA Claim handoff error WITH [
@@ -233,47 +233,47 @@ DATA Change password error WITH [
   ## `current password` isn't the account's password.
   incorrect password,
   ## Too many wrong passwords for this email.
-  password locked for (duration AS Duration),
+  password locked for (duration : Duration),
   ## The new password isn't strong enough; `message` says why.
-  weak new password (message AS Text),
+  weak new password (message : Text),
 ],
 
 DATA Write error WITH [
   ## Someone saved first. The file is now at `revision`, with `content`.
-  conflict at revision (revision AS Integer) content (content AS Text),
-  write refused (error AS File error),
+  conflict at revision (revision : Integer) content (content : Text),
+  write refused (error : File error),
 ],
 
 DATA Create error WITH [
   ## Another file already has this id.
   id taken,
-  create refused (error AS Path error),
+  create refused (error : Path error),
 ],
 
 DATA Move file error WITH [
-  move refused (error AS Path error),
-  move not found (error AS Lookup error),
+  move refused (error : Path error),
+  move not found (error : Lookup error),
 ],
 
 DATA Restore error WITH [
   ## The file isn't in the trash.
   not trashed,
-  restore conflict (error AS Conflict error),
-  restore not found (error AS Lookup error),
+  restore conflict (error : Conflict error),
+  restore not found (error : Lookup error),
 ],
 
 DATA Read version error WITH [
   ## The file has no earlier version at this revision.
   no such version,
-  version not found (error AS Lookup error),
+  version not found (error : Lookup error),
 ],
 
 DATA Move folder error WITH [
   ## Nothing moved.
-  (paths AS List of (Text)) taken by other files,
-  folder not found (error AS Folder lookup error),
-  folder conflict (error AS Conflict error),
-  bad folder path (error AS Bad path),
+  (paths : List of (Text)) taken by other files,
+  folder not found (error : Folder lookup error),
+  folder conflict (error : Conflict error),
+  bad folder path (error : Bad path),
 ],
 
 DATA Revoke key error WITH [
@@ -283,116 +283,116 @@ DATA Revoke key error WITH [
 
 DATA Share folder error WITH [
   ## The folder holds too much to share; `message` says how much.
-  folder too large (message AS Text),
-  shared folder not found (error AS Folder lookup error),
-  bad shared folder path (error AS Bad path),
+  folder too large (message : Text),
+  shared folder not found (error : Folder lookup error),
+  bad shared folder path (error : Bad path),
 ],
 
 DATA Stop sharing folder error WITH [
-  folder never shared (error AS Stop sharing error),
-  bad stopped folder path (error AS Bad path),
+  folder never shared (error : Stop sharing error),
+  bad stopped folder path (error : Bad path),
 ],
 
 ## ---------------------------------------------------------------------------
 ## Endpoints. `(read only) Endpoint ...` and the like are `authenticated`: a
 ## public one says `(public)` too.
 
-FUNCTION (effect AS Effect) Endpoint returning (response AS Type) failing with (error AS Type) AS Kind IS
+FUNCTION (effect : Effect) Endpoint returning (response : Type) failing with (error : Type) : Kind =
   ⁽(authenticated) (effect) Endpoint returning (response) failing with (error),
 
-DATA (access AS Access) (effect AS Effect) Endpoint
-  returning (response AS Type) failing with (error AS Type) AS Kind WITH [
+DATA (access : Access) (effect : Effect) Endpoint
+  returning (response : Type) failing with (error : Type) : Kind WITH [
 
   ## Public: from `poentaro public`.
 
-  sign up (email AS Text) password (password AS Text)
-    AS (public) (writing) Endpoint returning (Session) failing with (Sign up error),
-  sign in (email AS Text) password (password AS Text)
-    AS (public) (writing) Endpoint returning (Session) failing with (Sign in error),
+  sign up (email : Text) password (password : Text)
+    : (public) (writing) Endpoint returning (Session) failing with (Sign up error),
+  sign in (email : Text) password (password : Text)
+    : (public) (writing) Endpoint returning (Session) failing with (Sign in error),
   ## What a link shows. Open it again to see the owner's later saves.
-  open shared link (share id AS Text)
-    AS (public) (read only) Endpoint returning (Shared) failing with (Size error),
+  open shared link (share id : Text)
+    : (public) (read only) Endpoint returning (Shared) failing with (Size error),
   ## Hands what an old origin kept in the browser to the new origin. The
   ## server never reads `payload`.
-  upload origin handoff (payload AS Text)
-    AS (public) (writing) Endpoint returning (Migration id) failing with (Upload handoff error),
+  upload origin handoff (payload : Text)
+    : (public) (writing) Endpoint returning (Migration id) failing with (Upload handoff error),
   ## The payload as it was uploaded. A handoff can be claimed once.
-  claim origin handoff (id AS Migration id)
-    AS (public) (writing) Endpoint returning (Text) failing with (Claim handoff error),
+  claim origin handoff (id : Migration id)
+    : (public) (writing) Endpoint returning (Text) failing with (Claim handoff error),
 
   ## Signed in: from `poentaro app`.
 
   ## Ends this session.
-  sign out AS (idempotent) Endpoint returning (Nothing) failing with (Never),
+  sign out : (idempotent) Endpoint returning (Nothing) failing with (Never),
   ## Ends every other session of the account. This one stays signed in.
-  change password from (current password AS Text) to (new password AS Text)
-    AS (writing) Endpoint returning (Nothing) failing with (Change password error),
+  change password from (current password : Text) to (new password : Text)
+    : (writing) Endpoint returning (Nothing) failing with (Change password error),
 
   ## Every file this account owns, the trash included.
-  list files AS (read only) Endpoint returning (List of (File summary)) failing with (Never),
+  list files : (read only) Endpoint returning (List of (File summary)) failing with (Never),
   ## A file and its score. A file in the trash can be read too.
-  read file (id AS Text) AS (read only) Endpoint returning (File) failing with (Lookup error),
+  read file (id : Text) : (read only) Endpoint returning (File) failing with (Lookup error),
   ## Saves the score, if the file is still at `revision`. A score that
   ## doesn't parse is saved too.
-  write file (id AS Text) at revision (revision AS Integer) content (content AS Text)
-    AS (writing) Endpoint returning (Integer) failing with (Write error),
+  write file (id : Text) at revision (revision : Integer) content (content : Text)
+    : (writing) Endpoint returning (Integer) failing with (Write error),
   ## Makes a new file, and its folders if they don't exist.
-  create file (id AS Text) at (path AS Text) content (content AS Text)
-    AS (writing) Endpoint returning (File summary) failing with (Create error),
+  create file (id : Text) at (path : Text) content (content : Text)
+    : (writing) Endpoint returning (File summary) failing with (Create error),
   ## Moves or renames a file. Its link keeps working.
-  move file (id AS Text) to (path AS Text)
-    AS (writing) Endpoint returning (Nothing) failing with (Move file error),
+  move file (id : Text) to (path : Text)
+    : (writing) Endpoint returning (Nothing) failing with (Move file error),
   ## Moves the file to the trash. `restore file` brings it back.
-  trash file (id AS Text)
-    AS (idempotent) Endpoint returning (Nothing) failing with (Lookup error),
+  trash file (id : Text)
+    : (idempotent) Endpoint returning (Nothing) failing with (Lookup error),
   ## Brings a file back from the trash. If its path has been taken since, it
   ## comes back under a free one, such as `hymn 2.poentaro`.
-  restore file (id AS Text) AS (writing) Endpoint returning (Text) failing with (Restore error),
+  restore file (id : Text) : (writing) Endpoint returning (Text) failing with (Restore error),
 
   ## The file's earlier versions, newest first.
-  list versions of file (id AS Text)
-    AS (read only) Endpoint returning (List of (Version)) failing with (Lookup error),
-  read file (id AS Text) at revision (revision AS Integer)
-    AS (read only) Endpoint returning (Text) failing with (Read version error),
+  list versions of file (id : Text)
+    : (read only) Endpoint returning (List of (Version)) failing with (Lookup error),
+  read file (id : Text) at revision (revision : Integer)
+    : (read only) Endpoint returning (Text) failing with (Read version error),
 
   ## Moves a folder and every file in it that isn't in the trash: all of
   ## them, or none. Moving a folder that is already at `new path` succeeds.
-  move folder (path AS Text) to (new path AS Text)
-    AS (writing) Endpoint returning (List of (File summary)) failing with (Move folder error),
+  move folder (path : Text) to (new path : Text)
+    : (writing) Endpoint returning (List of (File summary)) failing with (Move folder error),
 
   ## The account's keys, newest first.
-  list agent keys AS (read only) Endpoint returning (List of (Key)) failing with (Never),
-  create agent key AS (writing) Endpoint returning (Created key) failing with (Never),
-  revoke agent key (id AS Key id)
-    AS (idempotent) Endpoint returning (Nothing) failing with (Revoke key error),
+  list agent keys : (read only) Endpoint returning (List of (Key)) failing with (Never),
+  create agent key : (writing) Endpoint returning (Created key) failing with (Never),
+  revoke agent key (id : Key id)
+    : (idempotent) Endpoint returning (Nothing) failing with (Revoke key error),
 
   ## A file has one link for good, so it's the same link every time.
-  start sharing file (id AS Text) AS (writing) Endpoint returning (Text) failing with (File error),
-  stop sharing file (id AS Text)
-    AS (writing) Endpoint returning (Nothing) failing with (Stop sharing error),
-  sharing status of file (id AS Text)
-    AS (read only) Endpoint returning (Status) failing with (Never),
-  start sharing folder (path AS Text)
-    AS (writing) Endpoint returning (Text) failing with (Share folder error),
-  stop sharing folder (path AS Text)
-    AS (writing) Endpoint returning (Nothing) failing with (Stop sharing folder error),
-  sharing status of folder (path AS Text)
-    AS (read only) Endpoint returning (Status) failing with (Bad path),
+  start sharing file (id : Text) : (writing) Endpoint returning (Text) failing with (File error),
+  stop sharing file (id : Text)
+    : (writing) Endpoint returning (Nothing) failing with (Stop sharing error),
+  sharing status of file (id : Text)
+    : (read only) Endpoint returning (Status) failing with (Never),
+  start sharing folder (path : Text)
+    : (writing) Endpoint returning (Text) failing with (Share folder error),
+  stop sharing folder (path : Text)
+    : (writing) Endpoint returning (Nothing) failing with (Stop sharing folder error),
+  sharing status of folder (path : Text)
+    : (read only) Endpoint returning (Status) failing with (Bad path),
   ## Every live link. A file or folder is also shared through any shared
   ## folder it's in.
-  list shared links AS (read only) Endpoint returning (Links) failing with (Never),
+  list shared links : (read only) Endpoint returning (Links) failing with (Never),
 ],
 
 ## ---------------------------------------------------------------------------
 ## Served: the server implements these.
 
-SERVER FUNCTION account from (token AS Text) AS Optional (Account),
+SERVER FUNCTION account from (token : Text) : Optional (Account),
 
 SERVER FUNCTION handle
-  (endpoint AS (| access AS Access |) (| effect AS Effect |) Endpoint
-    returning (| response AS Type |) failing with (| error AS Type |))
-  as (caller AS (access) Caller)
-  AS Reply of (response) or (error),
+  (endpoint : (| access : Access |) (| effect : Effect |) Endpoint
+    returning (| response : Type |) failing with (| error : Type |))
+  as (caller : (access) Caller)
+  : Reply of (response) or (error),
 
 ## ---------------------------------------------------------------------------
 ## What a client calls: each request is `serve` at one endpoint. The generator
@@ -400,10 +400,10 @@ SERVER FUNCTION handle
 ## which checks the credential and calls that endpoint's handler.
 
 CALLABLE FUNCTION serve
-  (endpoint AS (| access AS Access |) (| effect AS Effect |) Endpoint
-    returning (| response AS Type |) failing with (| error AS Type |))
-  with (credential AS (access) Credential)
-  AS Reply of (response) or (error) IS
+  (endpoint : (| access : Access |) (| effect : Effect |) Endpoint
+    returning (| response : Type |) failing with (| error : Type |))
+  with (credential : (access) Credential)
+  : Reply of (response) or (error) =
   ⁽MATCH credential WITH [
     WHEN anonymous THEN handle (endpoint) as (nobody),
     WHEN bearer token (token) THEN ⁽MATCH account from (token) WITH [

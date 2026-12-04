@@ -53,7 +53,7 @@ fn compare() {
         "f ⁽x",
         "a ⁽b ⁽c",
         "a₎ b ⁽c₎ d",
-        "LAMBDA order IS ⁽save ⁽approve (order)",
+        "LAMBDA order = ⁽save ⁽approve (order)",
         "USING (continue _ on success with _) IN ⁽save ⁽GET ⁽load order (id)",
         "[a, {b}]",
         "(<| x |>)",

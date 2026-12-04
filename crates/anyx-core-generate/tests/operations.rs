@@ -59,7 +59,7 @@ fn a_server_function_has_concrete_types_for_each_use() {
     let error = failure(
         GRAPHQL,
         r#"USE "schema.anyx",
-           CALLABLE FUNCTION any files (pick AS Pick) AS Nothing IS
+           CALLABLE FUNCTION any files (pick : Pick) : Nothing =
              ⁽MATCH files picking (pick) WITH [
                WHEN empty list of (item) THEN nothing,
                WHEN list of (item) starting (first) then (rest) THEN nothing,
@@ -101,7 +101,7 @@ fn a_query_is_typed_by_its_columns() {
     let error = failure(
         SQL,
         r#"USE "schema.anyx",
-           CALLABLE FUNCTION saved (count AS Text) times AS List of (File) IS
+           CALLABLE FUNCTION saved (count : Text) times : List of (File) =
              rows of (files) where ([on (files) where (revision) is at least (count)]),"#,
     );
     assert!(error.contains("saved _ times"), "{error}");
@@ -110,7 +110,7 @@ fn a_query_is_typed_by_its_columns() {
     let error = failure(
         SQL,
         r#"USE "schema.anyx",
-           CALLABLE FUNCTION mixed (prefix AS Text) AS List of (File) IS
+           CALLABLE FUNCTION mixed (prefix : Text) : List of (File) =
              rows of (files) where ([on (files) where (key prefix) is (prefix)]),"#,
     );
     assert!(error.contains("mixed _"), "{error}");
@@ -121,7 +121,7 @@ fn an_operations_type_cant_depend_on_what_the_client_sends() {
     let error = failure(
         SQL,
         r#"USE "schema.anyx",
-           CALLABLE FUNCTION every row of (table AS Table) AS List of (Row of (table)) IS
+           CALLABLE FUNCTION every row of (table : Table) : List of (Row of (table)) =
              rows of (table) where ([]),"#,
     );
     assert!(

@@ -1,4 +1,4 @@
-//! Macros: `MACRO (IF (condition) THEN (yes) ELSE (no)) IS ⁽QUOTE (...)`.
+//! Macros: `MACRO (IF (condition) THEN (yes) ELSE (no)) = ⁽QUOTE (...)`.
 //!
 //! A use of a macro, a call whose name holds a keyword, is lowered as the
 //! macro's template, with each `UNQUOTE (name)` lowered as what the use
@@ -49,9 +49,9 @@ pub fn collect<'source>(
                 span,
                 message,
             };
-            let name = &declaration.head.name;
+            let name = &declaration.definition.head.name;
             let mut parameters = Vec::new();
-            for binder in &declaration.head.arguments {
+            for binder in &declaration.definition.head.arguments {
                 if parameters.contains(&binder.name.value.as_str()) {
                     return Err(error(
                         binder.span,
@@ -63,7 +63,7 @@ pub fn collect<'source>(
                 }
                 parameters.push(binder.name.value.as_str());
             }
-            if let Some(unknown) = unquoted(&declaration.template.expression)
+            if let Some(unknown) = unquoted(&declaration.definition.template.expression)
                 .into_iter()
                 .find(|binder| !parameters.contains(&binder.name.value.as_str()))
             {
@@ -108,7 +108,7 @@ fn unquoted(expression: &Expression) -> Vec<&parser::Binder> {
             }
             Expression::Ascription { value, r#type, .. } => pending.extend([&**value, &**r#type]),
             Expression::Let { value, body, .. } => pending.extend([&**value, &**body]),
-            Expression::Lambda { body, .. } => pending.push(body),
+            Expression::Lambda { definition, .. } => pending.push(&definition.body),
             Expression::Using { bind, body, .. } => pending.extend([&**bind, &**body]),
             Expression::Get { action, .. } => pending.push(action),
             Expression::RecordType { fields, .. } => {

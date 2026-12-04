@@ -8,7 +8,7 @@ use std::collections::HashMap;
 #[derive(Clone, Default)]
 pub(super) struct DataFamilies {
     families: HashMap<String, Family>,
-    /// How an overloaded constructor is written, `red` for `red AS Colour`.
+    /// How an overloaded constructor is written, `red` for `red : Colour`.
     written: HashMap<String, String>,
 }
 

@@ -26,27 +26,27 @@ DATA Character WITH [
   left group,
   ## `⁽`: groups what comes after it.
   right group,
-  opening (bracket AS Bracket),
-  closing (bracket AS Bracket),
+  opening (bracket : Bracket),
+  closing (bracket : Bracket),
   ## Any whitespace.
   space,
   ## A letter or `_`, by its code point.
-  letter (code AS Natural),
+  letter (code : Natural),
   ## An ASCII digit, by its value.
-  digit (value AS Natural),
+  digit (value : Natural),
   ## Anything else, such as `+` or `<`.
-  symbol (which AS Symbol),
+  symbol (which : Symbol),
 ],
 
 ## `<` and `>` mirror each other in a custom bracket, as `(<| x |>)`; any
 ## other symbol is known by its code point.
-DATA Symbol WITH [less than, greater than, coded (code AS Natural)],
+DATA Symbol WITH [less than, greater than, coded (code : Natural)],
 
 ## ---------------------------------------------------------------------------
 ## Equality. The core has no built-in one, so `_ is _` on `Natural` counts
 ## down both sides.
 
-FUNCTION (a AS Natural) is (b AS Natural) AS Boolean IS ⁽MATCH a WITH [
+FUNCTION (a : Natural) is (b : Natural) : Boolean = ⁽MATCH a WITH [
   WHEN zero THEN ⁽MATCH b WITH [
     WHEN zero THEN true,
     WHEN successor of (smaller b) THEN false,
@@ -57,7 +57,7 @@ FUNCTION (a AS Natural) is (b AS Natural) AS Boolean IS ⁽MATCH a WITH [
   ],
 ],
 
-FUNCTION (a AS Symbol) is (b AS Symbol) AS Boolean IS ⁽MATCH a WITH [
+FUNCTION (a : Symbol) is (b : Symbol) : Boolean = ⁽MATCH a WITH [
   WHEN less than THEN ⁽MATCH b WITH [WHEN less than THEN true, WHEN other THEN false],
   WHEN greater than THEN ⁽MATCH b WITH [WHEN greater than THEN true, WHEN other THEN false],
   WHEN coded (code a) THEN ⁽MATCH b WITH [
@@ -67,7 +67,7 @@ FUNCTION (a AS Symbol) is (b AS Symbol) AS Boolean IS ⁽MATCH a WITH [
 ],
 
 ## Only symbols reach a comparison: they are what a custom bracket holds.
-FUNCTION (a AS Character) is (b AS Character) AS Boolean IS ⁽MATCH a WITH [
+FUNCTION (a : Character) is (b : Character) : Boolean = ⁽MATCH a WITH [
   WHEN symbol (which a) THEN ⁽MATCH b WITH [
     WHEN symbol (which b) THEN (which a) is (which b),
     WHEN other THEN false,
@@ -75,7 +75,7 @@ FUNCTION (a AS Character) is (b AS Character) AS Boolean IS ⁽MATCH a WITH [
   WHEN other THEN false,
 ],
 
-FUNCTION (a AS List of (Character)) is (b AS List of (Character)) AS Boolean IS ⁽MATCH a WITH [
+FUNCTION (a : List of (Character)) is (b : List of (Character)) : Boolean = ⁽MATCH a WITH [
   WHEN empty list of (item a) THEN ⁽MATCH b WITH [
     WHEN empty list of (item b) THEN true,
     WHEN list of (item b) starting (first b) then (rest b) THEN false,
@@ -87,7 +87,7 @@ FUNCTION (a AS List of (Character)) is (b AS List of (Character)) AS Boolean IS 
   ],
 ],
 
-FUNCTION (a AS Bracket) is (b AS Bracket) AS Boolean IS ⁽MATCH a WITH [
+FUNCTION (a : Bracket) is (b : Bracket) : Boolean = ⁽MATCH a WITH [
   WHEN parenthesis THEN ⁽MATCH b WITH [
     WHEN parenthesis THEN true,
     WHEN other THEN false,
@@ -108,11 +108,11 @@ FUNCTION (a AS Bracket) is (b AS Bracket) AS Boolean IS ⁽MATCH a WITH [
 ## A bracket: plain, or custom, as `(<| ... |>)`. A custom bracket keeps its
 ## symbols as its opener writes them, `<|` for both `(<|` and `|>)`.
 DATA Group kind WITH [
-  plain (bracket AS Bracket),
-  custom (bracket AS Bracket) with (symbols AS List of (Character)),
+  plain (bracket : Bracket),
+  custom (bracket : Bracket) with (symbols : List of (Character)),
 ],
 
-FUNCTION (a AS Group kind) is (b AS Group kind) AS Boolean IS ⁽MATCH a WITH [
+FUNCTION (a : Group kind) is (b : Group kind) : Boolean = ⁽MATCH a WITH [
   WHEN plain (bracket a) THEN ⁽MATCH b WITH [
     WHEN plain (bracket b) THEN (bracket a) is (bracket b),
     WHEN other THEN false,
@@ -126,76 +126,76 @@ FUNCTION (a AS Group kind) is (b AS Group kind) AS Boolean IS ⁽MATCH a WITH [
 
 DATA Token WITH [
   ## A name such as `sum` or `_`, or a symbol word such as `<=`.
-  word (text AS List of (Character)),
-  number (text AS List of (Character)),
+  word (text : List of (Character)),
+  number (text : List of (Character)),
   comma,
   left group,
   right group,
-  opening (kind AS Group kind),
-  closing (kind AS Group kind),
+  opening (kind : Group kind),
+  closing (kind : Group kind),
 ],
 
 ## ---------------------------------------------------------------------------
 ## Lists, built from their constructors: the core can't take a `[ ]` literal
 ## apart, so nothing here writes one.
 
-FUNCTION no tokens AS List of (Token) IS empty list of (Token),
+FUNCTION no tokens : List of (Token) = empty list of (Token),
 
-FUNCTION just (token AS Token) AS List of (Token) IS
+FUNCTION just (token : Token) : List of (Token) =
   list of (Token) starting (token) then (no tokens),
 
-FUNCTION (first AS List of (Token)) followed by (second AS List of (Token)) AS List of (Token) IS
+FUNCTION (first : List of (Token)) followed by (second : List of (Token)) : List of (Token) =
   ⁽MATCH first WITH [
     WHEN empty list of (item) THEN second,
     WHEN list of (item) starting (token) then (rest) THEN
       list of (Token) starting (token) then ((rest) followed by (second)),
   ],
 
-FUNCTION no characters AS List of (Character) IS empty list of (Character),
+FUNCTION no characters : List of (Character) = empty list of (Character),
 
-FUNCTION (first AS List of (Character)) followed by (second AS List of (Character)) AS List of (Character) IS
+FUNCTION (first : List of (Character)) followed by (second : List of (Character)) : List of (Character) =
   ⁽MATCH first WITH [
     WHEN empty list of (item) THEN second,
     WHEN list of (item) starting (character) then (rest) THEN
       list of (Character) starting (character) then ((rest) followed by (second)),
   ],
 
-FUNCTION (characters AS List of (Character)) put back onto (done AS List of (Character))
-  AS List of (Character) IS ⁽MATCH characters WITH [
+FUNCTION (characters : List of (Character)) put back onto (done : List of (Character))
+  : List of (Character) = ⁽MATCH characters WITH [
     WHEN empty list of (item) THEN done,
     WHEN list of (item) starting (character) then (rest) THEN
       (rest) put back onto (list of (Character) starting (character) then (done)),
   ],
 
-FUNCTION (characters AS List of (Character)) reversed AS List of (Character) IS
+FUNCTION (characters : List of (Character)) reversed : List of (Character) =
   (characters) put back onto (empty list of (Character)),
 
-FUNCTION (which AS Symbol) mirrored AS Symbol IS ⁽MATCH which WITH [
+FUNCTION (which : Symbol) mirrored : Symbol = ⁽MATCH which WITH [
   WHEN less than THEN greater than,
   WHEN greater than THEN less than,
   WHEN coded (code) THEN which,
 ],
 
-FUNCTION (character AS Character) mirrored AS Character IS ⁽MATCH character WITH [
+FUNCTION (character : Character) mirrored : Character = ⁽MATCH character WITH [
   WHEN symbol (which) THEN symbol ((which) mirrored),
   WHEN other THEN character,
 ],
 
 ## The symbols of a custom closer, as its opener writes them: given `|>`
 ## backwards, `>|`, mirrored one by one, `<|`.
-FUNCTION (backwards AS List of (Character)) mirrored AS List of (Character) IS
+FUNCTION (backwards : List of (Character)) mirrored : List of (Character) =
   ⁽MATCH backwards WITH [
     WHEN empty list of (item) THEN empty list of (Character),
     WHEN list of (item) starting (character) then (rest) THEN
       list of (Character) starting ((character) mirrored) then ((rest) mirrored),
   ],
 
-FUNCTION (characters AS List of (Character)) is empty AS Boolean IS ⁽MATCH characters WITH [
+FUNCTION (characters : List of (Character)) is empty : Boolean = ⁽MATCH characters WITH [
   WHEN empty list of (item) THEN true,
   WHEN list of (item) starting (character) then (rest) THEN false,
 ],
 
-FUNCTION (character AS Character) onto (characters AS List of (Character)) AS List of (Character) IS
+FUNCTION (character : Character) onto (characters : List of (Character)) : List of (Character) =
   list of (Character) starting (character) then (characters),
 
 ## ---------------------------------------------------------------------------
@@ -204,34 +204,34 @@ FUNCTION (character AS Character) onto (characters AS List of (Character)) AS Li
 
 DATA Lexing WITH [
   ## Between tokens. `spaced` says whether whitespace came last.
-  between tokens after space (spaced AS Boolean),
-  in word (backwards AS List of (Character)),
-  in number (backwards AS List of (Character)),
+  between tokens after space (spaced : Boolean),
+  in word (backwards : List of (Character)),
+  in number (backwards : List of (Character)),
   ## A symbol word. `spaced` says whether whitespace came before it, which
   ## lets it end a custom bracket, as `|>)`.
-  in symbols (backwards AS List of (Character)) after space (spaced AS Boolean),
+  in symbols (backwards : List of (Character)) after space (spaced : Boolean),
   ## An opening bracket and the symbols after it, which open a custom bracket
   ## if whitespace follows them, as `(<| `.
-  after opening (bracket AS Bracket) with (backwards AS List of (Character)),
+  after opening (bracket : Bracket) with (backwards : List of (Character)),
 ],
 
 ## What one character does: the tokens it finishes, and the state after it.
-DATA Step WITH [emitting (tokens AS List of (Token)) then (state AS Lexing)],
+DATA Step WITH [emitting (tokens : List of (Token)) then (state : Lexing)],
 
-FUNCTION tokens emitted by (step AS Step) AS List of (Token) IS ⁽MATCH step WITH [
+FUNCTION tokens emitted by (step : Step) : List of (Token) = ⁽MATCH step WITH [
   WHEN emitting (tokens) then (state) THEN tokens,
 ],
 
-FUNCTION state after (step AS Step) AS Lexing IS ⁽MATCH step WITH [
+FUNCTION state after (step : Step) : Lexing = ⁽MATCH step WITH [
   WHEN emitting (tokens) then (state) THEN state,
 ],
 
 ## `tokens`, then what `step` emits. Written with `step`'s parts, not a
 ## `MATCH` on it, so what is proved of the parts holds of it.
-FUNCTION (tokens AS List of (Token)) before (step AS Step) AS Step IS
+FUNCTION (tokens : List of (Token)) before (step : Step) : Step =
   emitting ((tokens) followed by (tokens emitted by (step))) then (state after (step)),
 
-FUNCTION start at (character AS Character) after space (spaced AS Boolean) AS Step IS
+FUNCTION start at (character : Character) after space (spaced : Boolean) : Step =
   ⁽MATCH character WITH [
     WHEN comma THEN emitting (just (comma)) then (between tokens after space (false)),
     WHEN left group THEN emitting (just (left group)) then (between tokens after space (false)),
@@ -247,7 +247,7 @@ FUNCTION start at (character AS Character) after space (spaced AS Boolean) AS St
       emitting (no tokens) then (in symbols ((character) onto (empty list of (Character))) after space (spaced)),
   ],
 
-FUNCTION in word (backwards AS List of (Character)) at (character AS Character) AS Step IS
+FUNCTION in word (backwards : List of (Character)) at (character : Character) : Step =
   ⁽MATCH character WITH [
     WHEN letter (code) THEN emitting (no tokens) then (in word ((character) onto (backwards))),
     WHEN digit (value) THEN emitting (no tokens) then (in word ((character) onto (backwards))),
@@ -255,14 +255,14 @@ FUNCTION in word (backwards AS List of (Character)) at (character AS Character) 
   ],
 
 ## A letter ends a number: `1mb` is `1`, then `mb`.
-FUNCTION in number (backwards AS List of (Character)) at (character AS Character) AS Step IS
+FUNCTION in number (backwards : List of (Character)) at (character : Character) : Step =
   ⁽MATCH character WITH [
     WHEN digit (value) THEN emitting (no tokens) then (in number ((character) onto (backwards))),
     WHEN other THEN (just (number ((backwards) reversed))) before (start at (character) after space (false)),
   ],
 
-FUNCTION in symbols (backwards AS List of (Character)) after space (spaced AS Boolean)
-  at (character AS Character) AS Step IS ⁽MATCH character WITH [
+FUNCTION in symbols (backwards : List of (Character)) after space (spaced : Boolean)
+  at (character : Character) : Step = ⁽MATCH character WITH [
     WHEN symbol (which) THEN
       emitting (no tokens) then (in symbols ((character) onto (backwards)) after space (spaced)),
     WHEN closing (bracket) THEN ⁽IF spaced
@@ -272,8 +272,8 @@ FUNCTION in symbols (backwards AS List of (Character)) after space (spaced AS Bo
     WHEN other THEN (just (word ((backwards) reversed))) before (start at (character) after space (false)),
   ],
 
-FUNCTION after opening (bracket AS Bracket) with (backwards AS List of (Character))
-  at (character AS Character) AS Step IS ⁽MATCH character WITH [
+FUNCTION after opening (bracket : Bracket) with (backwards : List of (Character))
+  at (character : Character) : Step = ⁽MATCH character WITH [
     WHEN symbol (which) THEN
       emitting (no tokens) then (after opening (bracket) with ((character) onto (backwards))),
     WHEN space THEN ⁽IF (backwards) is empty
@@ -286,7 +286,7 @@ FUNCTION after opening (bracket AS Bracket) with (backwards AS List of (Characte
       ELSE in symbols (backwards) after space (false) at (character),
   ],
 
-FUNCTION (state AS Lexing) at (character AS Character) AS Step IS ⁽MATCH state WITH [
+FUNCTION (state : Lexing) at (character : Character) : Step = ⁽MATCH state WITH [
   WHEN between tokens after space (spaced) THEN start at (character) after space (spaced),
   WHEN in word (backwards) THEN in word (backwards) at (character),
   WHEN in number (backwards) THEN in number (backwards) at (character),
@@ -297,7 +297,7 @@ FUNCTION (state AS Lexing) at (character AS Character) AS Step IS ⁽MATCH state
 ],
 
 ## The tokens left when the characters run out.
-FUNCTION finishing (state AS Lexing) AS List of (Token) IS ⁽MATCH state WITH [
+FUNCTION finishing (state : Lexing) : List of (Token) = ⁽MATCH state WITH [
   WHEN between tokens after space (spaced) THEN no tokens,
   WHEN in word (backwards) THEN just (word ((backwards) reversed)),
   WHEN in number (backwards) THEN just (number ((backwards) reversed)),
@@ -309,7 +309,7 @@ FUNCTION finishing (state AS Lexing) AS List of (Token) IS ⁽MATCH state WITH [
 
 ## Written with the step's parts, not a `MATCH` on the step, so the proof
 ## below can follow it without knowing which step a character takes.
-FUNCTION tokens of (characters AS List of (Character)) in (state AS Lexing) AS List of (Token) IS
+FUNCTION tokens of (characters : List of (Character)) in (state : Lexing) : List of (Token) =
   ⁽MATCH characters WITH [
     WHEN empty list of (item) THEN finishing (state),
     WHEN list of (item) starting (character) then (rest) THEN
@@ -317,7 +317,7 @@ FUNCTION tokens of (characters AS List of (Character)) in (state AS Lexing) AS L
         followed by (tokens of (rest) in (state after ((state) at (character)))),
   ],
 
-FUNCTION tokens of (characters AS List of (Character)) AS List of (Token) IS
+FUNCTION tokens of (characters : List of (Character)) : List of (Token) =
   tokens of (characters) in (between tokens after space (false)),
 
 ## ---------------------------------------------------------------------------
@@ -327,7 +327,7 @@ FUNCTION tokens of (characters AS List of (Character)) AS List of (Token) IS
 ## down, the tree written out reads as the input without its whitespace.
 
 ## A token written out: the characters it was read from, but for whitespace.
-FUNCTION characters of (token AS Token) AS List of (Character) IS ⁽MATCH token WITH [
+FUNCTION characters of (token : Token) : List of (Character) = ⁽MATCH token WITH [
   WHEN word (text) THEN text,
   WHEN number (text) THEN text,
   WHEN comma THEN (comma) onto (no characters),
@@ -345,14 +345,14 @@ FUNCTION characters of (token AS Token) AS List of (Character) IS ⁽MATCH token
   ],
 ],
 
-FUNCTION characters of (tokens AS List of (Token)) AS List of (Character) IS ⁽MATCH tokens WITH [
+FUNCTION characters of (tokens : List of (Token)) : List of (Character) = ⁽MATCH tokens WITH [
   WHEN empty list of (item) THEN no characters,
   WHEN list of (item) starting (token) then (rest) THEN
     (characters of (token)) followed by (characters of (rest)),
 ],
 
 ## The characters read but not yet in a token.
-FUNCTION characters waiting in (state AS Lexing) AS List of (Character) IS ⁽MATCH state WITH [
+FUNCTION characters waiting in (state : Lexing) : List of (Character) = ⁽MATCH state WITH [
   WHEN between tokens after space (spaced) THEN no characters,
   WHEN in word (backwards) THEN (backwards) reversed,
   WHEN in number (backwards) THEN (backwards) reversed,
@@ -360,12 +360,12 @@ FUNCTION characters waiting in (state AS Lexing) AS List of (Character) IS ⁽MA
   WHEN after opening (bracket) with (backwards) THEN (opening (bracket)) onto ((backwards) reversed),
 ],
 
-FUNCTION shown (character AS Character) AS List of (Character) IS ⁽MATCH character WITH [
+FUNCTION shown (character : Character) : List of (Character) = ⁽MATCH character WITH [
   WHEN space THEN no characters,
   WHEN other THEN (character) onto (no characters),
 ],
 
-FUNCTION (characters AS List of (Character)) without spaces AS List of (Character) IS
+FUNCTION (characters : List of (Character)) without spaces : List of (Character) =
   ⁽MATCH characters WITH [
     WHEN empty list of (item) THEN no characters,
     WHEN list of (item) starting (character) then (rest) THEN
@@ -374,57 +374,57 @@ FUNCTION (characters AS List of (Character)) without spaces AS List of (Characte
 
 ## What a step keeps: the characters of the tokens it emits, then those left
 ## waiting after it.
-FUNCTION characters kept by (step AS Step) AS List of (Character) IS
+FUNCTION characters kept by (step : Step) : List of (Character) =
   (characters of (tokens emitted by (step))) followed by (characters waiting in (state after (step))),
 
 ## Text equality: `exactly` is its one proof, that characters read as
 ## themselves. Each lemma below is a step of an argument, as for tokens.
-DATA (a AS List of (Character)) reads as (b AS List of (Character)) AS Type WITH [
-  exactly (characters AS List of (Character)) AS (characters) reads as (characters),
+DATA (a : List of (Character)) reads as (b : List of (Character)) : Type WITH [
+  exactly (characters : List of (Character)) : (characters) reads as (characters),
 ],
 
-FUNCTION (proof AS ((| a AS List of (Character) |)) reads as ((| b AS List of (Character) |)))
-  behind (prefix AS List of (Character)) AS ((prefix) followed by (a)) reads as ((prefix) followed by (b)) IS
+FUNCTION (proof : ((| a : List of (Character) |)) reads as ((| b : List of (Character) |)))
+  behind (prefix : List of (Character)) : ((prefix) followed by (a)) reads as ((prefix) followed by (b)) =
   ⁽MATCH proof WITH [WHEN exactly (characters) THEN exactly ((prefix) followed by (characters))],
 
-FUNCTION (proof AS ((| a AS List of (Character) |)) reads as ((| b AS List of (Character) |)))
-  and then (suffix AS List of (Character)) AS ((a) followed by (suffix)) reads as ((b) followed by (suffix)) IS
+FUNCTION (proof : ((| a : List of (Character) |)) reads as ((| b : List of (Character) |)))
+  and then (suffix : List of (Character)) : ((a) followed by (suffix)) reads as ((b) followed by (suffix)) =
   ⁽MATCH proof WITH [WHEN exactly (characters) THEN exactly ((characters) followed by (suffix))],
 
-FUNCTION reversing (proof AS ((| a AS List of (Character) |)) reads as ((| b AS List of (Character) |)))
-  AS ((a) reversed) reads as ((b) reversed) IS
+FUNCTION reversing (proof : ((| a : List of (Character) |)) reads as ((| b : List of (Character) |)))
+  : ((a) reversed) reads as ((b) reversed) =
   ⁽MATCH proof WITH [WHEN exactly (characters) THEN exactly ((characters) reversed)],
 
-FUNCTION turning around (proof AS ((| a AS List of (Character) |)) reads as ((| b AS List of (Character) |)))
-  AS (b) reads as (a) IS ⁽MATCH proof WITH [WHEN exactly (characters) THEN exactly (characters)],
+FUNCTION turning around (proof : ((| a : List of (Character) |)) reads as ((| b : List of (Character) |)))
+  : (b) reads as (a) = ⁽MATCH proof WITH [WHEN exactly (characters) THEN exactly (characters)],
 
-FUNCTION (first AS ((| a AS List of (Character) |)) reads as ((| b AS List of (Character) |)))
-  and in turn (second AS (b) reads as ((| c AS List of (Character) |))) AS (a) reads as (c) IS
+FUNCTION (first : ((| a : List of (Character) |)) reads as ((| b : List of (Character) |)))
+  and in turn (second : (b) reads as ((| c : List of (Character) |))) : (a) reads as (c) =
   ⁽MATCH first WITH [WHEN exactly (characters) THEN second],
 
 ## Tokens equal, so their characters read the same.
-FUNCTION writing out (proof AS ((| a AS List of (Token) |)) equals ((| b AS List of (Token) |)))
-  AS (characters of (a)) reads as (characters of (b)) IS
+FUNCTION writing out (proof : ((| a : List of (Token) |)) equals ((| b : List of (Token) |)))
+  : (characters of (a)) reads as (characters of (b)) =
   ⁽MATCH proof WITH [WHEN same (tokens) THEN exactly (characters of (tokens))],
 
-FUNCTION regrouping (a AS List of (Character)) then (b AS List of (Character)) then (c AS List of (Character))
-  AS (((a) followed by (b)) followed by (c)) reads as ((a) followed by ((b) followed by (c))) IS
+FUNCTION regrouping (a : List of (Character)) then (b : List of (Character)) then (c : List of (Character))
+  : (((a) followed by (b)) followed by (c)) reads as ((a) followed by ((b) followed by (c))) =
   ⁽MATCH a WITH [
     WHEN empty list of (item) THEN exactly ((b) followed by (c)),
     WHEN list of (item) starting (character) then (rest) THEN
       (regrouping (rest) then (b) then (c)) behind ((character) onto (no characters)),
   ],
 
-FUNCTION (characters AS List of (Character)) followed by nothing
-  AS ((characters) followed by (no characters)) reads as (characters) IS ⁽MATCH characters WITH [
+FUNCTION (characters : List of (Character)) followed by nothing
+  : ((characters) followed by (no characters)) reads as (characters) = ⁽MATCH characters WITH [
     WHEN empty list of (item) THEN exactly (no characters),
     WHEN list of (item) starting (character) then (rest) THEN
       ((rest) followed by nothing) behind ((character) onto (no characters)),
   ],
 
 ## Putting characters back onto a list is reversing them in front of it.
-FUNCTION putting (characters AS List of (Character)) back onto (done AS List of (Character))
-  AS ((characters) put back onto (done)) reads as (((characters) reversed) followed by (done)) IS
+FUNCTION putting (characters : List of (Character)) back onto (done : List of (Character))
+  : ((characters) put back onto (done)) reads as (((characters) reversed) followed by (done)) =
   ⁽MATCH characters WITH [
     WHEN empty list of (item) THEN exactly (done),
     WHEN list of (item) starting (character) then (rest) THEN
@@ -434,9 +434,9 @@ FUNCTION putting (characters AS List of (Character)) back onto (done AS List of 
   ],
 
 ## Joining tokens joins their characters.
-FUNCTION writing (first AS List of (Token)) followed by (second AS List of (Token))
-  AS (characters of ((first) followed by (second)))
-    reads as ((characters of (first)) followed by (characters of (second))) IS ⁽MATCH first WITH [
+FUNCTION writing (first : List of (Token)) followed by (second : List of (Token))
+  : (characters of ((first) followed by (second)))
+    reads as ((characters of (first)) followed by (characters of (second))) = ⁽MATCH first WITH [
     WHEN empty list of (item) THEN exactly (characters of (second)),
     WHEN list of (item) starting (token) then (rest) THEN
       ⁽(writing (rest) followed by (second)) behind (characters of (token))₎ and in turn (turning around
@@ -445,10 +445,10 @@ FUNCTION writing (first AS List of (Token)) followed by (second AS List of (Toke
 
 ## Mirroring twice gives the characters back, so a custom closer, kept as its
 ## opener writes it, is written out as it was read.
-FUNCTION mirroring (character AS Character) twice ahead of
-  (proof AS ((| a AS List of (Character) |)) reads as ((| b AS List of (Character) |)))
-  AS (list of (Character) starting (((character) mirrored) mirrored) then (a))
-    reads as (list of (Character) starting (character) then (b)) IS ⁽MATCH character WITH [
+FUNCTION mirroring (character : Character) twice ahead of
+  (proof : ((| a : List of (Character) |)) reads as ((| b : List of (Character) |)))
+  : (list of (Character) starting (((character) mirrored) mirrored) then (a))
+    reads as (list of (Character) starting (character) then (b)) = ⁽MATCH character WITH [
     WHEN symbol (which) THEN ⁽MATCH which WITH [
       WHEN less than THEN (proof) behind ((character) onto (no characters)),
       WHEN greater than THEN (proof) behind ((character) onto (no characters)),
@@ -464,8 +464,8 @@ FUNCTION mirroring (character AS Character) twice ahead of
     WHEN digit (value) THEN (proof) behind ((character) onto (no characters)),
   ],
 
-FUNCTION mirroring (characters AS List of (Character)) twice
-  AS (((characters) mirrored) mirrored) reads as (characters) IS ⁽MATCH characters WITH [
+FUNCTION mirroring (characters : List of (Character)) twice
+  : (((characters) mirrored) mirrored) reads as (characters) = ⁽MATCH characters WITH [
     WHEN empty list of (item) THEN exactly (no characters),
     WHEN list of (item) starting (character) then (rest) THEN
       mirroring (character) twice ahead of (mirroring (rest) twice),
@@ -474,8 +474,8 @@ FUNCTION mirroring (characters AS List of (Character)) twice
 ## One character between tokens: what it emits, then what it leaves waiting,
 ## is the character, or nothing for a space. Each case is a matter of
 ## working it out.
-FUNCTION starting at (character AS Character) after space (spaced AS Boolean)
-  AS (characters kept by (start at (character) after space (spaced))) reads as (shown (character)) IS
+FUNCTION starting at (character : Character) after space (spaced : Boolean)
+  : (characters kept by (start at (character) after space (spaced))) reads as (shown (character)) =
   ⁽MATCH character WITH [
     WHEN comma THEN exactly (shown (character)),
     WHEN left group THEN exactly (shown (character)),
@@ -490,17 +490,17 @@ FUNCTION starting at (character AS Character) after space (spaced AS Boolean)
 
 ## A word, number or symbol word, `written`, ends at `character`, which
 ## starts afresh.
-FUNCTION ending (written AS List of (Character)) then starting at (character AS Character)
-  AS (((written) followed by (characters of (tokens emitted by (start at (character) after space (false)))))
+FUNCTION ending (written : List of (Character)) then starting at (character : Character)
+  : (((written) followed by (characters of (tokens emitted by (start at (character) after space (false)))))
       followed by (characters waiting in (state after (start at (character) after space (false)))))
-    reads as ((written) followed by (shown (character))) IS
+    reads as ((written) followed by (shown (character))) =
   ⁽(regrouping (written) then (characters of (tokens emitted by (start at (character) after space (false))))
       then (characters waiting in (state after (start at (character) after space (false)))))
     and in turn ((starting at (character) after space (false)) behind (written)),
 
-FUNCTION continuing a word (backwards AS List of (Character)) at (character AS Character)
-  AS (characters kept by (in word (backwards) at (character)))
-    reads as (((backwards) reversed) followed by (shown (character))) IS ⁽MATCH character WITH [
+FUNCTION continuing a word (backwards : List of (Character)) at (character : Character)
+  : (characters kept by (in word (backwards) at (character)))
+    reads as (((backwards) reversed) followed by (shown (character))) = ⁽MATCH character WITH [
     WHEN letter (code) THEN putting (backwards) back onto ((character) onto (no characters)),
     WHEN digit (value) THEN putting (backwards) back onto ((character) onto (no characters)),
     WHEN comma THEN ending ((backwards) reversed) then starting at (character),
@@ -512,9 +512,9 @@ FUNCTION continuing a word (backwards AS List of (Character)) at (character AS C
     WHEN symbol (which) THEN ending ((backwards) reversed) then starting at (character),
   ],
 
-FUNCTION continuing a number (backwards AS List of (Character)) at (character AS Character)
-  AS (characters kept by (in number (backwards) at (character)))
-    reads as (((backwards) reversed) followed by (shown (character))) IS ⁽MATCH character WITH [
+FUNCTION continuing a number (backwards : List of (Character)) at (character : Character)
+  : (characters kept by (in number (backwards) at (character)))
+    reads as (((backwards) reversed) followed by (shown (character))) = ⁽MATCH character WITH [
     WHEN digit (value) THEN putting (backwards) back onto ((character) onto (no characters)),
     WHEN comma THEN ending ((backwards) reversed) then starting at (character),
     WHEN left group THEN ending ((backwards) reversed) then starting at (character),
@@ -527,16 +527,16 @@ FUNCTION continuing a number (backwards AS List of (Character)) at (character AS
   ],
 
 ## A custom closer, as `|>)`: kept mirrored, written out mirrored back.
-FUNCTION closing (bracket AS Bracket) after (backwards AS List of (Character))
-  AS (((((((backwards) mirrored) mirrored) reversed) followed by ((closing (bracket)) onto (no characters))) followed by (no characters)) followed by (no characters))
-    reads as (((backwards) reversed) followed by ((closing (bracket)) onto (no characters))) IS
+FUNCTION closing (bracket : Bracket) after (backwards : List of (Character))
+  : (((((((backwards) mirrored) mirrored) reversed) followed by ((closing (bracket)) onto (no characters))) followed by (no characters)) followed by (no characters))
+    reads as (((backwards) reversed) followed by ((closing (bracket)) onto (no characters))) =
   ⁽(((((((backwards) mirrored) mirrored) reversed) followed by ((closing (bracket)) onto (no characters))) followed by (no characters)) followed by nothing)
     and in turn ((((((backwards) mirrored) mirrored) reversed) followed by ((closing (bracket)) onto (no characters))) followed by nothing)₎
     and in turn ((reversing (mirroring (backwards) twice)) and then ((closing (bracket)) onto (no characters))),
 
-FUNCTION continuing symbols (backwards AS List of (Character)) after space (spaced AS Boolean) at (character AS Character)
-  AS (characters kept by (in symbols (backwards) after space (spaced) at (character)))
-    reads as (((backwards) reversed) followed by (shown (character))) IS ⁽MATCH character WITH [
+FUNCTION continuing symbols (backwards : List of (Character)) after space (spaced : Boolean) at (character : Character)
+  : (characters kept by (in symbols (backwards) after space (spaced) at (character)))
+    reads as (((backwards) reversed) followed by (shown (character))) = ⁽MATCH character WITH [
     WHEN symbol (which) THEN putting (backwards) back onto ((character) onto (no characters)),
     WHEN closing (bracket) THEN ⁽MATCH spaced WITH [
       WHEN true THEN closing (bracket) after (backwards),
@@ -551,9 +551,9 @@ FUNCTION continuing symbols (backwards AS List of (Character)) after space (spac
     WHEN digit (value) THEN ending ((backwards) reversed) then starting at (character),
   ],
 
-FUNCTION continuing after opening (bracket AS Bracket) with (backwards AS List of (Character)) at (character AS Character)
-  AS (characters kept by (after opening (bracket) with (backwards) at (character)))
-    reads as (((opening (bracket)) onto ((backwards) reversed)) followed by (shown (character))) IS
+FUNCTION continuing after opening (bracket : Bracket) with (backwards : List of (Character)) at (character : Character)
+  : (characters kept by (after opening (bracket) with (backwards) at (character)))
+    reads as (((opening (bracket)) onto ((backwards) reversed)) followed by (shown (character))) =
   ⁽MATCH character WITH [
     WHEN symbol (which) THEN (putting (backwards) back onto ((character) onto (no characters))) behind ((opening (bracket)) onto (no characters)),
     WHEN space THEN ⁽MATCH backwards WITH [
@@ -593,9 +593,9 @@ FUNCTION continuing after opening (bracket AS Bracket) with (backwards AS List o
 
 ## Any state, any character: what the step keeps is what was waiting, then
 ## the character.
-FUNCTION stepping (state AS Lexing) at (character AS Character)
-  AS (characters kept by ((state) at (character)))
-    reads as ((characters waiting in (state)) followed by (shown (character))) IS ⁽MATCH state WITH [
+FUNCTION stepping (state : Lexing) at (character : Character)
+  : (characters kept by ((state) at (character)))
+    reads as ((characters waiting in (state)) followed by (shown (character))) = ⁽MATCH state WITH [
     WHEN between tokens after space (spaced) THEN starting at (character) after space (spaced),
     WHEN in word (backwards) THEN continuing a word (backwards) at (character),
     WHEN in number (backwards) THEN continuing a number (backwards) at (character),
@@ -605,8 +605,8 @@ FUNCTION stepping (state AS Lexing) at (character AS Character)
       continuing after opening (bracket) with (backwards) at (character),
   ],
 
-FUNCTION finishing (state AS Lexing) keeps its characters
-  AS (characters of (finishing (state))) reads as ((characters waiting in (state)) followed by (no characters)) IS
+FUNCTION finishing (state : Lexing) keeps its characters
+  : (characters of (finishing (state))) reads as ((characters waiting in (state)) followed by (no characters)) =
   ⁽MATCH state WITH [
     WHEN between tokens after space (spaced) THEN exactly (no characters),
     WHEN in word (backwards) THEN exactly (((backwards) reversed) followed by (no characters)),
@@ -621,9 +621,9 @@ FUNCTION finishing (state AS Lexing) keeps its characters
 
 ## The theorem: from any state, the tokens lexed, written out, read as what
 ## was waiting, then the characters without their spaces.
-FUNCTION lexing (characters AS List of (Character)) from (state AS Lexing) keeps all but spaces
-  AS (characters of (tokens of (characters) in (state)))
-    reads as ((characters waiting in (state)) followed by ((characters) without spaces)) IS
+FUNCTION lexing (characters : List of (Character)) from (state : Lexing) keeps all but spaces
+  : (characters of (tokens of (characters) in (state)))
+    reads as ((characters waiting in (state)) followed by ((characters) without spaces)) =
   ⁽MATCH characters WITH [
     WHEN empty list of (item) THEN finishing (state) keeps its characters,
     WHEN list of (item) starting (character) then (rest) THEN
@@ -644,39 +644,39 @@ FUNCTION lexing (characters AS List of (Character)) from (state AS Lexing) keeps
 
 DATA Item WITH [
   ## A word or a number.
-  atom (token AS Token),
+  atom (token : Token),
   ## A bracket and what it holds, closed by its own closer or a mismatched one.
-  (kind AS Group kind) group holding (elements AS Expressions) closed by (closer AS Token),
+  (kind : Group kind) group holding (elements : Expressions) closed by (closer : Token),
   ## A bracket the input never closes.
-  unclosed (kind AS Group kind) group holding (elements AS Expressions),
+  unclosed (kind : Group kind) group holding (elements : Expressions),
   ## A closer with no bracket open.
-  stray (closer AS Token),
+  stray (closer : Token),
 ],
 
-DATA Items WITH [no items, (item AS Item) then (rest AS Items)],
+DATA Items WITH [no items, (item : Item) then (rest : Items)],
 
 DATA Expression WITH [
   ## Items side by side, as `sum of (x)`.
-  run (items AS Items),
+  run (items : Items),
   ## `left₎ right`.
-  (left AS Expression) grouped before (right AS Expression),
+  (left : Expression) grouped before (right : Expression),
   ## `left ⁽right`.
-  (left AS Expression) before grouped (right AS Expression),
+  (left : Expression) before grouped (right : Expression),
 ],
 
 ## Comma-separated expressions. Only the last may go without a `,` after it,
 ## so the tree keeps whether a sequence ends with one: `a` and `a,` differ.
 DATA Expressions WITH [
   no expressions,
-  (expression AS Expression) at the end,
-  (expression AS Expression) and comma then (rest AS Expressions),
+  (expression : Expression) at the end,
+  (expression : Expression) and comma then (rest : Expressions),
 ],
 
 ## ---------------------------------------------------------------------------
 ## A tree written out: the tokens it holds, in order. A bracket's opener is
 ## its kind, and `₎`, `⁽` and `,` are where the tree has them.
 
-FUNCTION tokens in (item AS Item) AS List of (Token) IS ⁽MATCH item WITH [
+FUNCTION tokens in (item : Item) : List of (Token) = ⁽MATCH item WITH [
   WHEN atom (token) THEN just (token),
   WHEN (kind) group holding (elements) closed by (closer) THEN
     list of (Token) starting (opening (kind)) then ((tokens in (elements)) followed by (just (closer))),
@@ -685,12 +685,12 @@ FUNCTION tokens in (item AS Item) AS List of (Token) IS ⁽MATCH item WITH [
   WHEN stray (closer) THEN just (closer),
 ],
 
-FUNCTION tokens in (items AS Items) AS List of (Token) IS ⁽MATCH items WITH [
+FUNCTION tokens in (items : Items) : List of (Token) = ⁽MATCH items WITH [
   WHEN no items THEN no tokens,
   WHEN (item) then (rest) THEN (tokens in (item)) followed by (tokens in (rest)),
 ],
 
-FUNCTION tokens in (expression AS Expression) AS List of (Token) IS ⁽MATCH expression WITH [
+FUNCTION tokens in (expression : Expression) : List of (Token) = ⁽MATCH expression WITH [
   WHEN run (items) THEN tokens in (items),
   WHEN (left) grouped before (right) THEN
     (tokens in (left)) followed by (list of (Token) starting (left group) then (tokens in (right))),
@@ -698,7 +698,7 @@ FUNCTION tokens in (expression AS Expression) AS List of (Token) IS ⁽MATCH exp
     (tokens in (left)) followed by (list of (Token) starting (right group) then (tokens in (right))),
 ],
 
-FUNCTION tokens in (expressions AS Expressions) AS List of (Token) IS ⁽MATCH expressions WITH [
+FUNCTION tokens in (expressions : Expressions) : List of (Token) = ⁽MATCH expressions WITH [
   WHEN no expressions THEN no tokens,
   WHEN (expression) at the end THEN tokens in (expression),
   WHEN (expression) and comma then (rest) THEN
@@ -709,25 +709,25 @@ FUNCTION tokens in (expressions AS Expressions) AS List of (Token) IS ⁽MATCH e
 ## Equality of token lists, to say what the parser keeps. `same` is its one
 ## proof: a list equals itself. Each lemma below is a step of an argument.
 
-DATA (a AS List of (Token)) equals (b AS List of (Token)) AS Type WITH [
-  same (tokens AS List of (Token)) AS (tokens) equals (tokens),
+DATA (a : List of (Token)) equals (b : List of (Token)) : Type WITH [
+  same (tokens : List of (Token)) : (tokens) equals (tokens),
 ],
 
-FUNCTION (proof AS ((| a AS List of (Token) |)) equals ((| b AS List of (Token) |))) with (token AS Token) in front
-  AS (list of (Token) starting (token) then (a)) equals (list of (Token) starting (token) then (b)) IS
+FUNCTION (proof : ((| a : List of (Token) |)) equals ((| b : List of (Token) |))) with (token : Token) in front
+  : (list of (Token) starting (token) then (a)) equals (list of (Token) starting (token) then (b)) =
   ⁽MATCH proof WITH [WHEN same (tokens) THEN same (list of (Token) starting (token) then (tokens))],
 
-FUNCTION (proof AS ((| a AS List of (Token) |)) equals ((| b AS List of (Token) |))) behind (prefix AS List of (Token))
-  AS ((prefix) followed by (a)) equals ((prefix) followed by (b)) IS
+FUNCTION (proof : ((| a : List of (Token) |)) equals ((| b : List of (Token) |))) behind (prefix : List of (Token))
+  : ((prefix) followed by (a)) equals ((prefix) followed by (b)) =
   ⁽MATCH proof WITH [WHEN same (tokens) THEN same ((prefix) followed by (tokens))],
 
-FUNCTION (first AS ((| a AS List of (Token) |)) equals ((| b AS List of (Token) |)))
-  and so (second AS (b) equals ((| c AS List of (Token) |))) AS (a) equals (c) IS
+FUNCTION (first : ((| a : List of (Token) |)) equals ((| b : List of (Token) |)))
+  and so (second : (b) equals ((| c : List of (Token) |))) : (a) equals (c) =
   ⁽MATCH first WITH [WHEN same (tokens) THEN second],
 
 ## Joining three lists gives the same list whichever two are joined first.
-FUNCTION regrouping (a AS List of (Token)) then (b AS List of (Token)) then (c AS List of (Token))
-  AS (((a) followed by (b)) followed by (c)) equals ((a) followed by ((b) followed by (c))) IS
+FUNCTION regrouping (a : List of (Token)) then (b : List of (Token)) then (c : List of (Token))
+  : (((a) followed by (b)) followed by (c)) equals ((a) followed by ((b) followed by (c))) =
   ⁽MATCH a WITH [
     WHEN empty list of (item) THEN same ((b) followed by (c)),
     WHEN list of (item) starting (token) then (rest) THEN
@@ -736,10 +736,10 @@ FUNCTION regrouping (a AS List of (Token)) then (b AS List of (Token)) then (c A
 
 ## `written`, `mark`, then `read` and `left`, as `a, b` and what follows,
 ## are `written`, `mark` and `rest`, when `read` then `left` are `rest`.
-FUNCTION keeping (written AS List of (Token)) then (mark AS Token) then (read AS List of (Token))
-  then (left AS List of (Token)) by (kept AS ((read) followed by (left)) equals ((| rest AS List of (Token) |)))
-  AS (((written) followed by (list of (Token) starting (mark) then (read))) followed by (left))
-    equals ((written) followed by (list of (Token) starting (mark) then (rest))) IS
+FUNCTION keeping (written : List of (Token)) then (mark : Token) then (read : List of (Token))
+  then (left : List of (Token)) by (kept : ((read) followed by (left)) equals ((| rest : List of (Token) |)))
+  : (((written) followed by (list of (Token) starting (mark) then (read))) followed by (left))
+    equals ((written) followed by (list of (Token) starting (mark) then (rest))) =
   (regrouping (written) then (list of (Token) starting (mark) then (read)) then (left))
     and so (((kept) with (mark) in front) behind (written)),
 
@@ -750,49 +750,49 @@ FUNCTION keeping (written AS List of (Token)) then (mark AS Token) then (read AS
 ## so the checker proves the tree holds the input exactly, which the Rust
 ## parser in `crates/anyx` only tests.
 
-DATA Parsed items from (input AS List of (Token)) AS Type WITH [
-  (items AS Items) leaving (rest AS List of (Token))
-    because (kept AS ((tokens in (items)) followed by (rest)) equals ((| input AS List of (Token) |)))
-    AS Parsed items from (input),
+DATA Parsed items from (input : List of (Token)) : Type WITH [
+  (items : Items) leaving (rest : List of (Token))
+    because (kept : ((tokens in (items)) followed by (rest)) equals ((| input : List of (Token) |)))
+    : Parsed items from (input),
 ],
-DATA Parsed item from (input AS List of (Token)) AS Type WITH [
-  (item AS Item) leaving (rest AS List of (Token))
-    because (kept AS ((tokens in (item)) followed by (rest)) equals ((| input AS List of (Token) |)))
-    AS Parsed item from (input),
+DATA Parsed item from (input : List of (Token)) : Type WITH [
+  (item : Item) leaving (rest : List of (Token))
+    because (kept : ((tokens in (item)) followed by (rest)) equals ((| input : List of (Token) |)))
+    : Parsed item from (input),
 ],
-DATA Parsed expression from (input AS List of (Token)) AS Type WITH [
-  (expression AS Expression) leaving (rest AS List of (Token))
-    because (kept AS ((tokens in (expression)) followed by (rest)) equals ((| input AS List of (Token) |)))
-    AS Parsed expression from (input),
+DATA Parsed expression from (input : List of (Token)) : Type WITH [
+  (expression : Expression) leaving (rest : List of (Token))
+    because (kept : ((tokens in (expression)) followed by (rest)) equals ((| input : List of (Token) |)))
+    : Parsed expression from (input),
 ],
-DATA Parsed expressions from (input AS List of (Token)) AS Type WITH [
-  (expressions AS Expressions) leaving (rest AS List of (Token))
-    because (kept AS ((tokens in (expressions)) followed by (rest)) equals ((| input AS List of (Token) |)))
-    AS Parsed expressions from (input),
+DATA Parsed expressions from (input : List of (Token)) : Type WITH [
+  (expressions : Expressions) leaving (rest : List of (Token))
+    because (kept : ((tokens in (expressions)) followed by (rest)) equals ((| input : List of (Token) |)))
+    : Parsed expressions from (input),
 ],
 
 ## What was read from `a` was read from `b`, when they are the same tokens.
-FUNCTION items (parsed AS Parsed items from ((| a AS List of (Token) |)))
-  given (proof AS (a) equals ((| b AS List of (Token) |))) AS Parsed items from (b) IS
+FUNCTION items (parsed : Parsed items from ((| a : List of (Token) |)))
+  given (proof : (a) equals ((| b : List of (Token) |))) : Parsed items from (b) =
   ⁽MATCH parsed WITH [
     WHEN (items) leaving (rest) because (kept) THEN (items) leaving (rest) because ((kept) and so (proof)),
   ],
 
-FUNCTION expressions (parsed AS Parsed expressions from ((| a AS List of (Token) |)))
-  given (proof AS (a) equals ((| b AS List of (Token) |))) AS Parsed expressions from (b) IS
+FUNCTION expressions (parsed : Parsed expressions from ((| a : List of (Token) |)))
+  given (proof : (a) equals ((| b : List of (Token) |))) : Parsed expressions from (b) =
   ⁽MATCH parsed WITH [
     WHEN (expressions) leaving (rest) because (kept) THEN
       (expressions) leaving (rest) because ((kept) and so (proof)),
   ],
 
-FUNCTION (kind AS Group kind) is open in (open AS List of (Group kind)) AS Boolean IS
+FUNCTION (kind : Group kind) is open in (open : List of (Group kind)) : Boolean =
   ⁽MATCH open WITH [
     WHEN empty list of (item) THEN false,
     WHEN list of (item) starting (outer) then (rest) THEN
       ⁽IF (kind) is (outer) THEN true ELSE (kind) is open in (rest),
   ],
 
-FUNCTION (open AS List of (Group kind)) is empty AS Boolean IS ⁽MATCH open WITH [
+FUNCTION (open : List of (Group kind)) is empty : Boolean = ⁽MATCH open WITH [
   WHEN empty list of (item) THEN true,
   WHEN list of (item) starting (outer) then (rest) THEN false,
 ],
@@ -804,8 +804,8 @@ FUNCTION (open AS List of (Group kind)) is empty AS Boolean IS ⁽MATCH open WIT
 ## nothing either: what it was given is left.
 
 ## Items side by side, up to a `,`, `₎`, `⁽`, or a closer when a bracket is open.
-FUNCTION run (fuel AS Natural) of (tokens AS List of (Token)) inside (open AS List of (Group kind))
-  AS Parsed items from (tokens) IS ⁽MATCH fuel WITH [
+FUNCTION run (fuel : Natural) of (tokens : List of (Token)) inside (open : List of (Group kind))
+  : Parsed items from (tokens) = ⁽MATCH fuel WITH [
     WHEN zero THEN (no items) leaving (tokens) because (same (tokens)),
     WHEN successor of (less) THEN ⁽MATCH tokens WITH [
       WHEN empty list of (item) THEN (no items) leaving (tokens) because (same (tokens)),
@@ -825,8 +825,8 @@ FUNCTION run (fuel AS Natural) of (tokens AS List of (Token)) inside (open AS Li
   ],
 
 ## `item`, then the items read after it.
-FUNCTION (item AS Item) ahead of (parsed AS Parsed items from ((| input AS List of (Token) |)))
-  AS Parsed items from ((tokens in (item)) followed by (input)) IS ⁽MATCH parsed WITH [
+FUNCTION (item : Item) ahead of (parsed : Parsed items from ((| input : List of (Token) |)))
+  : Parsed items from ((tokens in (item)) followed by (input)) = ⁽MATCH parsed WITH [
     WHEN (items) leaving (rest) because (kept) THEN
       ((item) then (items)) leaving (rest)
         because ((regrouping (tokens in (item)) then (tokens in (items)) then (rest))
@@ -836,9 +836,9 @@ FUNCTION (item AS Item) ahead of (parsed AS Parsed items from ((| input AS List 
 ## A bracket's contents and its closer, read from what follows its opener. A
 ## closer of a bracket open further out ends this one unclosed, and is left
 ## for that bracket.
-FUNCTION group (fuel AS Natural) of (kind AS Group kind) in (tokens AS List of (Token))
-  inside (open AS List of (Group kind))
-  AS Parsed item from (list of (Token) starting (opening (kind)) then (tokens)) IS ⁽MATCH fuel WITH [
+FUNCTION group (fuel : Natural) of (kind : Group kind) in (tokens : List of (Token))
+  inside (open : List of (Group kind))
+  : Parsed item from (list of (Token) starting (opening (kind)) then (tokens)) = ⁽MATCH fuel WITH [
     WHEN zero THEN (unclosed (kind) group holding (no expressions)) leaving (tokens)
       because (same (list of (Token) starting (opening (kind)) then (tokens))),
     WHEN successor of (less) THEN
@@ -865,8 +865,8 @@ FUNCTION group (fuel AS Natural) of (kind AS Group kind) in (tokens AS List of (
 
 ## Runs joined by `₎` and `⁽`. `₎` groups what came before it with the run
 ## after it; `⁽` groups what came before it with all that follows.
-FUNCTION expression (fuel AS Natural) of (tokens AS List of (Token)) inside (open AS List of (Group kind))
-  AS Parsed expression from (tokens) IS ⁽MATCH fuel WITH [
+FUNCTION expression (fuel : Natural) of (tokens : List of (Token)) inside (open : List of (Group kind))
+  : Parsed expression from (tokens) = ⁽MATCH fuel WITH [
     WHEN zero THEN (run (no items)) leaving (tokens) because (same (tokens)),
     WHEN successor of (less) THEN ⁽MATCH run (less) of (tokens) inside (open) WITH [
       WHEN (items) leaving (after) because (kept) THEN
@@ -874,17 +874,17 @@ FUNCTION expression (fuel AS Natural) of (tokens AS List of (Token)) inside (ope
     ],
   ],
 
-FUNCTION expression (parsed AS Parsed expression from ((| a AS List of (Token) |)))
-  given (proof AS (a) equals ((| b AS List of (Token) |))) AS Parsed expression from (b) IS
+FUNCTION expression (parsed : Parsed expression from ((| a : List of (Token) |)))
+  given (proof : (a) equals ((| b : List of (Token) |))) : Parsed expression from (b) =
   ⁽MATCH parsed WITH [
     WHEN (expression) leaving (rest) because (kept) THEN
       (expression) leaving (rest) because ((kept) and so (proof)),
   ],
 
 ## What follows `current`, read so far, in its expression.
-FUNCTION more (fuel AS Natural) after (current AS Expression) in (tokens AS List of (Token))
-  inside (open AS List of (Group kind))
-  AS Parsed expression from ((tokens in (current)) followed by (tokens)) IS
+FUNCTION more (fuel : Natural) after (current : Expression) in (tokens : List of (Token))
+  inside (open : List of (Group kind))
+  : Parsed expression from ((tokens in (current)) followed by (tokens)) =
   ⁽MATCH fuel WITH [
     WHEN zero THEN (current) leaving (tokens) because (same ((tokens in (current)) followed by (tokens))),
     WHEN successor of (less) THEN ⁽MATCH tokens WITH [
@@ -908,8 +908,8 @@ FUNCTION more (fuel AS Natural) after (current AS Expression) in (tokens AS List
 
 ## Comma-separated expressions, up to the end or a closer when a bracket is
 ## open. A `,` with nothing before it makes an empty run, as `a,,b` does.
-FUNCTION sequence (fuel AS Natural) of (tokens AS List of (Token)) inside (open AS List of (Group kind))
-  AS Parsed expressions from (tokens) IS ⁽MATCH fuel WITH [
+FUNCTION sequence (fuel : Natural) of (tokens : List of (Token)) inside (open : List of (Group kind))
+  : Parsed expressions from (tokens) = ⁽MATCH fuel WITH [
     WHEN zero THEN (no expressions) leaving (tokens) because (same (tokens)),
     WHEN successor of (less) THEN ⁽MATCH tokens WITH [
       WHEN empty list of (item) THEN (no expressions) leaving (tokens) because (same (tokens)),
@@ -924,20 +924,20 @@ FUNCTION sequence (fuel AS Natural) of (tokens AS List of (Token)) inside (open 
   ],
 
 ## Pass the expression, remaining tokens, and their proof together.
-FUNCTION continue after (parsed AS Parsed expression from ((| input AS List of (Token) |)))
-  with (next AS ⁽(expression AS Expression) TO ⁽(after AS List of (Token)) TO
-    ⁽(kept AS ((tokens in (expression)) followed by (after)) equals (input)) TO Parsed expressions from (input))
-  AS Parsed expressions from (input) IS ⁽MATCH parsed WITH [
+FUNCTION continue after (parsed : Parsed expression from ((| input : List of (Token) |)))
+  with (next : ⁽(expression : Expression) -> ⁽(after : List of (Token)) ->
+    ⁽(kept : ((tokens in (expression)) followed by (after)) equals (input)) -> Parsed expressions from (input))
+  : Parsed expressions from (input) = ⁽MATCH parsed WITH [
     WHEN (expression) leaving (after) because (kept) THEN next (expression) (after) (kept),
   ],
 
 ## One expression, then the rest of the sequence if a `,` follows it.
-FUNCTION element (fuel AS Natural) of (tokens AS List of (Token)) inside (open AS List of (Group kind))
-  AS Parsed expressions from (tokens) IS ⁽MATCH fuel WITH [
+FUNCTION element (fuel : Natural) of (tokens : List of (Token)) inside (open : List of (Group kind))
+  : Parsed expressions from (tokens) = ⁽MATCH fuel WITH [
     WHEN zero THEN (no expressions) leaving (tokens) because (same (tokens)),
     WHEN successor of (less) THEN
       continue after (expression (less) of (tokens) inside (open)) with
-      ⁽LAMBDA expression IS ⁽LAMBDA after IS ⁽LAMBDA kept IS ⁽MATCH after WITH [
+      ⁽LAMBDA expression = ⁽LAMBDA after = ⁽LAMBDA kept = ⁽MATCH after WITH [
         WHEN list of (item) starting (token) then (rest) THEN ⁽MATCH token WITH [
           WHEN comma THEN
             expressions ((expression) and comma before (sequence (less) of (rest) inside (open))) given (kept),
@@ -948,15 +948,15 @@ FUNCTION element (fuel AS Natural) of (tokens AS List of (Token)) inside (open A
   ],
 
 ## `expression` and the `,` after it, then the expressions read after that.
-FUNCTION (expression AS Expression) and comma before (parsed AS Parsed expressions from ((| input AS List of (Token) |)))
-  AS Parsed expressions from ((tokens in (expression)) followed by (list of (Token) starting (comma) then (input))) IS
+FUNCTION (expression : Expression) and comma before (parsed : Parsed expressions from ((| input : List of (Token) |)))
+  : Parsed expressions from ((tokens in (expression)) followed by (list of (Token) starting (comma) then (input))) =
   ⁽MATCH parsed WITH [
     WHEN (expressions) leaving (rest) because (kept) THEN
       ((expression) and comma then (expressions)) leaving (rest)
         because (keeping (tokens in (expression)) then (comma) then (tokens in (expressions)) then (rest) by (kept)),
   ],
 
-FUNCTION length of (tokens AS List of (Token)) AS Natural IS ⁽MATCH tokens WITH [
+FUNCTION length of (tokens : List of (Token)) : Natural = ⁽MATCH tokens WITH [
   WHEN empty list of (item) THEN 0,
   WHEN list of (item) starting (token) then (rest) THEN 1 + (length of (rest)),
 ],
@@ -965,38 +965,38 @@ FUNCTION length of (tokens AS List of (Token)) AS Natural IS ⁽MATCH tokens WIT
 ## A document: its top-level sequence. Every call reads a token or opens a
 ## part that will, so four calls a token, and a few more, is fuel enough.
 
-FUNCTION parsing (characters AS List of (Character)) AS Parsed expressions from (tokens of (characters)) IS
+FUNCTION parsing (characters : List of (Character)) : Parsed expressions from (tokens of (characters)) =
   sequence (4 * (length of (tokens of (characters)))₎ + 4) of (tokens of (characters))
     inside (empty list of (Group kind)),
 
-FUNCTION parse (characters AS List of (Character)) AS Expressions IS ⁽MATCH parsing (characters) WITH [
+FUNCTION parse (characters : List of (Character)) : Expressions = ⁽MATCH parsing (characters) WITH [
   WHEN (expressions) leaving (left over) because (kept) THEN expressions,
 ],
 
-FUNCTION expressions of (parsed AS Parsed expressions from ((| input AS List of (Token) |))) AS Expressions IS
+FUNCTION expressions of (parsed : Parsed expressions from ((| input : List of (Token) |))) : Expressions =
   ⁽MATCH parsed WITH [WHEN (expressions) leaving (rest) because (kept) THEN expressions],
 
-FUNCTION left over of (parsed AS Parsed expressions from ((| input AS List of (Token) |))) AS List of (Token) IS
+FUNCTION left over of (parsed : Parsed expressions from ((| input : List of (Token) |))) : List of (Token) =
   ⁽MATCH parsed WITH [WHEN (expressions) leaving (rest) because (kept) THEN rest],
 
 ## The theorem the types above prove, stated on its own: for any input, the
 ## tree written out, then the tokens left over, are the tokens read.
-FUNCTION parsing (characters AS List of (Character)) loses no token
-  AS ((tokens in (expressions of (parsing (characters)))) followed by (left over of (parsing (characters))))
-    equals (tokens of (characters)) IS kept by (parsing (characters)),
+FUNCTION parsing (characters : List of (Character)) loses no token
+  : ((tokens in (expressions of (parsing (characters)))) followed by (left over of (parsing (characters))))
+    equals (tokens of (characters)) = kept by (parsing (characters)),
 
-FUNCTION kept by (parsed AS Parsed expressions from ((| input AS List of (Token) |)))
-  AS ((tokens in (expressions of (parsed))) followed by (left over of (parsed))) equals (input) IS
+FUNCTION kept by (parsed : Parsed expressions from ((| input : List of (Token) |)))
+  : ((tokens in (expressions of (parsed))) followed by (left over of (parsed))) equals (input) =
   ⁽MATCH parsed WITH [WHEN (expressions) leaving (rest) because (kept) THEN kept],
 
 ## ---------------------------------------------------------------------------
 ## Both proofs together: for any input, the tree written out, then the tokens
 ## left over written out, read as the input without its whitespace.
 
-FUNCTION reading (characters AS List of (Character)) keeps all but spaces
-  AS ((characters of (tokens in (expressions of (parsing (characters)))))
+FUNCTION reading (characters : List of (Character)) keeps all but spaces
+  : ((characters of (tokens in (expressions of (parsing (characters)))))
       followed by (characters of (left over of (parsing (characters)))))
-    reads as ((characters) without spaces) IS
+    reads as ((characters) without spaces) =
   ⁽turning around (writing (tokens in (expressions of (parsing (characters))))
       followed by (left over of (parsing (characters))))₎
     and in turn (writing out (parsing (characters) loses no token))₎

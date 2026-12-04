@@ -2,7 +2,7 @@
 
 /// The words of a name, lowercased, without slots or punctuation.
 /// The words of a name, leaving out keywords: an overload's name is written
-/// `parse (Text) AS Colour`, and only the core's own words are in capitals.
+/// `parse (Text) : Colour`, and only the core's own words are in capitals.
 fn words(name: &str) -> Vec<String> {
     name.split(|character: char| !character.is_alphanumeric())
         .filter(|word| !word.is_empty())
