@@ -1162,7 +1162,9 @@ impl<'source> Resolver<'source> {
                 self.locals.clear();
                 let result = self.term(&slot.r#type).map_err(|error| {
                     match parameters.iter().find(|parameter| {
-                        error.message == format!("unknown name `{}`", parameter.binder.name.value)
+                        error
+                            .message
+                            .starts_with(&format!("unknown name `{}`", parameter.binder.name.value))
                     }) {
                         Some(parameter) => LoweringError {
                             span: part.entry.span(),
@@ -1363,10 +1365,52 @@ impl<'source> Resolver<'source> {
                 arguments: fill_optional_slots(&slots, Vec::new()),
             });
         }
+        let mut message = format!("unknown name `{}`", name.text);
+        if let Some(near) = self.nearest_name(&name.text) {
+            message.push_str(&format!("; did you mean `{near}`?"));
+        }
         Err(LoweringError {
             span: name.span,
-            message: format!("unknown name `{}`", name.text),
+            message,
         })
+    }
+
+    /// The name this file can use that `written` most likely misspells: as
+    /// many slots, and a few letters off, as `subtitle _` for `subtitel _`.
+    fn nearest_name(&self, written: &str) -> Option<String> {
+        let slots = |name: &str| name.split_whitespace().filter(|word| *word == "_").count();
+        let letters = written.chars().count();
+        // A letter off in a short name, more in a longer one.
+        let allowed = (letters / 4).max(1);
+        let globals = self
+            .globals
+            .keys()
+            .copied()
+            // An overload's own name, `red : Colour`, isn't written.
+            .filter(|name| {
+                !self
+                    .overloads
+                    .values()
+                    .flatten()
+                    .any(|member| member == name)
+            })
+            .filter(|name| self.hidden(name, name).is_none());
+        let overloads = self.overloads.keys().copied().filter(|name| {
+            self.overload_candidates(name).is_some_and(|members| {
+                members
+                    .iter()
+                    .any(|(own, _)| self.hidden(own, name).is_none())
+            })
+        });
+        let locals = self.locals.iter().map(|(name, _)| *name);
+        globals
+            .chain(overloads)
+            .chain(locals)
+            .filter(|name| *name != written && slots(name) == slots(written))
+            .map(|name| (edit_distance(written, name), name))
+            .filter(|(distance, _)| *distance <= allowed)
+            .min()
+            .map(|(_, name)| name.to_owned())
     }
 
     fn local(&self, name: &str) -> Option<Term> {
@@ -2253,4 +2297,24 @@ fn fill_optional_slots(slots: &[Option<String>], written: Vec<Term>) -> Vec<Term
                 .expect("the form has a slot for each argument"),
         })
         .collect()
+}
+
+/// How many letters to insert, delete or change to turn `left` into
+/// `right` (Levenshtein distance).
+fn edit_distance(left: &str, right: &str) -> usize {
+    let right: Vec<char> = right.chars().collect();
+    let mut previous: Vec<usize> = (0..=right.len()).collect();
+    for (row, left) in left.chars().enumerate() {
+        let mut current = vec![row + 1];
+        for (column, right) in right.iter().enumerate() {
+            let changed = previous[column] + usize::from(left != *right);
+            current.push(
+                changed
+                    .min(previous[column + 1] + 1)
+                    .min(current[column] + 1),
+            );
+        }
+        previous = current;
+    }
+    previous[right.len()]
 }

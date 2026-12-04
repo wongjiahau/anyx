@@ -201,3 +201,30 @@ fn rejects_kind_outside_a_declaration_result() {
         );
     }
 }
+
+/// An unknown name suggests the name it most likely misspells: one with as
+/// many slots, a few letters off. A name far from every other has none.
+#[test]
+fn an_unknown_name_suggests_the_nearest() {
+    let declared =
+        "DATA Setting WITH [subtitle (text AS Text), volume (level AS Natural) percent],";
+    for (written, expected) in [
+        (
+            r#"subtitel "A""#,
+            "unknown name `subtitel _`; did you mean `subtitle _`?",
+        ),
+        (
+            "volume 5 precent",
+            "unknown name `volume _ precent`; did you mean `volume _ percent`?",
+        ),
+        // Two slots, so not `subtitle _`.
+        (r#"subtitel "A" "B""#, "unknown name `subtitel _ _`"),
+        (r#"tempo "A""#, "unknown name `tempo _`"),
+    ] {
+        let error = lower(&format!(
+            "{declared} FUNCTION setting AS Setting IS {written},"
+        ))
+        .unwrap_err();
+        assert_eq!(error.message, expected, "{written}");
+    }
+}

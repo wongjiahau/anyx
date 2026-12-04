@@ -790,8 +790,10 @@ group.
 58. A value of the wrong type says what fits: "`row height` takes a
     `Natural`, but `"15"` is `Text`", at the `"15"`, instead of
     "expression does not have the expected type".
-59. An unknown name suggests the nearest one that fits: `subtitel _`, did
-    you mean `subtitle _`?
+59. (done) An unknown name suggests the nearest one the file can use, with
+    as many slots and a few letters off (Levenshtein distance up to a
+    quarter of its length): "unknown name `subtitel _`; did you mean
+    `subtitle _`?".
 
 ### The Poentaro schema
 
