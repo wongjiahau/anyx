@@ -249,3 +249,36 @@ fn a_sound_is_named() {
         ["score.anyx:1:38: unknown name `chimera alot`; did you mean `chimera alto`?"]
     );
 }
+
+/// A sequence entry leaves out what it doesn't need: `with lines` and
+/// `without` default to `[]`. `with only` is a constructor of its own,
+/// since leaving it out means every part, not none, and it can't be given
+/// with `without`.
+#[test]
+fn a_sequence_entry_leaves_out_what_it_does_not_need() {
+    let parts = r#"parts ["Soprano" as "S" (notes), "Alto" as "A" (notes)]"#;
+    let json = |entry: &str| {
+        poentaro()
+            .json(&format!("{{ {parts}, sequence [{entry}] }}"))
+            .unwrap()["sequence"][0]
+            .clone()
+    };
+    assert_eq!(
+        json(r#"play "Verse""#),
+        json(r#"play "Verse" with lines [] without []"#)
+    );
+    assert_eq!(
+        json(r#"play "Verse" with only ["S"]"#),
+        json(r#"play "Verse" with lines [] with only ["S"]"#)
+    );
+    assert_ne!(
+        json(r#"play "Verse""#),
+        json(r#"play "Verse" with only []"#)
+    );
+    assert!(
+        !messages(&format!(
+            r#"{{ {parts}, sequence [play "Verse" without ["A"] with only ["S"]] }}"#
+        ))
+        .is_empty()
+    );
+}

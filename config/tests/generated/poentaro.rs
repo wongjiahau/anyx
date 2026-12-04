@@ -785,32 +785,6 @@ pub enum Drum {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum SequenceEntry {
-    #[serde(rename = "play")]
-    Play {
-        #[serde(rename = "label")]
-        label: String,
-    },
-    #[serde(rename = "play without")]
-    PlayWithout {
-        #[serde(rename = "label")]
-        label: String,
-        #[serde(rename = "parts")]
-        parts: Vec<String>,
-    },
-    #[serde(rename = "play with only")]
-    PlayWithOnly {
-        #[serde(rename = "label")]
-        label: String,
-        #[serde(rename = "parts")]
-        parts: Vec<String>,
-    },
-    #[serde(rename = "play with lines")]
-    PlayWithLines {
-        #[serde(rename = "label")]
-        label: String,
-        #[serde(rename = "lines")]
-        lines: Vec<LineChoice>,
-    },
     #[serde(rename = "play with lines without")]
     PlayWithLinesWithout {
         #[serde(rename = "label")]
@@ -1024,12 +998,12 @@ DATA Drum WITH [
 ## A section label, played with every part, without some, or with only some,
 ## and with some parts playing another of their lines.
 DATA Sequence entry WITH [
-  play (label AS Text),
-  play (label AS Text) without (parts AS List of (Text)),
-  play (label AS Text) with only (parts AS List of (Text)),
-  play (label AS Text) with lines (lines AS List of (Line choice)),
-  play (label AS Text) with lines (lines AS List of (Line choice)) without (parts AS List of (Text)),
-  play (label AS Text) with lines (lines AS List of (Line choice)) with only (parts AS List of (Text)),
+  play (label AS Text)
+    [with lines (lines AS List of (Line choice)) DEFAULT with lines []]
+    [without (parts AS List of (Text)) DEFAULT without []],
+  play (label AS Text)
+    [with lines (lines AS List of (Line choice)) DEFAULT with lines []]
+    with only (parts AS List of (Text)),
 ],
 
 ## `"w" line 2`: a part and the number of the line it plays.
@@ -1072,10 +1046,6 @@ FUNCTION parts named by (kind AS Part kind) AS List of (Text) IS ⁽MATCH kind W
 ],
 
 FUNCTION part names in (entry AS Sequence entry) AS List of (Text) IS ⁽MATCH entry WITH [
-  WHEN play (label) THEN [],
-  WHEN play (label) without (named) THEN named,
-  WHEN play (label) with only (named) THEN named,
-  WHEN play (label) with lines (lines) THEN parts chosen in (lines),
   WHEN play (label) with lines (lines) without (named) THEN (parts chosen in (lines)) joined with (named),
   WHEN play (label) with lines (lines) with only (named) THEN (parts chosen in (lines)) joined with (named),
 ],
