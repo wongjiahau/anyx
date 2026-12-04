@@ -1224,9 +1224,7 @@ impl Scope<'_> {
         let count_shift = isize::try_from(count).unwrap_or(0);
         // The parameter's type must be known: it can't name an implicit
         // being worked out.
-        let domain = self
-            .definitions
-            .read_back(parameter_type, depth + count)?;
+        let domain = self.definitions.read_back(parameter_type, depth + count)?;
         if super::implicit::shift(&domain, -count_shift, 0).is_none() {
             return Err(CheckingError::ImplicitNotFound);
         }
