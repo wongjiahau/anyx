@@ -204,18 +204,21 @@ pub enum MetadataSetting {
         #[serde(rename = "size")]
         size: Points,
     },
-    #[serde(rename = "merge duplicate measures across parts yes")]
-    MergeDuplicateMeasuresAcrossPartsYes,
-    #[serde(rename = "merge duplicate measures across parts no")]
-    MergeDuplicateMeasuresAcrossPartsNo,
-    #[serde(rename = "hide resting parts yes")]
-    HideRestingPartsYes,
-    #[serde(rename = "hide resting parts no")]
-    HideRestingPartsNo,
-    #[serde(rename = "hide system dividers yes")]
-    HideSystemDividersYes,
-    #[serde(rename = "hide system dividers no")]
-    HideSystemDividersNo,
+    #[serde(rename = "duplicate measures across parts")]
+    DuplicateMeasuresAcrossParts {
+        #[serde(rename = "merging")]
+        merging: Merging,
+    },
+    #[serde(rename = "resting parts")]
+    RestingParts {
+        #[serde(rename = "visibility")]
+        visibility: Visibility,
+    },
+    #[serde(rename = "system dividers")]
+    SystemDividers {
+        #[serde(rename = "visibility")]
+        visibility: Visibility,
+    },
     #[serde(rename = "directive row offset")]
     DirectiveRowOffset {
         #[serde(rename = "x")]
@@ -228,6 +231,26 @@ pub enum MetadataSetting {
         #[serde(rename = "text")]
         text: String,
     },
+}
+
+/// `Visibility`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum Visibility {
+    #[serde(rename = "show")]
+    Show,
+    #[serde(rename = "hide")]
+    Hide,
+}
+
+/// `Merging`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum Merging {
+    #[serde(rename = "merge")]
+    Merge,
+    #[serde(rename = "separate")]
+    Separate,
 }
 
 /// `Style setting`.
@@ -902,12 +925,11 @@ DATA Metadata setting WITH [
     part label width (width : Points),
     page margin (margin : Points),
     dynamics font size (size : Points),
-    merge duplicate measures across parts yes,
-    merge duplicate measures across parts no,
-    hide resting parts yes,
-    hide resting parts no,
-    hide system dividers yes,
-    hide system dividers no,
+    ## `(merge) duplicate measures across parts`.
+    (merging : Merging) duplicate measures across parts,
+    ## `(hide) resting parts`, `(show) system dividers`.
+    (visibility : Visibility) resting parts,
+    (visibility : Visibility) system dividers,
     ## How far the directives above a row move, in points.
     directive row offset (x : Integer) ⁽y : Integer,
     could not convert ⁽text : Text,
@@ -930,6 +952,12 @@ DATA Metadata setting WITH [
 ## - font family: serif for the title, subtitle, author, part legend,
 ##   running title, lyrics and dynamics; monospace for the notes, chords
 ##   and note dash; sans serif for the rest.
+## Whether something on the page is drawn.
+DATA Visibility WITH [show, hide],
+
+## Whether measures that are the same in several parts are drawn once.
+DATA Merging WITH [merge, separate],
+
 DATA Style setting WITH [
     font size (size : Points),
     horizontal padding (padding : Points),
@@ -1365,12 +1393,9 @@ FUNCTION names set by (setting : Metadata setting) : List of (Text) = ⁽MATCH s
     WHEN part label width (width) THEN ["part label width"],
     WHEN page margin (margin) THEN ["page margin"],
     WHEN dynamics font size (size) THEN ["dynamics font size"],
-    WHEN merge duplicate measures across parts yes THEN ["merge duplicate measures across parts"],
-    WHEN merge duplicate measures across parts no THEN ["merge duplicate measures across parts"],
-    WHEN hide resting parts yes THEN ["hide resting parts"],
-    WHEN hide resting parts no THEN ["hide resting parts"],
-    WHEN hide system dividers yes THEN ["hide system dividers"],
-    WHEN hide system dividers no THEN ["hide system dividers"],
+    WHEN (merging) duplicate measures across parts THEN ["duplicate measures across parts"],
+    WHEN (visibility) resting parts THEN ["resting parts"],
+    WHEN (visibility) system dividers THEN ["system dividers"],
     WHEN directive row offset (x) (y) THEN ["directive row offset"],
     WHEN could not convert (text) THEN [],
 ],

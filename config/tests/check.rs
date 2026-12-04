@@ -304,10 +304,8 @@ fn a_setting_is_set_once_and_no_size_is_zero() {
             vec![at(r#""bold" is set more than once in "title style""#)],
         ),
         (
-            r#"{ metadata [hide resting parts yes, hide resting parts no] }"#,
-            vec![at(
-                r#""hide resting parts" is set more than once in "metadata""#,
-            )],
+            r#"{ metadata [(hide) resting parts, (show) resting parts] }"#,
+            vec![at(r#""resting parts" is set more than once in "metadata""#)],
         ),
         (
             r#"{ presets [preset "Big" with [] overriding [row height (30 points), row height (32 points)]] }"#,

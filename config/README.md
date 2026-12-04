@@ -58,7 +58,8 @@ What a `.poentaro` file changes to become this config:
 | `row_height = 15`, `part_label_width_pt = 85` | `row height (15 points)`, `part label width (85 points)` |
 | `range C3 to G4` | `range from "C3" to "G4"` |
 | `directive row offset (0, -4)` | `directive row offset 0 -4` |
-| `preset "P" { visible parts [A], hide resting parts no }` | `presets [preset "P" with [visible parts ["A"]] overriding [hide resting parts no]]` |
+| `preset "P" { visible parts [A], hide resting parts no }` | `presets [preset "P" with [visible parts ["A"]] overriding [(show) resting parts]]` |
+| `hide system dividers yes`, `merge duplicate measures across parts no` | `(hide) system dividers`, `(separate) duplicate measures across parts` |
 | `Verse WITH [w] 2 ONLY [S]` | `play "Verse" with lines ["w" line 2] with only ["S"]` |
 
 Abbreviations, labels and instruments become text, as open sets of values.

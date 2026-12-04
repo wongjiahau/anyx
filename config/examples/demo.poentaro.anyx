@@ -4,7 +4,7 @@
     title "Demo",
     author "Author",
     max measures per system 6,
-    hide system dividers yes,
+    (hide) system dividers,
     title style [font size (32 points), bold],
     lyrics style [font size (18 points), font family (sans serif)],
   ],
@@ -20,7 +20,7 @@
   ],
   presets [
     preset "Alto practice" with [visible parts ["A", "w"], soloed parts ["A"], notation ⁽guitar]
-      overriding [hide resting parts no],
+      overriding [(show) resting parts],
   ],
   score """
     bpm=120 key=C4 time=4/4 label="Verse"
