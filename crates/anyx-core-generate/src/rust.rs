@@ -4,7 +4,7 @@
 
 use crate::Error;
 use crate::model::{Argument, Function, Primitive, Schema, Ty, mentions_erased, spine};
-use crate::names::{camel_case, pascal_case, quoted, snake_case, type_name};
+use crate::names::{camel_case, field_name, pascal_case, quoted, snake_case, type_name};
 use anyx_core::kernel::{self, Term};
 use anyx_core::lowering::{self, BindingIdentifier, GlobalKind};
 use std::collections::HashMap;
@@ -23,11 +23,12 @@ enum Context {
 pub fn rust(schema: &Schema) -> Result<String, Error> {
     let mut out = String::new();
     out.push_str(PRELUDE);
+    out.push_str(SERVER_PRELUDE);
     for data in &schema.datas {
         if crate::model::is_prelude(&data.name) || data.opaque {
             continue;
         }
-        declare_type(schema, &mut out, data)?;
+        declare_type(schema, &mut out, data, false)?;
     }
     // Operations first: their calls decide the server methods of a
     // `SERVER` function split per use.
@@ -61,8 +62,103 @@ pub fn rust(schema: &Schema) -> Result<String, Error> {
     Ok(out)
 }
 
+/// The Rust module for a config file of `schema`: the types its `ROOT`
+/// reaches, and `read`, which checks a file against the schema, its
+/// constraints included, and reads it as the `ROOT` type. `files` are the
+/// schema's sources, path and text, embedded so the check needs no file;
+/// `entry` is the one that uses the others.
+///
+/// A field only checked, such as a constraint, is left out of the types:
+/// the checker has proved it. Functions are left out: the checker runs
+/// them.
+pub fn rust_config(
+    schema: &Schema,
+    entry: &str,
+    files: &[(String, String)],
+) -> Result<String, Error> {
+    let root = schema
+        .root
+        .as_ref()
+        .ok_or_else(|| Error::new("no `ROOT` says what a config file holds, as `ROOT Score`"))?;
+    let root = schema
+        .spell(root, 0)
+        .map_err(|error| Error::new(format!("`ROOT`: {error}")))?;
+    let mut reached = Vec::new();
+    reach(schema, &root, &mut reached);
+    let mut out = String::new();
+    out.push_str(PRELUDE);
+    for data in &schema.datas {
+        if reached.contains(&data.name.as_str())
+            && !crate::model::is_prelude(&data.name)
+            && !data.opaque
+        {
+            declare_type(schema, &mut out, data, true)?;
+        }
+    }
+    let root = ty(schema, &root, Context::Definition);
+    out.push_str(
+        "/// The schema's files, each its path and text.\nconst FILES: &[(&str, &str)] = &[\n",
+    );
+    for (path, text) in files {
+        let fence = "#".repeat(
+            (1..)
+                .find(|count| !text.contains(&format!("\"{}", "#".repeat(*count))))
+                .expect("some count of `#` closes the text"),
+        );
+        let _ = writeln!(out, "    ({}, r{fence}\"{text}\"{fence}),", quoted(path));
+    }
+    out.push_str("];\n\n");
+    let _ = write!(
+        out,
+        r#"thread_local! {{
+    static SCHEMA: anyx_config::Schema = anyx_config::Schema::load({entry}, |path: &str| {{
+        FILES
+            .iter()
+            .find(|(name, _)| *name == path)
+            .map(|(_, text)| text.to_string())
+            .ok_or("not one of the schema's files")
+    }})
+    .expect("the schema checked when this was generated");
+}}
+
+/// `source`, a config file, as a `{root}`: checked against the schema, its
+/// constraints included, with every default filled in. Each problem
+/// renders as `path:line:column: message`.
+pub fn read(source: &str) -> Result<{root}, Vec<anyx_config::Problem>> {{
+    SCHEMA.with(|schema| schema.read(source))
+}}
+"#,
+        entry = quoted(entry),
+    );
+    Ok(out)
+}
+
+/// Each data type `ty` names, and those their kept fields name, into
+/// `reached`.
+fn reach<'schema>(schema: &'schema Schema, ty: &Ty, reached: &mut Vec<&'schema str>) {
+    match ty {
+        Ty::List(item) | Ty::Optional(item) => reach(schema, item, reached),
+        Ty::Data { name, arguments } => {
+            for argument in arguments {
+                reach(schema, argument, reached);
+            }
+            let data = schema.data(name);
+            if reached.contains(&data.name.as_str()) {
+                return;
+            }
+            reached.push(&data.name);
+            for constructor in &data.constructors {
+                for (_, field_ty) in constructor.data_fields() {
+                    reach(schema, field_ty, reached);
+                }
+            }
+        }
+        Ty::Primitive(_) | Ty::Variable(_) | Ty::Opaque(_) | Ty::Erased => {}
+    }
+}
+
+/// What every generated module starts with, types and all.
 const PRELUDE: &str = r#"use serde::{Deserialize, Serialize};
-use serde::de::DeserializeOwned;
 
 /// The type with no values.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -121,6 +217,11 @@ pub mod wire {
         }
     }
 }
+
+"#;
+
+/// What a server's module needs besides the types.
+const SERVER_PRELUDE: &str = r#"use serde::de::DeserializeOwned;
 
 fn decode<T: DeserializeOwned>(arguments: &serde_json::Value, name: &str) -> Result<T, String> {
     let value = arguments
@@ -189,10 +290,17 @@ fn wire(ty: &Ty) -> Option<&'static str> {
     }
 }
 
-fn declare_type(schema: &Schema, out: &mut String, data: &crate::model::Data) -> Result<(), Error> {
+/// Declares `data` as a Rust type. For a config, a field that is only
+/// checked is left out; elsewhere it can't be spelled, so it is an error.
+fn declare_type(
+    schema: &Schema,
+    out: &mut String,
+    data: &crate::model::Data,
+    config: bool,
+) -> Result<(), Error> {
     for constructor in &data.constructors {
         for (field, field_ty) in constructor.fields() {
-            if mentions_erased(field_ty) {
+            if mentions_erased(field_ty) && !config {
                 return Err(Error::new(format!(
                     "`{}`'s field `{field}` has a type that depends on another field's value, which Rust can't spell",
                     constructor.name
@@ -214,7 +322,7 @@ fn declare_type(schema: &Schema, out: &mut String, data: &crate::model::Data) ->
             out.push_str(&doc_lines(doc, "    "));
         }
         if serializable {
-            let _ = write!(out, "    #[serde(rename = {}", quoted(&camel_case(field)));
+            let _ = write!(out, "    #[serde(rename = {}", quoted(&field_name(field)));
             if let Some(module) = wire(field_ty) {
                 let _ = write!(out, ", with = {}", quoted(module));
             }
@@ -253,7 +361,7 @@ fn declare_type(schema: &Schema, out: &mut String, data: &crate::model::Data) ->
             );
         }
         let _ = writeln!(out, "pub struct {name}{generics} {{");
-        for (field_name, field_ty) in constructor.fields() {
+        for (field_name, field_ty) in fields_of(constructor, config) {
             field(out, field_name, field_ty, true);
         }
         out.push_str("}\n\n");
@@ -274,7 +382,7 @@ fn declare_type(schema: &Schema, out: &mut String, data: &crate::model::Data) ->
                 quoted(&constructor.kind())
             );
         }
-        let fields: Vec<_> = constructor.fields().collect();
+        let fields: Vec<_> = fields_of(constructor, config).collect();
         if fields.is_empty() {
             let _ = writeln!(out, "    {},", constructor.variant());
             continue;
@@ -291,6 +399,19 @@ fn declare_type(schema: &Schema, out: &mut String, data: &crate::model::Data) ->
     }
     out.push_str("}\n\n");
     Ok(())
+}
+
+/// A constructor's fields as Rust declares them: for a config, those its
+/// value holds.
+fn fields_of(
+    constructor: &crate::model::Constructor,
+    config: bool,
+) -> Box<dyn Iterator<Item = (&str, &Ty)> + '_> {
+    if config {
+        Box::new(constructor.data_fields())
+    } else {
+        Box::new(constructor.fields())
+    }
 }
 
 /// Whether a field of `data` holds a `data` without a `Vec` between, so

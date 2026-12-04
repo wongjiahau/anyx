@@ -765,14 +765,19 @@ group.
 
 ### Typed Rust from a schema
 
-53. Generate `read (source) -> Result<Score, Vec<Problem>>`: it embeds the
-    schema and the checker, so constraints only a dependent type states
-    still hold, with the same messages as `anyx-config`. Then it turns the
-    checked value into the generated types. Compiling the constraints to
-    Rust may come later, as a speed-up tested to agree with the checker.
-54. For a config, the generator skips the constraint functions instead of
-    stopping at them, leaves out a hidden field such as `checked`, and
-    leaves out the RPC parts (`trait Server`, `handle_request`).
+53. (done) `anyx-core-generate SCHEMA --rust-config` generates the types
+    `ROOT` reaches and `read (source) -> Result<Score, Vec<Problem>>`. It
+    embeds the schema's files and checks with `anyx-config`, so
+    constraints only a dependent type states still hold, with the same
+    messages. `anyx_config::Schema::json` turns the checked value into the
+    JSON the generated types read, with the encoder the shell's client
+    used, now `Schema::json` in the generator. Compiling the constraints
+    to Rust may come later, as a speed-up tested to agree with the checker.
+54. (done) For a config, the generator leaves out the functions, the RPC
+    parts, and a field only checked: one whose type names another field's
+    value, such as `checked`. A field named `kind` is `kindField` in JSON
+    everywhere, since `kind` names the constructor; Poentaro's `Part` has
+    one, and serde refused it.
 55. Variant names written in the schema: `"Tenor" as "T" (notes) with
     [...]` became `AsWith`. Name it in the schema, as Poentaro's grammar
     does with `abbreviated:`.
@@ -802,6 +807,9 @@ group.
 64. Termination for a parser, which recurses on what's left of its input,
     not a structural part of it: fuel, or well-founded recursion, a new
     core construct that needs approval.
+
+65. The TypeScript target takes over 10 minutes on the Poentaro schema,
+    where the Rust target answers at once. Find what it evaluates.
 
 ## Later
 

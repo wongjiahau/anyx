@@ -12,6 +12,7 @@
 //! assert_eq!(schema.check("{ listens on -1 }").len(), 1);
 //! ```
 
+use std::cell::OnceCell;
 use std::collections::HashSet;
 use std::fmt::Display;
 
@@ -53,6 +54,9 @@ pub struct Schema {
     /// The functions holding the schema's `DEFAULT`s for optional parts,
     /// which a value that leaves a part out calls.
     defaults: HashSet<String>,
+    /// The schema as the generator reads it, for the JSON its generated
+    /// types read; made when first needed.
+    generated: OnceCell<Result<anyx_core_generate::Schema, String>>,
 }
 
 impl Schema {
@@ -102,6 +106,7 @@ impl Schema {
             checked,
             root,
             defaults,
+            generated: OnceCell::new(),
         })
     }
 
@@ -111,6 +116,38 @@ impl Schema {
             Ok(_) => Vec::new(),
             Err(problems) => problems,
         }
+    }
+
+    /// `source` as a value of the `ROOT` type in Rust, as the module
+    /// `anyx-core-generate SCHEMA --rust-config` generates declares it.
+    pub fn read<T: serde::de::DeserializeOwned>(&self, source: &str) -> Result<T, Vec<Problem>> {
+        let json = self.json(source)?;
+        serde_json::from_value(json).map_err(|error| {
+            vec![Problem::new(
+                Span::new(0, source.len()),
+                format!(
+                    "the file fits the schema, but not the Rust types: generate them again ({error})"
+                ),
+            )]
+        })
+    }
+
+    /// `source` as the JSON the generated Rust types read: a constructor is
+    /// an object with its name under `kind`, a record its fields alone, and
+    /// a field that is only checked, such as a constraint, is left out.
+    pub fn json(&self, source: &str) -> Result<serde_json::Value, Vec<Problem>> {
+        let value = self.value(source)?;
+        let whole = |message: String| vec![Problem::new(Span::new(0, source.len()), message)];
+        let generated = self
+            .generated
+            .get_or_init(|| {
+                anyx_core_generate::from_files(&self.files).map_err(|error| error.message)
+            })
+            .as_ref()
+            .map_err(|message| whole(message.clone()))?;
+        generated
+            .json(&value, generated.root.as_ref())
+            .map_err(whole)
     }
 
     /// `source` as a checked value of the `ROOT` type, normalized, so with

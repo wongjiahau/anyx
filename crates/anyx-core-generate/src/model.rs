@@ -124,8 +124,33 @@ impl Constructor {
             .filter_map(|binder| Some((binder.name.as_str(), binder.ty.as_ref()?)))
     }
 
+    /// The fields a config's value holds: not erased, and not only checked.
+    pub fn data_fields(&self) -> impl Iterator<Item = (&str, &Ty)> {
+        self.binders
+            .iter()
+            .enumerate()
+            .filter(|(position, _)| !self.checked_only(*position))
+            .filter_map(|(_, binder)| Some((binder.name.as_str(), binder.ty.as_ref()?)))
+    }
+
     pub fn erased(&self, position: usize) -> bool {
         self.binders[position].ty.is_none()
+    }
+
+    /// Whether the field at `position` is only checked, never data: its
+    /// type depends on another field's value, as a constraint's does, so
+    /// the checker has proved it and Rust can't spell it.
+    pub fn checked_only(&self, position: usize) -> bool {
+        let names_a_value = |index: usize| {
+            position
+                .checked_sub(index + 1)
+                .is_some_and(|earlier| self.binders[earlier].ty.is_some())
+        };
+        self.binders[position]
+            .ty
+            .as_ref()
+            .is_some_and(mentions_erased)
+            || names_local(&self.binders[position].kernel_type, 0, &names_a_value)
     }
 
     /// The constructor's name without the words that lead from a slot of
@@ -247,6 +272,9 @@ pub struct Schema {
     records: Vec<(Term, String)>,
     docs: lowering::Docs,
     callable: Vec<String>,
+    /// The type `ROOT` names, normalized, when the schema has one: what a
+    /// config file of it holds.
+    pub root: Option<Term>,
 }
 
 /// The constructor a generator gives the record type `RECORD Name WITH {...}`
@@ -347,6 +375,7 @@ pub(crate) fn build(
         records: Vec::new(),
         docs: lowered.docs.clone(),
         callable: lowered.callable.clone(),
+        root: None,
     };
 
     // How each overload is written: `red` for `red : Colour`.
@@ -749,6 +778,15 @@ pub(crate) fn build(
                 crate::names::type_name(&data.name)
             )));
         }
+    }
+    if let Some(root) = &lowered.root {
+        let root = Term::try_from(root).map_err(|error| Error::new(format!("`ROOT`: {error}")))?;
+        schema.root = Some(
+            schema
+                .checker
+                .normalize(&root)
+                .map_err(|error| Error::new(format!("`ROOT`: {error}")))?,
+        );
     }
     Ok(schema)
 }
@@ -1351,5 +1389,26 @@ pub(crate) fn mentions_erased(ty: &Ty) -> bool {
         Ty::List(item) | Ty::Optional(item) => mentions_erased(item),
         Ty::Data { arguments, .. } => arguments.iter().any(mentions_erased),
         Ty::Primitive(_) | Ty::Variable(_) | Ty::Opaque(_) => false,
+    }
+}
+
+/// Whether `term`, under `depth` binders of its own, names a local outside
+/// them for which `outer` holds, by its index from the outside.
+fn names_local(term: &Term, depth: usize, outer: &dyn Fn(usize) -> bool) -> bool {
+    let go = |term: &Term, depth: usize| names_local(term, depth, outer);
+    match term {
+        Term::Local(index) => index.0 >= depth && outer(index.0 - depth),
+        Term::Apply {
+            function,
+            arguments,
+        } => go(function, depth) || arguments.iter().any(|argument| go(argument, depth)),
+        Term::FunctionType {
+            parameter_type,
+            result,
+        } => go(parameter_type, depth) || go(result, depth + 1),
+        Term::Function { body } => go(body, depth + 1),
+        Term::List(items) | Term::Fields(items) => items.iter().any(|item| go(item, depth)),
+        Term::Annotated { term, .. } => go(term, depth),
+        _ => false,
     }
 }

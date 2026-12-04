@@ -5,7 +5,7 @@
 
 use crate::Error;
 use crate::model::{Argument, Primitive, Schema, Ty};
-use crate::names::{camel_case, quoted, type_name};
+use crate::names::{camel_case, field_name, quoted, type_name};
 use std::fmt::Write;
 
 pub fn typescript(schema: &Schema) -> Result<String, Error> {
@@ -101,7 +101,7 @@ fn declare_type(schema: &Schema, out: &mut String, data: &crate::model::Data) {
                 .field_doc(&data.name, name)
                 .map(|doc| format!("/** {} */ ", doc.replace('\n', " ")))
                 .unwrap_or_default();
-            fields.push(format!("{doc}{}: {}", camel_case(name), ty(field_ty)));
+            fields.push(format!("{doc}{}: {}", field_name(name), ty(field_ty)));
         }
         let _ = writeln!(out, "  | {{ {} }}", fields.join("; "));
     }
@@ -152,7 +152,7 @@ fn declare_descriptors(schema: &Schema, out: &mut String) {
                 let fields: Vec<String> = constructor
                     .fields()
                     .map(|(name, field_ty)| {
-                        format!("[{}, {}]", quoted(&camel_case(name)), descriptor(field_ty))
+                        format!("[{}, {}]", quoted(&field_name(name)), descriptor(field_ty))
                     })
                     .collect();
                 format!("{}: [{}]", quoted(&constructor.kind()), fields.join(", "))
@@ -257,7 +257,7 @@ fn declare_client(schema: &Schema, out: &mut String) -> Result<(), Error> {
                 };
                 for (name, field_ty) in &fields {
                     let identifier = fresh(name, &mut parameters, field_ty);
-                    values.push(format!("{}: {identifier}", camel_case(name)));
+                    values.push(format!("{}: {identifier}", field_name(name)));
                 }
                 let data_ty = Ty::Data {
                     name: constructor_data.clone(),

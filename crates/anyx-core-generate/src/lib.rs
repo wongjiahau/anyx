@@ -14,6 +14,7 @@
 //! See [`model`] for how types and functions are read.
 
 pub mod client;
+mod json;
 pub mod model;
 mod names;
 mod rust;
@@ -23,8 +24,8 @@ use anyx_core::files;
 use std::fmt;
 
 pub use model::Schema;
-pub use names::{camel_case, pascal_case, snake_case};
-pub use rust::rust;
+pub use names::{camel_case, field_name, pascal_case, snake_case};
+pub use rust::{rust, rust_config};
 pub use typescript::typescript;
 
 /// Why a schema has no generated code.
@@ -61,6 +62,11 @@ pub fn load_files<E: fmt::Display>(
     read: impl FnMut(&str) -> Result<String, E>,
 ) -> Result<Schema, Error> {
     build(&files::load(entry, read).map_err(|error| Error::new(error.message))?)
+}
+
+/// Read a schema already parsed, as a config reader has it.
+pub fn from_files(files: &files::Files) -> Result<Schema, Error> {
+    build(files)
 }
 
 pub(crate) fn build(files: &files::Files) -> Result<Schema, Error> {

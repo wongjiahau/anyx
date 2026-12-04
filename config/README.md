@@ -92,6 +92,23 @@ The Poentaro schema checks that the sequence, the presets and the parts name
 only declared parts, by display name or abbreviation, and that no volume is
 over 100 percent.
 
+## Reading a config in Rust
+
+`anyx-core-generate SCHEMA --rust-config` prints a Rust module with the
+types `ROOT` reaches and a `read` function:
+
+```rust
+let score: Score = poentaro::read(&source)?; // Err(Vec<anyx_config::Problem>)
+```
+
+`read` embeds the schema and checks the file with the anyx core, as
+`anyx-config` does, so a constraint only a dependent type states still
+holds, and the problems are the same. Then it turns the checked value into
+the generated types. A field that is only checked, such as `checked`
+above, is left out of them, and so are the schema's functions: the checker
+runs them. The crate using the module depends on `anyx-config`, `serde`
+and `serde_json`. `config/tests/generated/poentaro.rs` is Poentaro's.
+
 ## Not yet
 
 - Where in a file a type error is: the kernel reports the whole value.

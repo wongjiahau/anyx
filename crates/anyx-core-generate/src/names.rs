@@ -73,6 +73,15 @@ pub fn quoted(text: &str) -> String {
     format!("{text:?}")
 }
 
+/// A field's name in JSON: `camelCase`, except that a field called `kind`
+/// is `kindField`, since `kind` names the constructor.
+pub fn field_name(name: &str) -> String {
+    match camel_case(name).as_str() {
+        "kind" => "kindField".to_owned(),
+        name => name.to_owned(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -101,3 +110,4 @@ mod tests {
         assert_eq!(snake_case("type"), "r#type");
     }
 }
+
