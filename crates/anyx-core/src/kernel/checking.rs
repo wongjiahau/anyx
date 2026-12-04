@@ -1244,9 +1244,9 @@ impl Scope<'_> {
 
     fn synthesize_value(&self, term: &Term) -> Result<Value, CheckingError> {
         match term {
-            Term::Located { span, term } => self
-                .synthesize_value(term)
-                .map_err(|error| error.at(*span)),
+            Term::Located { span, term } => {
+                self.synthesize_value(term).map_err(|error| error.at(*span))
+            }
             Term::Type => Ok(Value::Kind),
             Term::Kind => Err(CheckingError::KindHasNoType),
             Term::Local(index) => {
