@@ -918,7 +918,7 @@ impl Printer<'_> {
             .collect();
         writeln!(
             body,
-            "/// How [`format`] lays out calls, from the grammar's `FORMAT`s.\npub const LAYOUT: &[support::LayoutRule] = &[\n{layouts}];\n\n/// Formats `source` canonically, laying calls out as the grammar says.\npub fn format(source: &str) -> std::result::Result<std::string::String, std::vec::Vec<anyx::Error>> {{\nsupport::format(source, LAYOUT)\n}}\n"
+            "/// How [`format`] lays out calls, from the grammar's `FORMAT`s.\npub const LAYOUT: &[support::LayoutRule] = &[\n{layouts}];\n\n/// Formats `source` canonically, laying calls out as the grammar says.\npub fn format(source: &str) -> std::result::Result<std::string::String, std::vec::Vec<anyx::Error>> {{\nsupport::format(source, LAYOUT, decode_document)\n}}\n"
         )
         .unwrap();
 

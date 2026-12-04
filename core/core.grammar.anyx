@@ -58,7 +58,8 @@ record ⁽ANYFIX CALL [
 ## a single slot, written in parentheses alone, as is its value. `DEFAULT`
 ## holds the field as written.
 field ⁽ONE OF [
-  defaulted ⁽ANYFIX CALL [field shape, WORD "DEFAULT", entry ⁽expression],
+  defaulted ⁽ANYFIX CALL [field shape, WORD "DEFAULT", entry ⁽expression]
+    FORMAT [BREAK BEFORE WORD "DEFAULT"],
   field shape,
 ],
 

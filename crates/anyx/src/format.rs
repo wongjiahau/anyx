@@ -32,6 +32,7 @@ const INDENT: usize = 4;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Layout {
     break_before: BTreeSet<usize>,
+    kept_groups: BTreeSet<usize>,
 }
 
 impl Layout {
@@ -44,6 +45,16 @@ impl Layout {
     /// fit on its line, each of them starts a new line, indented one level.
     pub fn break_before(&mut self, offset: usize) {
         self.break_before.insert(offset);
+    }
+
+    /// Keeps as written the grouping of the node that starts at byte
+    /// `offset` of the source: its parentheses, `₎` or `⁽`. A grammar that
+    /// reads the node with `PARENTHESIS` tells it from the same node
+    /// ungrouped, though the call tree around it is the same: a record field
+    /// `(checked : Proof) DEFAULT obviously` has no name, and `checked :
+    /// Proof DEFAULT obviously` is another field.
+    pub fn keep_group(&mut self, offset: usize) {
+        self.kept_groups.insert(offset);
     }
 }
 
@@ -82,7 +93,12 @@ pub fn format_with(source: &str, layout: &Layout) -> Result<String, Vec<Error>> 
     if !parsed.errors.is_empty() {
         return Err(parsed.errors);
     }
-    let original = Walk::new(&parsed.syntax);
+    let mut original = Walk::new(&parsed.syntax);
+    for element in &mut original.elements {
+        element
+            .candidates
+            .retain(|candidate| !layout.kept_groups.contains(&candidate.group_start));
+    }
     let mut kept = vec![true; original.tokens.len()];
     let mut replacements = vec![None; kept.len()];
     for &id in &original.top {
@@ -112,6 +128,8 @@ pub fn format_with(source: &str, layout: &Layout) -> Result<String, Vec<Error>> 
         tokens: &simplified.tokens,
         start: None,
         after_left_group: false,
+        defer_chain: false,
+        deferred: None,
         breaks: kept_ids
             .iter()
             .enumerate()
@@ -167,12 +185,55 @@ struct ElementInfo {
     tokens: std::ops::Range<usize>,
     /// Sets of tokens that may be redundant: each `₎` and `⁽`, and each pair
     /// of parens around one element with no comma.
-    candidates: Vec<Vec<usize>>,
+    candidates: Vec<Candidate>,
     /// The elements inside its brackets.
     children: Vec<usize>,
     /// Whether it is alone in parentheses that only group, as in `f ((1))`,
     /// so its own grouping shapes nothing.
     grouped_anyway: bool,
+}
+
+struct Candidate {
+    tokens: Vec<usize>,
+    /// Where the source of the node it groups starts.
+    group_start: usize,
+    /// Whether it is a pair of parens around a call split at a keyword or a
+    /// symbol word, as `(count : Natural)`. Those stay parens: a marker
+    /// would read as if the operator reached past it, as `count :
+    /// Natural₎ points` does.
+    around_operator: bool,
+}
+
+/// Whether a run, joined by `₎` and `⁽` or not, is a call split at a keyword
+/// or a symbol word: one of its own words is one, and it has other items.
+/// Parens alone around one look through to it.
+fn splits_at_operator(expression: &Expression) -> bool {
+    fn items(expression: &Expression, all: &mut Vec<bool>) {
+        match expression {
+            Expression::Run(run) => all.extend(run.items.iter().map(|item| {
+                matches!(item, Item::Atom(token)
+                    if token.kind == TokenKind::Word
+                        && (is_keyword(&token.text) || is_symbol_word(&token.text)))
+            })),
+            Expression::LeftGroup(binary) | Expression::RightGroup(binary) => {
+                items(&binary.left, all);
+                all.push(false);
+                items(&binary.right, all);
+            }
+        }
+    }
+    // Parens nested alone may go, leaving what they hold.
+    if let Expression::Run(run) = expression
+        && let [Item::Group(group)] = run.items.as_slice()
+        && group.kind == GroupKind::Parens
+        && let [element] = group.sequence.elements.as_slice()
+        && element.comma.is_none()
+    {
+        return splits_at_operator(&element.expression);
+    }
+    let mut all = Vec::new();
+    items(expression, &mut all);
+    all.len() > 1 && all.contains(&true)
 }
 
 impl<'a> Walk<'a> {
@@ -211,7 +272,7 @@ impl<'a> Walk<'a> {
     fn expression(
         &mut self,
         expression: &'a Expression,
-        candidates: &mut Vec<Vec<usize>>,
+        candidates: &mut Vec<Candidate>,
         children: &mut Vec<usize>,
     ) {
         match expression {
@@ -230,7 +291,13 @@ impl<'a> Walk<'a> {
                             children.extend(self.sequence(&group.sequence, groups_one));
                             if let Some(close) = &group.close {
                                 if groups_one {
-                                    candidates.push(vec![open, self.tokens.len()]);
+                                    candidates.push(Candidate {
+                                        tokens: vec![open, self.tokens.len()],
+                                        group_start: self.tokens[open + 1].span.start,
+                                        around_operator: splits_at_operator(
+                                            &group.sequence.elements[0].expression,
+                                        ),
+                                    });
                                 }
                                 self.tokens.push(close);
                             }
@@ -239,10 +306,23 @@ impl<'a> Walk<'a> {
                 }
             }
             Expression::LeftGroup(binary) | Expression::RightGroup(binary) => {
+                let left_start = self.tokens.len();
                 self.expression(&binary.left, candidates, children);
-                candidates.push(vec![self.tokens.len()]);
+                let operator = self.tokens.len();
+                let candidate = candidates.len();
+                candidates.push(Candidate {
+                    tokens: vec![operator],
+                    group_start: 0,
+                    around_operator: false,
+                });
                 self.tokens.push(&binary.operator);
                 self.expression(&binary.right, candidates, children);
+                // `₎` groups what is left of it, `⁽` what is right of it.
+                let first = match expression {
+                    Expression::LeftGroup(_) => left_start,
+                    _ => operator + 1,
+                };
+                candidates[candidate].group_start = self.tokens[first].span.start;
             }
         }
     }
@@ -269,10 +349,11 @@ impl<'a> Walk<'a> {
         loop {
             let mut changed = false;
             for candidate in &element.candidates {
-                let candidate = match candidate.as_slice() {
-                    [open, _] if replacements[*open].is_some() => &candidate[..1],
-                    [_, close] if replacements[*close].is_some() => &candidate[1..],
-                    _ => candidate.as_slice(),
+                let tokens = candidate.tokens.as_slice();
+                let candidate = match tokens {
+                    [open, _] if replacements[*open].is_some() => &tokens[..1],
+                    [_, close] if replacements[*close].is_some() => &tokens[1..],
+                    _ => tokens,
                 };
                 if !candidate.iter().all(|&i| kept[i]) {
                     continue;
@@ -287,9 +368,12 @@ impl<'a> Walk<'a> {
             }
             if !changed {
                 for candidate in &element.candidates {
-                    let &[open, close] = candidate.as_slice() else {
+                    let &[open, close] = candidate.tokens.as_slice() else {
                         continue;
                     };
+                    if candidate.around_operator {
+                        continue;
+                    }
                     if !kept[open] || !kept[close] {
                         continue;
                     }
@@ -487,6 +571,20 @@ enum Doc {
     Punct(&'static str),
     /// A comma printed only when its group breaks.
     IfBreak(&'static str),
+    /// A bracket that ends a [`Doc::HuggingChain`].
+    Hug(Box<Doc>),
+    /// A run whose line may break, ending in a bracket. When the bracket
+    /// must break anyway, holding a comment, or wouldn't fit on a line of
+    /// its own, the run stays on one line and only the bracket breaks:
+    /// `RECORD Score WITH {`. `segment` is how wide the run's last line
+    /// would be, from its last break to the bracket's end, written flat.
+    HuggingChain {
+        doc: Box<Doc>,
+        segment: Option<usize>,
+        force: bool,
+    },
+    /// Indented when its enclosing group breaks.
+    IndentIfBreak(Box<Doc>),
     /// A trailing comment, printed at the end of the line.
     LineSuffix(String),
     /// A raw string: its opening quotes and the lines of its value, indented
@@ -517,7 +615,72 @@ fn holds(doc: &Doc) -> (bool, bool) {
             .map(holds)
             .fold((false, false), |(a, b), (c, d)| (a || c, b || d)),
         Doc::Group { hard, suffix, .. } => (*hard, *suffix),
+        Doc::Hug(doc) | Doc::IndentIfBreak(doc) => holds(doc),
+        Doc::HuggingChain { doc, .. } => holds(doc),
         _ => (false, false),
+    }
+}
+
+impl Chain {
+    /// The run laid out, ending in `last` when given: a bracket, or what a
+    /// `⁽` after it groups. That last part breaks inside itself before the
+    /// run breaks, when it must break anyway or wouldn't fit on a line of its
+    /// own, or when the run breaks only once, to put one word on its own
+    /// line before it, as `WITH` before `[` or `=` before `⁽MATCH`.
+    fn into_doc(self, last: Option<Doc>) -> Doc {
+        let Chain {
+            first,
+            mut head,
+            mut tail,
+        } = self;
+        let Some(last) = last else {
+            head.push(indent(Doc::Concat(tail)));
+            return Doc::Concat(vec![first, chain_group(Doc::Concat(head))]);
+        };
+        // What the last part holds breaks it, not the run.
+        let hard = head.iter().chain(&tail).any(|doc| holds(doc).0);
+        let from = tail
+            .iter()
+            .rposition(|doc| matches!(doc, Doc::Line))
+            .map_or(0, |line| line + 1);
+        let lone_word = from == 1
+            && tail[from..]
+                .iter()
+                .filter(|doc| !matches!(doc, Doc::Text(text) if text == " "))
+                .count()
+                == 1;
+        let segment = tail[from..]
+            .iter()
+            .chain(std::iter::once(&last))
+            .map(flat_width)
+            .sum::<Option<usize>>();
+        tail.push(Doc::Hug(Box::new(last)));
+        head.push(Doc::IndentIfBreak(Box::new(Doc::Concat(tail))));
+        Doc::Concat(vec![
+            first,
+            Doc::HuggingChain {
+                doc: Box::new(Doc::Concat(head)),
+                segment: segment.filter(|_| !lone_word),
+                force: hard,
+            },
+        ])
+    }
+}
+
+/// How wide `doc` is written flat, unless something in it must break.
+fn flat_width(doc: &Doc) -> Option<usize> {
+    match doc {
+        Doc::Text(text) if text.contains('\n') => None,
+        Doc::Text(text) => Some(text.chars().count()),
+        Doc::Line => Some(1),
+        Doc::SoftLine | Doc::IfBreak(_) => Some(0),
+        Doc::Punct(text) => Some(text.len()),
+        Doc::Indent(doc) | Doc::Hug(doc) | Doc::IndentIfBreak(doc) => flat_width(doc),
+        Doc::Concat(docs) => docs.iter().map(flat_width).sum(),
+        Doc::Group { doc, force, .. } | Doc::HuggingChain { doc, force, .. } => {
+            (!force).then(|| flat_width(doc)).flatten()
+        }
+        Doc::HardLine | Doc::LineSuffix(_) | Doc::Raw { .. } | Doc::LineString(_) => None,
     }
 }
 
@@ -557,6 +720,18 @@ struct Builder<'a> {
     /// Set while formatting the run after a `₎`, whose symbol word is an
     /// operator spaced from what follows, `a₎ + c`, rather than a prefix.
     after_left_group: bool,
+    /// Set while formatting the left of a `⁽`: a run whose line may break
+    /// leaves its parts in `deferred`, so what `⁽` groups joins its last line.
+    defer_chain: bool,
+    deferred: Option<Chain>,
+}
+
+/// A run whose line may break: its first item, the items up to its first
+/// break, and the rest, indented when it breaks.
+struct Chain {
+    first: Doc,
+    head: Vec<Doc>,
+    tail: Vec<Doc>,
 }
 
 impl Builder<'_> {
@@ -590,6 +765,7 @@ impl Builder<'_> {
     }
 
     fn expression(&mut self, expression: &Expression) -> Doc {
+        let defer = std::mem::take(&mut self.defer_chain);
         match expression {
             Expression::Run(run) => {
                 let after_left_group = std::mem::take(&mut self.after_left_group);
@@ -632,9 +808,22 @@ impl Builder<'_> {
                     // blank line or a comment before the run doesn't force
                     // it to break.
                     false => {
+                        let hugged = matches!(
+                            run.items.last(),
+                            Some(Item::Group(group))
+                                if matches!(group.kind, GroupKind::Brackets | GroupKind::Braces)
+                        ) && !breaks[run.items.len() - 1];
+                        let last = match hugged {
+                            true => tail.pop(),
+                            false => None,
+                        };
                         let first = head.remove(0);
-                        head.push(indent(Doc::Concat(tail)));
-                        Doc::Concat(vec![first, chain_group(Doc::Concat(head))])
+                        let chain = Chain { first, head, tail };
+                        if defer && last.is_none() {
+                            self.deferred = Some(chain);
+                            return Doc::Concat(Vec::new());
+                        }
+                        chain.into_doc(last)
                     }
                 }
             }
@@ -656,23 +845,34 @@ impl Builder<'_> {
                 }
                 chain_group(Doc::Concat(vec![first, indent(Doc::Concat(rest))]))
             }
-            Expression::RightGroup(_) => {
-                let mut parts = Vec::new();
-                let mut current = expression;
-                while let Expression::RightGroup(binary) = current {
-                    parts.push(self.expression(&binary.left));
-                    parts.push(Doc::Text(" ".into()));
-                    parts.push(self.token(&binary.operator));
-                    current = &binary.right;
+            Expression::RightGroup(binary) => {
+                self.defer_chain = true;
+                let left = self.expression(&binary.left);
+                self.defer_chain = false;
+                let chain = self.deferred.take();
+                let trailing = Doc::Concat(vec![
+                    Doc::Text(" ".into()),
+                    self.token(&binary.operator),
+                    self.expression(&binary.right),
+                ]);
+                match chain {
+                    Some(chain) => chain.into_doc(Some(trailing)),
+                    None => Doc::Concat(vec![left, trailing]),
                 }
-                parts.push(self.expression(current));
-                Doc::Concat(parts)
             }
         }
     }
 
     fn group(&mut self, group: &Group) -> Doc {
-        let open = self.token(&group.open);
+        // Comments above an element stay outside its first bracket, or
+        // their line breaks would break the bracket too.
+        let (above, open) = match self.start.is_some() {
+            true => (
+                self.comments_above(&group.open),
+                self.bare_token(&group.open),
+            ),
+            false => (Doc::Concat(Vec::new()), self.token(&group.open)),
+        };
         let close = group
             .close
             .as_ref()
@@ -685,7 +885,7 @@ impl Builder<'_> {
         let custom = matches!(group.kind, GroupKind::Custom(_));
         if elements.is_empty() && close_comments.is_empty() {
             let pad = Doc::Text(if custom { " " } else { "" }.into());
-            return Doc::Concat(vec![open, pad, close_doc, close_trailing]);
+            return Doc::Concat(vec![above, open, pad, close_doc, close_trailing]);
         }
 
         let mut inner = Vec::new();
@@ -758,7 +958,7 @@ impl Builder<'_> {
             ]),
             !close_comments.is_empty(),
         );
-        Doc::Concat(vec![group, close_trailing])
+        Doc::Concat(vec![above, group, close_trailing])
     }
 
     /// A token with its comments. At the start of an element, leading comments
@@ -768,20 +968,8 @@ impl Builder<'_> {
         let k = self.index[&token.span.start];
         let leading = &self.comments.leading[k];
         let mut parts = Vec::new();
-        match self.start.take() {
-            Some(mut allow_blank) => {
-                for comment in leading {
-                    if allow_blank && comment.blank {
-                        parts.push(Doc::HardLine);
-                    }
-                    parts.push(Doc::Text(comment.text.clone()));
-                    parts.push(Doc::HardLine);
-                    allow_blank = true;
-                }
-                if allow_blank && self.comments.blank[k] {
-                    parts.push(Doc::HardLine);
-                }
-            }
+        match self.start {
+            Some(_) => parts.push(self.comments_above(token)),
             None if !leading.is_empty() => {
                 for comment in leading {
                     parts.push(indent(Doc::HardLine));
@@ -791,9 +979,35 @@ impl Builder<'_> {
             }
             None => {}
         }
-        parts.push(token_text(token));
-        parts.push(self.trailing(k));
+        parts.push(self.bare_token(token));
         Doc::Concat(parts)
+    }
+
+    /// The comments on their own lines above the token that starts an
+    /// element, and the blank line before it.
+    fn comments_above(&mut self, token: &Token) -> Doc {
+        let k = self.index[&token.span.start];
+        let mut parts = Vec::new();
+        if let Some(mut allow_blank) = self.start.take() {
+            for comment in &self.comments.leading[k] {
+                if allow_blank && comment.blank {
+                    parts.push(Doc::HardLine);
+                }
+                parts.push(Doc::Text(comment.text.clone()));
+                parts.push(Doc::HardLine);
+                allow_blank = true;
+            }
+            if allow_blank && self.comments.blank[k] {
+                parts.push(Doc::HardLine);
+            }
+        }
+        Doc::Concat(parts)
+    }
+
+    /// A token and the comment after it on its line.
+    fn bare_token(&mut self, token: &Token) -> Doc {
+        let k = self.index[&token.span.start];
+        Doc::Concat(vec![token_text(token), self.trailing(k)])
     }
 
     fn trailing(&self, k: usize) -> Doc {
@@ -915,7 +1129,7 @@ fn print(doc: &Doc) -> String {
                 let width = WIDTH as isize - printer.column as isize;
                 let mode = if *force {
                     Mode::Break
-                } else if mode == Mode::Flat || fits(doc, width, &stack) {
+                } else if mode == Mode::Flat || fits(doc, width, &stack, false) {
                     Mode::Flat
                 } else {
                     Mode::Break
@@ -928,6 +1142,34 @@ fn print(doc: &Doc) -> String {
                     printer.punct(text);
                 }
             }
+            Doc::Hug(doc) => stack.push((level, Mode::Break, doc)),
+            Doc::IndentIfBreak(doc) => stack.push((
+                if mode == Mode::Break {
+                    level + INDENT
+                } else {
+                    level
+                },
+                mode,
+                doc,
+            )),
+            Doc::HuggingChain {
+                doc,
+                segment,
+                force,
+            } => {
+                let width = WIDTH as isize - printer.column as isize;
+                let alone = segment.is_some_and(|segment| level + INDENT + segment <= WIDTH);
+                let mode = if *force {
+                    Mode::Break
+                } else if mode == Mode::Flat || fits(doc, width, &stack, false) {
+                    Mode::Flat
+                } else if !alone && fits(doc, width, &stack, true) {
+                    Mode::Flat
+                } else {
+                    Mode::Break
+                };
+                stack.push((level, mode, doc));
+            }
             Doc::LineSuffix(text) => printer.suffix.push(text.clone()),
             Doc::Raw { quotes, lines } => printer.raw(quotes, lines),
             Doc::LineString(lines) => printer.line_string(lines),
@@ -938,7 +1180,7 @@ fn print(doc: &Doc) -> String {
 
 /// Whether `doc` fits flat in `width` columns, along with what follows it up
 /// to the next line break.
-fn fits(doc: &Doc, mut width: isize, rest: &[(usize, Mode, &Doc)]) -> bool {
+fn fits(doc: &Doc, mut width: isize, rest: &[(usize, Mode, &Doc)], hug_breaks: bool) -> bool {
     let mut stack = vec![(Mode::Flat, doc)];
     let mut rest = rest.iter().rev();
     loop {
@@ -967,6 +1209,11 @@ fn fits(doc: &Doc, mut width: isize, rest: &[(usize, Mode, &Doc)]) -> bool {
                 if mode == Mode::Break {
                     width -= text.len() as isize;
                 }
+            }
+            Doc::Hug(doc) => stack.push((if hug_breaks { Mode::Break } else { mode }, doc)),
+            Doc::IndentIfBreak(doc) => stack.push((mode, doc)),
+            Doc::HuggingChain { doc, force, .. } => {
+                stack.push((if *force { Mode::Break } else { mode }, doc));
             }
             Doc::LineSuffix(_) => {}
             Doc::Raw { quotes, .. } => return width >= quotes.len() as isize,

@@ -469,3 +469,76 @@ fn formats_dot_and_colon_symbol_runs() {
     fmt("left₎ .. right");
     fmt("left ⁽:: right");
 }
+
+/// A group a grammar reads with `PARENTHESIS` stays as written, though
+/// dropping it leaves the same call tree; nested parentheses still go.
+#[test]
+fn a_kept_group_stays_as_written() {
+    let kept = |source: &str, group: &str| {
+        let mut layout = Layout::new();
+        layout.keep_group(source.find(group).unwrap());
+        format_with(source, &layout).unwrap()
+    };
+    assert_eq!(fmt("(a : b) DEFAULT c"), "a : b DEFAULT c\n");
+    assert_eq!(kept("(a : b) DEFAULT c", "a :"), "(a : b) DEFAULT c\n");
+    assert_eq!(kept("a : b₎ DEFAULT c", "a :"), "a : b₎ DEFAULT c\n");
+    assert_eq!(kept("(m : M) x", "m :"), "(m : M) x\n");
+    assert_eq!(kept("f (((x)))", "x"), "f (x)\n");
+}
+
+/// Parens around a call split at an operator stay parens: `n : Natural₎
+/// points` would read as if `:` reached `points`.
+#[test]
+fn parens_around_an_operator_call_stay() {
+    assert_eq!(fmt("(n : Natural) points"), "(n : Natural) points\n");
+    assert_eq!(fmt("f (a + b)"), "f (a + b)\n");
+    assert_eq!(fmt("f ((a + b))"), "f (a + b)\n");
+    assert_eq!(fmt("f (g x)"), "f ⁽g x\n");
+}
+
+/// A run that breaks once, before the word that leads to its last bracket
+/// or `⁽`, stays on one line, and only that last part breaks.
+#[test]
+fn a_last_bracket_breaks_before_its_run() {
+    let fields: Vec<String> = (1..=12).map(|n| format!("field number {n}")).collect();
+    let record = format!("RECORD Score WITH {{ {} }}", fields.join(", "));
+    let expected = format!(
+        "RECORD Score WITH {{\n{}}}\n",
+        fields
+            .iter()
+            .map(|field| format!("    {field},\n"))
+            .collect::<String>()
+    );
+    assert_eq!(fmt_breaking_before(&record, &["WITH"]), expected);
+    // A comment in the bracket breaks it, not the run.
+    assert_eq!(
+        fmt_breaking_before("RECORD Score WITH {\n ## c\n a, b }", &["WITH"]),
+        "RECORD Score WITH {\n    ## c\n    a,\n    b,\n}\n"
+    );
+    let function = "FUNCTION size of (shape : Shape) : Natural = ⁽MATCH shape WITH [\
+        WHEN circle of (radius) THEN radius, WHEN square of (side) THEN side]";
+    assert_eq!(
+        fmt_breaking_before(function, &["="]),
+        "FUNCTION size of (shape : Shape) : Natural = ⁽MATCH shape WITH [\n    \
+         WHEN circle of (radius) THEN radius,\n    WHEN square of (side) THEN side,\n]\n"
+    );
+    // When the run's line is too long, it breaks, and the last part fits.
+    let long = function.replace("size of", &"very ".repeat(12));
+    assert_eq!(
+        fmt_breaking_before(&long, &["="]),
+        format!(
+            "FUNCTION {}(shape : Shape) : Natural\n    \
+             = ⁽MATCH shape WITH [WHEN circle of (radius) THEN radius, WHEN square of (side) THEN side]\n",
+            "very ".repeat(12)
+        )
+    );
+}
+
+/// A comment above an element doesn't break the element's first bracket.
+#[test]
+fn a_comment_above_an_element_leaves_its_brackets_alone() {
+    assert_eq!(
+        fmt("[\n  a,\n  ## c\n  (s : T) z,\n]"),
+        "[\n    a,\n    ## c\n    (s : T) z,\n]\n"
+    );
+}
