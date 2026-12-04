@@ -78,7 +78,7 @@ fn mistakes_are_reported() {
         ),
         (
             r#"{ parts ["Melody" (notes) with [volume -5 percent]] }"#,
-            "score.anyx:1:1: `-5` is `Integer`, where `Natural` is expected",
+            "score.anyx:1:40: `-5` is `Integer`, where `Natural` is expected",
         ),
     ];
     for (source, expected) in cases {
@@ -187,5 +187,26 @@ fn a_long_list_checks_on_a_small_stack() {
     assert_eq!(
         messages(&wrong),
         [r#"score.anyx:1:1: "Nobody" is not a part"#]
+    );
+}
+
+/// A value of the wrong type is reported where it is written, deep in the
+/// file, with the type it is and the type expected there.
+#[test]
+fn a_wrong_value_is_reported_where_it_is() {
+    let source = "{
+  metadata [title \"Hymn\", row height \"15\"],
+  parts [\"Tenor\" as \"T\" (notes) with [octave \"low\"]],
+}";
+    assert_eq!(
+        messages(source),
+        [r#"score.anyx:2:38: `"15"` is `Text`, where `Natural` is expected"#]
+    );
+    let source = "{
+  parts [\"Tenor\" as \"T\" (notes) with [octave \"low\"]],
+}";
+    assert_eq!(
+        messages(source),
+        [r#"score.anyx:2:46: `"low"` is `Text`, where `Integer` is expected"#]
     );
 }

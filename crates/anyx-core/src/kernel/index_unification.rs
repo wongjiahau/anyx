@@ -196,6 +196,7 @@ fn mentions_local(term: &Term, index: Index) -> bool {
         Term::Annotated { term, r#type } => {
             mentions_local(term, index) || mentions_local(r#type, index)
         }
+        Term::Located { term, .. } => mentions_local(term, index),
         Term::RecordType(fields) => {
             let mut slots = 0;
             fields.iter().any(|field| {

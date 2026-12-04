@@ -22,6 +22,36 @@ use crate::lowering::GlobalKind;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
+impl CheckingError {
+    /// The error, inside a part written at `span`, unless it already says
+    /// where it is: the innermost part is the most precise.
+    fn at(self, span: anyx::Span) -> CheckingError {
+        match self {
+            CheckingError::At { .. } => self,
+            error => CheckingError::At {
+                span,
+                error: Box::new(error),
+            },
+        }
+    }
+
+    /// Where the error is, when it is inside a part of a config value.
+    pub fn span(&self) -> Option<anyx::Span> {
+        match self {
+            CheckingError::At { span, .. } => Some(*span),
+            _ => None,
+        }
+    }
+
+    /// The error itself, without where it is.
+    pub fn unlocated(&self) -> &CheckingError {
+        match self {
+            CheckingError::At { error, .. } => error.unlocated(),
+            error => error,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CheckingError {
     UnboundLocal(Index),
@@ -29,6 +59,12 @@ pub enum CheckingError {
     FunctionNeedsExpectedType,
     ExpectedFunctionType,
     TypeMismatch,
+    /// An error inside a part of a config value, and where that part is
+    /// written: the innermost part the error is in.
+    At {
+        span: anyx::Span,
+        error: Box<CheckingError>,
+    },
     /// A value of one type where another is expected: the value as
     /// written, when it can be, and both types.
     NotOfType {
@@ -110,6 +146,7 @@ impl fmt::Display for CheckingError {
             ),
             Self::ExpectedFunctionType => write!(formatter, "expected a function type"),
             Self::TypeMismatch => write!(formatter, "expression does not have the expected type"),
+            Self::At { error, .. } => error.fmt(formatter),
             Self::NotOfType {
                 value: Some(value),
                 found,
@@ -991,6 +1028,11 @@ impl Scope<'_> {
     }
 
     fn check_value(&self, term: &Term, expected: &Value) -> Result<(), CheckingError> {
+        if let Term::Located { span, term } = term {
+            return self
+                .check_value(term, expected)
+                .map_err(|error| error.at(*span));
+        }
         let expected = self.refine(expected)?;
         if let Term::Function { body } = term {
             let Value::FunctionType {
@@ -1153,6 +1195,9 @@ impl Scope<'_> {
 
     fn synthesize_value(&self, term: &Term) -> Result<Value, CheckingError> {
         match term {
+            Term::Located { span, term } => self
+                .synthesize_value(term)
+                .map_err(|error| error.at(*span)),
             Term::Type => Ok(Value::Kind),
             Term::Kind => Err(CheckingError::KindHasNoType),
             Term::Local(index) => {

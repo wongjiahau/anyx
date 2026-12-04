@@ -291,6 +291,7 @@ fn all_children<'term>(term: &'term Term, mut visit: impl FnMut(&'term Term) -> 
             ..
         } => elements.iter().all(visit),
         Term::Annotated { term, r#type } => visit(term) && visit(r#type),
+        Term::Located { term, .. } => visit(term),
         Term::RecordType(fields) => fields.iter().all(|field| {
             field.types.iter().all(&mut visit) && field.default.iter().flatten().all(&mut visit)
         }),

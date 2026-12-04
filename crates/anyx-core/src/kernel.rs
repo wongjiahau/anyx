@@ -128,6 +128,12 @@ pub enum Term {
     },
     /// A literal of the built-in `Natural`: `3` is `successor of (2)`.
     /// It is also an `Integer` where one is expected.
+    /// A part of a config value and where it is written: evaluation looks
+    /// through it, and a checking error inside it says where it is.
+    Located {
+        span: anyx::Span,
+        term: Box<Term>,
+    },
     Natural(u128),
     /// A negative literal of the built-in `Integer`, such as `-3`.
     Integer(i128),
@@ -750,6 +756,10 @@ impl Scope {
             lowering::Term::Annotated { term, r#type } => Term::Annotated {
                 term: Box::new(self.term(term)?),
                 r#type: Box::new(self.term(r#type)?),
+            },
+            lowering::Term::Located { span, term } => Term::Located {
+                span: *span,
+                term: Box::new(self.term(term)?),
             },
             lowering::Term::Implicit { id } => Term::Implicit { id: *id },
             lowering::Term::Natural(number) => Term::Natural(*number),

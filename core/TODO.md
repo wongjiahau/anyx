@@ -786,11 +786,18 @@ group.
 ### Error messages
 
 57. A constraint's problem points at the mistake, such as `"Tenro"` in
-    `visible parts ["Tenro"]`, not at the whole file.
-58. A value of the wrong type says what fits. (Half done: it now reads
-    "`"15"` is `Text`, where `Natural` is expected", but still at the
-    whole file, as step 57's problems are. Both need terms to keep where
-    they were written.)
+    `visible parts ["Tenro"]`, not at the whole file. Step 58's spans
+    don't reach it: the problem is a value the constraint computed, so it
+    needs to know which part of the file each value came from. Values
+    could carry the span of the term they were read from, kept through
+    `MATCH` and calls, and a problem's message could take the span of
+    its first argument that has one.
+58. (done) A value of the wrong type says what fits, where it is written:
+    `score.anyx:7:16: `"15"` is `Text`, where `Natural` is expected`. A
+    config value is lowered with `lower_value`, which wraps each part in
+    `Term::Located`; evaluation looks through it, and a checking error
+    inside it becomes `CheckingError::At`, the innermost part's span.
+    Schemas are lowered without it, so nothing else sees it.
 59. (done) An unknown name suggests the nearest one the file can use, with
     as many slots and a few letters off (Levenshtein distance up to a
     quarter of its length): "unknown name `subtitel _`; did you mean

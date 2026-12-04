@@ -299,6 +299,7 @@ fn visit_global_references<'term>(
             visit_global_references(term, positive, visit);
             visit_global_references(r#type, false, visit);
         }
+        Term::Located { term, .. } => visit_global_references(term, positive, visit),
         // A record's slots are where its type is used, so they keep the
         // record's polarity, as a constructor's fields do.
         Term::RecordType(fields) => {
@@ -458,6 +459,7 @@ fn visit_occurrences(
             visit_occurrences(term, data, depth, visit);
             visit_occurrences(r#type, data, depth, visit);
         }
+        Term::Located { term, .. } => visit_occurrences(term, data, depth, visit),
         Term::RecordType(fields) => {
             let mut slots = 0;
             for field in fields {

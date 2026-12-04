@@ -173,20 +173,22 @@ impl Schema {
         let one = |message: String| vec![Problem::new(span, message)];
         let lowered = self
             .files
-            .lower_expression(&expression)
+            .lower_value(&expression)
             .map_err(|error| vec![Problem::new(error.span, error.message)])?;
         let term = Term::try_from(&lowered).map_err(|error| one(error.to_string()))?;
         let checker = &self.checked.checker;
-        checker
-            .check(&term, &self.root)
-            .map_err(|error| match error {
+        checker.check(&term, &self.root).map_err(|error| {
+            // Where the part the error is in is written, if inside one.
+            let at = error.span().unwrap_or(span);
+            match error.unlocated() {
                 // A constraint's problems, one message each.
                 CheckingError::DefaultDoesNotHold(problems) => problems
-                    .into_iter()
-                    .map(|problem| Problem::new(span, problem))
+                    .iter()
+                    .map(|problem| Problem::new(at, problem.clone()))
                     .collect(),
-                error => one(error.to_string()),
-            })?;
+                error => vec![Problem::new(at, error.to_string())],
+            }
+        })?;
         if let Err(what) = values_only(&term, checker, &self.defaults) {
             return Err(one(format!(
                 "a config file holds values only, constructors and literals, so it can't use {what}"
@@ -243,6 +245,7 @@ fn values_only(
         }
         Term::List(items) => all(items),
         Term::Record { entries, .. } => entries.iter().try_for_each(|entry| all(&entry.values)),
+        Term::Located { term, .. } => values_only(term, checker, defaults),
         Term::Match { .. } => Err("`MATCH`".to_owned()),
         Term::Function { .. } => Err("a function".to_owned()),
         Term::Annotated { .. } => Err("`AS`".to_owned()),

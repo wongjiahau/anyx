@@ -1296,6 +1296,10 @@ fn clone_term(term: &lowering::Term) -> lowering::Term {
             term: Box::new(clone_term(term)),
             r#type: Box::new(clone_term(r#type)),
         },
+        T::Located { span, term } => T::Located {
+            span: *span,
+            term: Box::new(clone_term(term)),
+        },
         T::FunctionType { parameter, result } => T::FunctionType {
             parameter: clone_parameter(parameter),
             result: Box::new(clone_term(result)),

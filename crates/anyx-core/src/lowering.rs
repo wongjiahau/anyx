@@ -141,6 +141,12 @@ pub enum Term {
         candidates: Vec<(String, GlobalKind)>,
         arguments: Vec<Term>,
     },
+    /// A config value's part, with where it is written, so a checking
+    /// error inside it points there. Only [`lower_value`] makes it.
+    Located {
+        span: Span,
+        term: Box<Term>,
+    },
     List(Vec<Term>),
     /// `RECORD { ... }`: a record type, its fields in order, each slot
     /// binding a name the slots and defaults after it see.
@@ -523,7 +529,25 @@ pub fn lower_expression_in(
     files: &[File],
     expression: &parser::Expression,
 ) -> Result<Term, FileError> {
-    let mut resolver = Resolver::default();
+    lower_in(files, expression, false)
+}
+
+/// Resolve a value, such as a config file's, as the last of `files` would:
+/// each of its parts is [`Term::Located`], so a checking error points at
+/// the part it is in.
+pub fn lower_value(files: &[File], expression: &parser::Expression) -> Result<Term, FileError> {
+    lower_in(files, expression, true)
+}
+
+fn lower_in(
+    files: &[File],
+    expression: &parser::Expression,
+    locate: bool,
+) -> Result<Term, FileError> {
+    let mut resolver = Resolver {
+        locate,
+        ..Resolver::default()
+    };
     let lowered = resolver.register_files(files).and_then(|()| {
         resolver.file = files.len() - 1;
         resolver.term(expression)
@@ -728,6 +752,8 @@ struct Resolver<'source> {
     macros: HashMap<&'source str, Vec<macros::Declared<'source>>>,
     /// The macro use whose template is being lowered, if any.
     expansion: Option<Box<Expansion<'source>>>,
+    /// Whether each expression lowered is [`Term::Located`], as a value's.
+    locate: bool,
     /// Actions in the current `USING` body, in execution order.
     lifted_actions: Option<Vec<(Binding, Term)>>,
 }
@@ -1499,6 +1525,21 @@ impl<'source> Resolver<'source> {
     }
 
     fn term(&mut self, expression: &'source parser::Expression) -> Result<Term, LoweringError> {
+        let term = self.term_here(expression)?;
+        Ok(if self.locate {
+            Term::Located {
+                span: expression.span(),
+                term: Box::new(term),
+            }
+        } else {
+            term
+        })
+    }
+
+    fn term_here(
+        &mut self,
+        expression: &'source parser::Expression,
+    ) -> Result<Term, LoweringError> {
         Ok(match expression {
             parser::Expression::FunctionType {
                 parameter, result, ..

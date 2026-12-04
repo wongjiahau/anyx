@@ -214,7 +214,9 @@ impl Definitions {
                     .collect::<Result<Vec<_>, _>>()?
                     .into(),
             ),
-            Term::Annotated { term, .. } => self.evaluate(term, environment)?,
+            Term::Annotated { term, .. } | Term::Located { term, .. } => {
+                self.evaluate(term, environment)?
+            }
             Term::RecordType(fields) => Value::RecordType {
                 environment: environment.to_vec(),
                 fields: fields.clone(),

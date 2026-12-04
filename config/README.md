@@ -111,5 +111,6 @@ and `serde_json`. `config/tests/generated/poentaro.rs` is Poentaro's.
 
 ## Not yet
 
-- Where in a file a type error is: the kernel reports the whole value.
+- Where in a file a constraint's problem is: it is reported at the whole
+  value. A type error is reported where the value is written.
 - Optional fields with no default: `title` defaults to `""`.

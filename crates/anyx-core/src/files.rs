@@ -245,6 +245,15 @@ impl Files {
             .map_err(|error| error.error)
     }
 
+    /// Resolve `expression` as a value, as the entry would: each part
+    /// keeps where it is written, for checking errors to point at.
+    pub fn lower_value(
+        &self,
+        expression: &parser::Expression,
+    ) -> Result<lowering::Term, lowering::LoweringError> {
+        lowering::lower_value(&self.lowering_files(), expression).map_err(|error| error.error)
+    }
+
     /// Lower and check every file.
     pub fn check(&self) -> Result<Checked, Error> {
         let lowered = self.lower()?;
