@@ -827,8 +827,10 @@ group.
     not a structural part of it: fuel, or well-founded recursion, a new
     core construct that needs approval.
 
-65. The TypeScript target takes over 10 minutes on the Poentaro schema,
-    where the Rust target answers at once. Find what it evaluates.
+65. (done, not reproduced) The TypeScript target seemed to take over 10
+    minutes on the Poentaro schema. Run directly, it takes 0.07 seconds;
+    the slow run went through `cargo run`, likely waiting on the build
+    lock.
 
 ## Later
 
