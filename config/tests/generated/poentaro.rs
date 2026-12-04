@@ -824,11 +824,10 @@ pub struct LineChoice {
 /// The schema's files, each its path and text.
 const FILES: &[(&str, &str)] = &[
     ("config/examples/poentaro.schema.anyx", r#"## A Poentaro score, ported from Poentaro's
-## `crates/poentaro-grammar/poentaro.grammar.anyx` (master, 2026-12-01). A
-## score file is one value of `ROOT`. Its notes stay in their own notation,
-## in a raw string. Its metadata and each style are records: a setting is
-## set at most once, and one a score leaves out is `unset`. In the metadata
-## that is Poentaro's default; in a preset, it is what the metadata says.
+## `crates/poentaro-grammar/poentaro.grammar.anyx` (master, 2026-12-01).
+## Its notes stay in their own notation, in a raw string. A setting left
+## `unset` is Poentaro's default in the metadata, and the metadata's value
+## in a preset.
 
 ROOT Score,
 
@@ -840,9 +839,7 @@ RECORD Score WITH {
     score (score : Text) DEFAULT score "",
     ## Text the converter from the old syntax kept because it could not read it.
     could not convert (unconverted : List of ⁽Text) DEFAULT could not convert [],
-    ## Never written: the checker fills it in, and `obviously` fits only when
-    ## the score has no problems: every part it names is one of its parts, and
-    ## no volume is over 100 percent. Each problem left is reported.
+    ## Never written: the checker fills it in, and reports each problem left.
     checked : (
         (
             [
@@ -861,7 +858,6 @@ RECORD Score WITH {
 
 ## ── metadata ─────────────────────────────────────────────────────────────
 
-## `{ title "Hymn", row height (24 points), title style { (bold) } }`.
 ## An empty text, `""`, leaves the title, subtitle or author unset.
 RECORD Metadata WITH {
     title (title : Text) DEFAULT title "",
@@ -896,13 +892,12 @@ RECORD Metadata WITH {
         DEFAULT (unset) duplicate measures across parts,
     (resting : Visibility) resting parts DEFAULT (unset) resting parts,
     (dividers : Visibility) system dividers DEFAULT (unset) system dividers,
-    ## How far the directives above a row move, in points.
+    ## How far the directives above a row move, across and down, in points.
     directive row offset (offset : Offset) DEFAULT directive row offset ⁽unset,
     ## Text the converter from the old syntax kept because it could not read it.
     could not convert (texts : List of ⁽Text) DEFAULT could not convert [],
 },
 
-## A length on the page: `12 points`.
 DATA Length WITH [unset, (count : Natural) points],
 
 DATA Measures WITH [unset, (count : Natural) measures],
@@ -911,16 +906,12 @@ DATA Columns WITH [unset, (count : Natural) columns],
 
 DATA Merging WITH [unset, merge, separate],
 
-## Whether something on the page is drawn: `(hide) resting parts`.
 DATA Visibility WITH [unset, show, hide],
 
-## Across and down: `0 by -4`.
 DATA Offset WITH [unset, (x : Integer) by (y : Integer)],
 
-## How one kind of text looks: `{ font size (32 points), (bold), (serif) }`.
-## A setting left unset is Poentaro's default for that kind, as Poentaro
-## works it out (`src/grouper`, 2026-12-04):
-##
+## A setting left unset is Poentaro's default for that kind of text, as
+## Poentaro works it out (`src/grouper`, 2026-12-04):
 ##
 ## - font size: 150 percent of the row height for the title, 80 for the
 ##   subtitle, 60 for the author, part legend, page number, running title
@@ -954,7 +945,6 @@ DATA Font family WITH [unset, serif, sans serif, monospace],
 
 ## ── presets ──────────────────────────────────────────────────────────────
 
-## A preset's own settings, and the metadata it overrides.
 DATA Preset WITH [
     preset (name : Text) with (settings : List of ⁽Preset setting) [
         overriding (metadata : Metadata) DEFAULT overriding {},
@@ -971,8 +961,7 @@ DATA Notation WITH [numbered, violin, cello, abc, guitar, harmonica],
 
 ## ── parts ────────────────────────────────────────────────────────────────
 
-## A part's display name, its abbreviation when it has one, its kind, and
-## the options that differ from Poentaro's.
+## A part's options are only those that differ from Poentaro's.
 DATA Part WITH [
     display : Text₎ (kind : Part kind) [with (options : List of ⁽Part option) DEFAULT with []],
     display : Text₎
@@ -993,9 +982,7 @@ DATA Part kind WITH [
 DATA Part option WITH [
     instrument ⁽name : Text,
     range from (lowest : Text) to ⁽highest : Text,
-    ## `sound (choir aahs)`, `sound (chimera soprano)`.
     sound ⁽sound : Sound,
-    ## A percussion part's drum: `drum (acoustic snare)`.
     drum ⁽drum : Drum,
     volume (level : Natural) percent,
     octave ⁽shift : Integer,
@@ -1195,8 +1182,6 @@ DATA Drum WITH [
 
 ## ── sequence ─────────────────────────────────────────────────────────────
 
-## A section label, played with every part, without some, or with only some,
-## and with some parts playing another of their lines.
 DATA Sequence entry WITH [
     play (label : Text) [with lines (lines : List of ⁽Line choice) DEFAULT with lines []] [
         without (parts : List of ⁽Text) DEFAULT without [],
@@ -1206,7 +1191,6 @@ DATA Sequence entry WITH [
     ] with only ⁽parts : List of ⁽Text,
 ],
 
-## `"w" line 2`: a part and the number of the line it plays.
 DATA Line choice WITH [(part : Text) line (line : Natural)],
 
 ## ── constraints ──────────────────────────────────────────────────────────
@@ -1215,14 +1199,11 @@ DATA Line choice WITH [(part : Text) line (line : Natural)],
 DATA Problem WITH [
     (name : Text) is not a part,
     volume (level : Natural) percent is over (limit : Natural) percent,
-    ## `"row height" must not be zero`.
     (setting : Text) must not be zero,
 ],
 
-## No problems: `obviously` fits only an empty list of them.
 DATA (problems : List of ⁽Problem) are none WITH [obviously : [] are none],
 
-## The names that are no part's, each a problem.
 FUNCTION wrong part names in (names : List of ⁽Text) among (parts : List of ⁽Part) : List of (
     Problem
 )
@@ -1232,14 +1213,12 @@ FUNCTION wrong part names in (names : List of ⁽Text) among (parts : List of �
         )₎
         each turned into ⁽LAMBDA name = (name) is not a part,
 
-## A part's names: its display name, and its abbreviation if it has one.
 FUNCTION names of (part : Part) : List of (Text) = ⁽MATCH part WITH [
     WHEN (display) (kind) with (options) THEN [display],
     WHEN (display) as (abbreviation) (kind) with (options) THEN [display, abbreviation],
     WHEN could not convert (text) THEN [],
 ],
 
-## The parts a part names: the one it follows, or those whose lyrics it sings.
 FUNCTION part names in (part : Part) : List of (Text) = ⁽MATCH part WITH [
     WHEN (display) (kind) with (options) THEN parts named by ⁽kind,
     WHEN (display) as (abbreviation) (kind) with (options) THEN parts named by ⁽kind,
@@ -1288,7 +1267,6 @@ FUNCTION part names in all of (presets : List of ⁽Preset) : List of (Text) = �
     each turned into (LAMBDA preset = part names in ⁽preset)₎
     joined together,
 
-## Each volume over `limit`, a problem.
 FUNCTION volumes over (limit : Natural) percent in (parts : List of ⁽Part) : List of (Problem)
     = ⁽parts₎
         each as (List of ⁽Problem) by (
@@ -1318,8 +1296,6 @@ FUNCTION volumes over (limit : Natural) percent among (options : List of ⁽Part
 
 ## ── sizes that aren't zero ──────────────────────────────────────────────
 
-## The metadata's problems, or a preset's: a zero where a size or a count
-## must be more.
 FUNCTION problems in (metadata : Metadata) : List of (Problem) = ⁽LET {
     title ⁽title,
     subtitle ⁽subtitle,
@@ -1383,7 +1359,6 @@ FUNCTION problems in all of the presets (presets : List of ⁽Preset) : List of 
             )
     ) joined together,
 
-## A style's problems: a zero font size.
 FUNCTION problems in (style : Style) : List of (Problem) = ⁽LET { font size ⁽size, ETC } BE style
     IN problems of "font size" at ⁽size,
 
@@ -1405,7 +1380,6 @@ FUNCTION problems of (setting : Text) at (columns : Columns) : List of (Problem)
         WHEN (count) columns THEN problems of (setting) counting ⁽count,
     ],
 
-## None, unless `count` is zero.
 FUNCTION problems of (setting : Text) counting (count : Natural) : List of (Problem)
     = ⁽IF count <= 0 THEN [setting₎ must not be zero] ELSE [],
 "#),
