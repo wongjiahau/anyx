@@ -272,23 +272,46 @@ pub enum StyleSetting {
         #[serde(rename = "padding")]
         padding: Points,
     },
-    #[serde(rename = "bold")]
-    Bold,
-    #[serde(rename = "not bold")]
-    NotBold,
-    #[serde(rename = "italic")]
-    Italic,
-    #[serde(rename = "not italic")]
-    NotItalic,
-    #[serde(rename = "underlined")]
-    Underlined,
-    #[serde(rename = "not underlined")]
-    NotUnderlined,
+    #[serde(rename = "font weight")]
+    FontWeight {
+        #[serde(rename = "weight")]
+        weight: FontWeight,
+    },
+    #[serde(rename = "font style")]
+    FontStyle {
+        #[serde(rename = "style")]
+        style: FontStyle,
+    },
+    #[serde(rename = "underline")]
+    Underline {
+        #[serde(rename = "visibility")]
+        visibility: Visibility,
+    },
     #[serde(rename = "font family")]
     FontFamily {
         #[serde(rename = "family")]
         family: FontFamily,
     },
+}
+
+/// `Font weight`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum FontWeight {
+    #[serde(rename = "regular")]
+    Regular,
+    #[serde(rename = "bold")]
+    Bold,
+}
+
+/// `Font style`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum FontStyle {
+    #[serde(rename = "upright")]
+    Upright,
+    #[serde(rename = "italic")]
+    Italic,
 }
 
 /// `Font family`.
@@ -935,7 +958,8 @@ DATA Metadata setting WITH [
     could not convert ⁽text : Text,
 ],
 
-## How one kind of text looks: `title style [font size (32 points), bold]`.
+## How one kind of text looks:
+## `title style [font size (32 points), (bold) font weight]`.
 ## Each setting is set at most once, and one left out is Poentaro's default
 ## for that kind, as Poentaro works it out (`src/grouper`, 2026-12-04):
 ##
@@ -947,8 +971,9 @@ DATA Metadata setting WITH [
 ## - padding: 4 points above and below the title, subtitle, author and
 ##   part legend; 4 points beside the lyrics, notes, chords and note dash,
 ##   and 12 above and below the lyrics; none elsewhere.
-## - bold and italic: the section label and dynamics; italic: the subtitle
-##   and running title; underlined: none.
+## - font weight: bold for the section label and dynamics, regular for the
+##   rest. Font style: italic for the section label, dynamics, subtitle and
+##   running title, upright for the rest. Underline: hidden.
 ## - font family: serif for the title, subtitle, author, part legend,
 ##   running title, lyrics and dynamics; monospace for the notes, chords
 ##   and note dash; sans serif for the rest.
@@ -962,14 +987,15 @@ DATA Style setting WITH [
     font size (size : Points),
     horizontal padding (padding : Points),
     vertical padding (padding : Points),
-    bold,
-    not bold,
-    italic,
-    not italic,
-    underlined,
-    not underlined,
-    font family (family : Font family),
+    (weight : Font weight) font weight,
+    (style : Font style) font style,
+    (visibility : Visibility) underline,
+    (family : Font family) font family,
 ],
+
+DATA Font weight WITH [regular, bold],
+
+DATA Font style WITH [upright, italic],
 
 DATA Font family WITH [serif, sans serif, monospace],
 
@@ -1441,19 +1467,16 @@ FUNCTION problems in (style : List of (Style setting)) as (places : List of (Tex
         WHEN other THEN [],
     ])) joined together))) joined together,
 
-## The setting a style setting sets: `bold` and `not bold` both set
-## "bold".
+## The setting a style setting sets: `(bold) font weight` and
+## `(regular) font weight` both set "font weight".
 FUNCTION setting set by (setting : Style setting) : Text = ⁽MATCH setting WITH [
     WHEN font size (size) THEN "font size",
     WHEN horizontal padding (padding) THEN "horizontal padding",
     WHEN vertical padding (padding) THEN "vertical padding",
-    WHEN bold THEN "bold",
-    WHEN not bold THEN "bold",
-    WHEN italic THEN "italic",
-    WHEN not italic THEN "italic",
-    WHEN underlined THEN "underlined",
-    WHEN not underlined THEN "underlined",
-    WHEN font family (family) THEN "font family",
+    WHEN (weight) font weight THEN "font weight",
+    WHEN (style) font style THEN "font style",
+    WHEN (visibility) underline THEN "underline",
+    WHEN (family) font family THEN "font family",
 ],
 
 ## None, unless `number` is zero.

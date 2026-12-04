@@ -73,8 +73,8 @@ fn mistakes_are_reported() {
             "score.anyx:1:20: unknown name `Demo`",
         ),
         (
-            r#"{ metadata [lyrics style [font family (comic sans)]] }"#,
-            "score.anyx:1:40: unknown name `comic sans`",
+            r#"{ metadata [lyrics style [(comic sans) font family]] }"#,
+            "score.anyx:1:28: unknown name `comic sans`",
         ),
         (
             r#"{ parts ["Melody" (notes) with [volume -5 percent]] }"#,
@@ -289,8 +289,8 @@ fn a_sequence_entry_leaves_out_what_it_does_not_need() {
 fn a_setting_is_set_once_and_no_size_is_zero() {
     let fine = r#"{ metadata [
         row height (24 points),
-        title style [font size (32 points), bold, font family (serif)],
-        lyrics style [not italic, vertical padding (0 points)],
+        title style [font size (32 points), (bold) font weight, (serif) font family],
+        lyrics style [(upright) font style, (show) underline, vertical padding (0 points)],
     ] }"#;
     assert_eq!(messages(fine), Vec::<String>::new());
     let at = |message: &str| format!("score.anyx:1:1: {message}");
@@ -300,8 +300,10 @@ fn a_setting_is_set_once_and_no_size_is_zero() {
             vec![at(r#""title" is set more than once in "metadata""#)],
         ),
         (
-            r#"{ metadata [title style [bold, not bold, italic]] }"#,
-            vec![at(r#""bold" is set more than once in "title style""#)],
+            r#"{ metadata [title style [(bold) font weight, (regular) font weight, (italic) font style]] }"#,
+            vec![at(
+                r#""font weight" is set more than once in "title style""#,
+            )],
         ),
         (
             r#"{ metadata [(hide) resting parts, (show) resting parts] }"#,
