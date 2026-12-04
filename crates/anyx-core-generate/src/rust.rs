@@ -707,6 +707,11 @@ fn local_name(position: usize, name: &str) -> String {
 /// function whose types depend on its arguments only runs specialized,
 /// within an operation.
 fn plain(schema: &Schema, function: &Function) -> Result<bool, Error> {
+    // A call of the prelude's `_ <= _` is Rust's `<=`, as the kernel
+    // computes it; its definition by recursion is never called.
+    if arithmetic(&function.name).is_some() {
+        return Ok(false);
+    }
     // A `LAMBDA` has no compiled form yet, as the prelude's `_ includes _`.
     if function.kernel_body.as_ref().is_some_and(has_lambda) {
         return Ok(false);

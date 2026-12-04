@@ -745,9 +745,11 @@ group.
 
 ### Performance
 
-51. (done) `_ is at most _` is built in, computed on `Natural` literals as
-    `+` is, and as Lean's kernel computes `Nat.ble` on big integers. The
-    Poentaro schema's own recursion on zero and successor is gone.
+51. (done) `_ <= _` on `Natural` is the prelude's, defined by recursion
+    on zero and successor, and the kernel computes it in one step on two
+    literals, as Lean's kernel computes `Nat.ble` on big integers. The
+    definition gives it meaning on an unknown number, as `(0) <= (n)`;
+    the shortcut gives the same answer, and a file can't redeclare it.
 52. (done) A long list checks on a test thread's 2 MB stack: 20,000 parts
     in 7 seconds, unoptimized. It was not the evaluator's recursion that
     overflowed first, but copying and freeing values:

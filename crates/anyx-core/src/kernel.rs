@@ -372,22 +372,16 @@ pub fn built_in_declarations() -> Vec<Declaration> {
             result: boolean(),
         },
     });
-    declarations.push(Declaration::Served {
-        signature: Signature {
-            name: AT_MOST.to_owned(),
-            parameter_types: vec![natural(), natural()],
-            result: boolean(),
-        },
-    });
     declarations
 }
 pub const ZERO: &str = "zero";
 /// `m + n` and `m * n` on `Natural`, computed when both are literals.
 pub const PLUS: &str = "_ + _";
 pub const TIMES: &str = "_ * _";
-/// `m is at most n` on `Natural`, a `Boolean` computed when both are
-/// literals, as Lean's kernel computes `Nat.ble`.
-pub const AT_MOST: &str = "_ is at most _";
+/// `m <= n` on `Natural`: the prelude defines it by recursion, and the
+/// kernel computes it in one step when both are literals, as Lean's kernel
+/// computes `Nat.ble`. Both give the same answer.
+pub const AT_MOST: &str = "_ <= _";
 pub const ARITHMETIC: [&str; 2] = [PLUS, TIMES];
 pub const SUCCESSOR: &str = "successor of _";
 

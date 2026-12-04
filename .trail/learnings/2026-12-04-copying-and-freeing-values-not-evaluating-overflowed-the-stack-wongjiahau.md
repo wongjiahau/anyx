@@ -16,8 +16,12 @@ author: wongjiahau
   with `stacker`, as rustc's `ensure_sufficient_stack` does. Evaluation
   still recurses once per item a function walks; this covers it without
   rewriting the evaluator as a machine with its own stack.
-- `_ is at most _` is a built-in on `Natural` literals, like `+`, as
-  Lean's kernel computes `Nat.ble` on big integers.
+- `_ <= _` on `Natural` is defined by recursion in the prelude, and the
+  kernel computes it in one step on two literals, as Lean's kernel
+  computes `Nat.ble` on big integers. A body-less built-in was tried
+  first, but it meant nothing on an unknown number: `(0) <= (n)` stayed
+  stuck. The prelude owns the name, so a file can't redeclare `_ <= _`
+  for the shortcut to answer wrongly.
 
 ## Tried and ruled out
 
@@ -43,6 +47,6 @@ author: wongjiahau
   whether checking or evaluation is slow.
 
 In the code: `Values`, `Items` and `Neutral` in
-`crates/anyx-core/src/kernel.rs`; `AT_MOST` there; `deep` in
+`crates/anyx-core/src/kernel.rs`; `AT_MOST` there and `_ <= _` in `crates/anyx-core/prelude.anyx`; `deep` in
 `crates/anyx-core/src/kernel/evaluation.rs`; the test
 `a_long_list_checks_on_a_small_stack` in `config/tests/check.rs`.

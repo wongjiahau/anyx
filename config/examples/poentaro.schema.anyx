@@ -263,6 +263,6 @@ FUNCTION volumes over (limit AS Natural) percent in (parts AS List of (Part)) AS
 FUNCTION volumes over (limit AS Natural) percent among (options AS List of (Part option)) AS List of (Problem)
   IS ⁽(options) each as (List of (Problem)) by (LAMBDA option IS ⁽MATCH option WITH [
     WHEN volume (level) percent THEN
-      ⁽IF (level) is at most (limit) THEN [] ELSE [volume (level) percent is over (limit) percent],
+      ⁽IF (level) <= (limit) THEN [] ELSE [volume (level) percent is over (limit) percent],
     WHEN other THEN [],
   ])₎ joined together,

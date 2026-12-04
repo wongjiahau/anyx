@@ -1,7 +1,7 @@
 ## The prelude: every file names these as if it used this file. `Type`,
 ## `Natural`, `Integer`, `Text`, `List of _` and `Boolean` are built into the
-## kernel, and so are `_ + _`, `_ * _` and `_ is at most _` on `Natural`,
-## and `_ is the same text as _` on `Text`.
+## kernel, and so are `_ + _` and `_ * _` on `Natural`, and `_ is the same
+## text as _` on `Text`.
 
 ## `IF (n) is zero THEN 1 ELSE n`: only the branch the condition picks is
 ## evaluated.
@@ -11,6 +11,16 @@ PUBLIC MACRO (IF (condition) THEN (yes) ELSE (no)) IS ⁽QUOTE (
     WHEN false THEN ⁽UNQUOTE (no),
   ]
 ),
+
+## `level <= limit`: the kernel computes it in one step on two literals,
+## and this definition gives its meaning on any other.
+PUBLIC FUNCTION (level AS Natural) <= (limit AS Natural) AS Boolean IS ⁽MATCH level WITH [
+  WHEN zero THEN true,
+  WHEN successor of (smaller level) THEN ⁽MATCH limit WITH [
+    WHEN zero THEN false,
+    WHEN successor of (smaller limit) THEN (smaller level) <= (smaller limit),
+  ],
+],
 
 ## As functions, these evaluate both sides; `IF` evaluates only one.
 PUBLIC FUNCTION (a AS Boolean) and (b AS Boolean) AS Boolean IS ⁽IF a THEN b ELSE false,
