@@ -846,7 +846,9 @@ pub fn written(term: &Term) -> String {
                     |word| match (word, if word == "_" { arguments.next() } else { None }) {
                         ("_", Some(argument)) => {
                             let text = written(argument);
-                            if matches!(argument, Term::Apply { .. })
+                            // Words in a slot go in parentheses, so they
+                            // don't join the words around it.
+                            if matches!(argument, Term::Apply { .. } | Term::Global(_))
                                 && list_items(argument).is_none()
                             {
                                 format!("({text})")
@@ -865,6 +867,25 @@ pub fn written(term: &Term) -> String {
         Term::Text(text) => format!("{text:?}"),
         _ => "_".to_owned(),
     }
+}
+
+/// `term` as [`written`] writes it, when every part of it can be: a
+/// local, a function or a `MATCH` can't.
+pub fn writable(term: &Term) -> Option<String> {
+    fn whole(term: &Term) -> bool {
+        if let Some(items) = list_items(term) {
+            return items.into_iter().all(whole);
+        }
+        match term {
+            Term::Global(_) | Term::Natural(_) | Term::Integer(_) | Term::Text(_) => true,
+            Term::Apply {
+                function,
+                arguments,
+            } => matches!(function.as_ref(), Term::Global(_)) && arguments.iter().all(whole),
+            _ => false,
+        }
+    }
+    whole(term).then(|| written(term))
 }
 
 /// A name as written: an overload's own name, `could not convert (Text) AS

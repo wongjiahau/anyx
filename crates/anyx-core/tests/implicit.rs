@@ -43,7 +43,12 @@ fn what_an_implicit_is_worked_out_as_types_the_rest_of_the_call() {
          FUNCTION b AS Optional (List of (Text)) IS serve (list files) with (anonymous),"
     ))
     .unwrap_err();
-    assert!(error.contains("does not have the expected type"), "{error}");
+    assert!(
+        error.ends_with(
+            "`anonymous` is `(public) Credential`, where `(authenticated) Credential` is expected"
+        ),
+        "{error}"
+    );
 }
 
 #[test]

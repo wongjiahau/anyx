@@ -78,7 +78,7 @@ fn mistakes_are_reported() {
         ),
         (
             r#"{ parts ["Melody" (notes) with [volume -5 percent]] }"#,
-            "score.anyx:1:1: expression does not have the expected type",
+            "score.anyx:1:1: `-5` is `Integer`, where `Natural` is expected",
         ),
     ];
     for (source, expected) in cases {

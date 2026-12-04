@@ -29,6 +29,13 @@ pub enum CheckingError {
     FunctionNeedsExpectedType,
     ExpectedFunctionType,
     TypeMismatch,
+    /// A value of one type where another is expected: the value as
+    /// written, when it can be, and both types.
+    NotOfType {
+        value: Option<String>,
+        found: String,
+        expected: String,
+    },
     KindHasNoType,
     ConstructorFieldMustBeInType,
     UnsupportedTerm,
@@ -103,6 +110,22 @@ impl fmt::Display for CheckingError {
             ),
             Self::ExpectedFunctionType => write!(formatter, "expected a function type"),
             Self::TypeMismatch => write!(formatter, "expression does not have the expected type"),
+            Self::NotOfType {
+                value: Some(value),
+                found,
+                expected,
+            } => write!(
+                formatter,
+                "`{value}` is `{found}`, where `{expected}` is expected"
+            ),
+            Self::NotOfType {
+                value: None,
+                found,
+                expected,
+            } => write!(
+                formatter,
+                "this is `{found}`, where `{expected}` is expected"
+            ),
             Self::KindHasNoType => write!(formatter, "Kind has no type"),
             Self::ConstructorFieldMustBeInType => write!(
                 formatter,
@@ -1041,12 +1064,19 @@ impl Scope<'_> {
 
         let actual = self.synthesize_value(term)?;
         let depth = self.refinements.len();
-        if self.definitions.read_back(&actual, depth)?
-            == self.definitions.read_back(&expected, depth)?
-        {
-            Ok(())
-        } else {
-            Err(CheckingError::TypeMismatch)
+        let found = self.definitions.read_back(&actual, depth)?;
+        let expected = self.definitions.read_back(&expected, depth)?;
+        if found == expected {
+            return Ok(());
+        }
+        let writable = super::writable;
+        match (writable(&found), writable(&expected)) {
+            (Some(found), Some(expected)) => Err(CheckingError::NotOfType {
+                value: writable(term),
+                found,
+                expected,
+            }),
+            _ => Err(CheckingError::TypeMismatch),
         }
     }
 

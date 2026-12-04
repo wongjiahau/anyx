@@ -787,9 +787,10 @@ group.
 
 57. A constraint's problem points at the mistake, such as `"Tenro"` in
     `visible parts ["Tenro"]`, not at the whole file.
-58. A value of the wrong type says what fits: "`row height` takes a
-    `Natural`, but `"15"` is `Text`", at the `"15"`, instead of
-    "expression does not have the expected type".
+58. A value of the wrong type says what fits. (Half done: it now reads
+    "`"15"` is `Text`, where `Natural` is expected", but still at the
+    whole file, as step 57's problems are. Both need terms to keep where
+    they were written.)
 59. (done) An unknown name suggests the nearest one the file can use, with
     as many slots and a few letters off (Levenshtein distance up to a
     quarter of its length): "unknown name `subtitel _`; did you mean

@@ -89,7 +89,7 @@ fn a_field_s_type_can_name_an_earlier_field() {
         check_error(
             "FUNCTION wrong AS Sized list IS { items (empty), length (successor of (zero)) },"
         )
-        .contains("expected type")
+        .contains("is expected")
     );
 }
 
@@ -129,7 +129,10 @@ fn a_default_may_name_an_earlier_field() {
          },";
     check(&format!("{pair} FUNCTION none AS Pair IS {{ length 0 }},")).unwrap();
     let error = check_error(&format!("{pair} FUNCTION two AS Pair IS {{ length 2 }},"));
-    assert!(error.contains("`DEFAULT` doesn't fit `Vector of 2`"), "{error}");
+    assert!(
+        error.contains("`DEFAULT` doesn't fit `Vector of 2`"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -391,7 +394,7 @@ fn a_dependent_default_is_checked_where_it_is_used() {
             r#"{schema}
             FUNCTION wrong AS Part IS {{ name "S", follows "A" }},"#
         )),
-        "body of `wrong`: the field `_` is left out, and its `DEFAULT` doesn't fit `false holds`"
+        "body of `wrong`: the field `_` is left out, and its `DEFAULT` doesn't fit `(false) holds`"
     );
     // With values not known yet, the condition can't be worked out.
     assert!(
