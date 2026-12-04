@@ -54,7 +54,7 @@ What a `.poentaro` file changes to become this config:
 | `"Soprano 1" [S1]: notes { volume 80 % }` | `"Soprano 1" as "S1" (notes) with [volume 80 percent]` |
 | `follow [S1]`, `lyrics [S1, S2]` | `follow "S1"`, `lyrics ["S1", "S2"]` |
 | `sound 41`, `sound chimera soprano` | `sound (violin)`, `sound (chimera soprano)` |
-| `title = { font_size: 32, bold: yes, font_family: serif }` | `title style [font size (32 points), (bold) font weight, (serif) font family]` |
+| `title = { font_size: 32, bold: yes, font_family: serif }` | `title style [font size (32 points), bold, serif]` |
 | `row_height = 15`, `part_label_width_pt = 85` | `row height (15 points)`, `part label width (85 points)` |
 | `range C3 to G4` | `range from "C3" to "G4"` |
 | `directive row offset (0, -4)` | `directive row offset 0 -4` |
@@ -65,7 +65,7 @@ What a `.poentaro` file changes to become this config:
 Abbreviations, labels and instruments become text, as open sets of values.
 Settings that may be left out are lists, so a preset overrides metadata with
 the same settings. A list can't say that a setting appears once, so the
-schema's constraints do: `title "A", title "B"` and `[(bold) font weight, (regular) font weight]` are
+schema's constraints do: `title "A", title "B"` and `[bold, regular]` are
 reported, as is a zero row height or font size.
 
 ## Constraints

@@ -272,52 +272,19 @@ pub enum StyleSetting {
         #[serde(rename = "padding")]
         padding: Points,
     },
-    #[serde(rename = "font weight")]
-    FontWeight {
-        #[serde(rename = "weight")]
-        weight: FontWeight,
-    },
-    #[serde(rename = "font style")]
-    FontStyle {
-        #[serde(rename = "style")]
-        style: FontStyle,
-    },
+    #[serde(rename = "regular")]
+    Regular,
+    #[serde(rename = "bold")]
+    Bold,
+    #[serde(rename = "upright")]
+    Upright,
+    #[serde(rename = "italic")]
+    Italic,
     #[serde(rename = "underline")]
     Underline {
         #[serde(rename = "visibility")]
         visibility: Visibility,
     },
-    #[serde(rename = "font family")]
-    FontFamily {
-        #[serde(rename = "family")]
-        family: FontFamily,
-    },
-}
-
-/// `Font weight`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind")]
-pub enum FontWeight {
-    #[serde(rename = "regular")]
-    Regular,
-    #[serde(rename = "bold")]
-    Bold,
-}
-
-/// `Font style`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind")]
-pub enum FontStyle {
-    #[serde(rename = "upright")]
-    Upright,
-    #[serde(rename = "italic")]
-    Italic,
-}
-
-/// `Font family`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind")]
-pub enum FontFamily {
     #[serde(rename = "serif")]
     Serif,
     #[serde(rename = "sans serif")]
@@ -959,7 +926,7 @@ DATA Metadata setting WITH [
 ],
 
 ## How one kind of text looks:
-## `title style [font size (32 points), (bold) font weight]`.
+## `title style [font size (32 points), bold, serif]`.
 ## Each setting is set at most once, and one left out is Poentaro's default
 ## for that kind, as Poentaro works it out (`src/grouper`, 2026-12-04):
 ##
@@ -987,17 +954,18 @@ DATA Style setting WITH [
     font size (size : Points),
     horizontal padding (padding : Points),
     vertical padding (padding : Points),
-    (weight : Font weight) font weight,
-    (style : Font style) font style,
+    ## The font weight.
+    regular,
+    bold,
+    ## The font style.
+    upright,
+    italic,
     (visibility : Visibility) underline,
-    (family : Font family) font family,
+    ## The font family.
+    serif,
+    sans serif,
+    monospace,
 ],
-
-DATA Font weight WITH [regular, bold],
-
-DATA Font style WITH [upright, italic],
-
-DATA Font family WITH [serif, sans serif, monospace],
 
 ## A length on the page: `12 points`.
 DATA Points WITH [(count : Natural) points],
@@ -1467,16 +1435,20 @@ FUNCTION problems in (style : List of (Style setting)) as (places : List of (Tex
         WHEN other THEN [],
     ])) joined together))) joined together,
 
-## The setting a style setting sets: `(bold) font weight` and
-## `(regular) font weight` both set "font weight".
+## The setting a style setting sets: `bold` and `regular` both set "font
+## weight".
 FUNCTION setting set by (setting : Style setting) : Text = ⁽MATCH setting WITH [
     WHEN font size (size) THEN "font size",
     WHEN horizontal padding (padding) THEN "horizontal padding",
     WHEN vertical padding (padding) THEN "vertical padding",
-    WHEN (weight) font weight THEN "font weight",
-    WHEN (style) font style THEN "font style",
+    WHEN regular THEN "font weight",
+    WHEN bold THEN "font weight",
+    WHEN upright THEN "font style",
+    WHEN italic THEN "font style",
     WHEN (visibility) underline THEN "underline",
-    WHEN (family) font family THEN "font family",
+    WHEN serif THEN "font family",
+    WHEN sans serif THEN "font family",
+    WHEN monospace THEN "font family",
 ],
 
 ## None, unless `number` is zero.

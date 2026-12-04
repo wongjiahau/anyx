@@ -11,8 +11,11 @@ author: wongjiahau
   with its default and so override everything.
 - What a list can't say, `checked` states: a setting is set at most once
   (in the metadata, a preset's metadata and each style, where `bold` and
-  `not bold` both set "bold"), and a row height, font size, measure count
-  or column count is not zero.
+  `regular` both set "font weight"), and a row height, font size, measure
+  count or column count is not zero.
+- A value that says what it sets is written bare: `bold`, `italic`,
+  `serif`. One that doesn't is written choice first: `(hide) resting
+  parts`, `(show) underline`, `(merge) duplicate measures across parts`.
 - Lengths are `Points` (`32 points`), not bare numbers or `pt` in a name.
   Poentaro's own code says row height and note number width are points.
 - A style setting left out is Poentaro's default for that kind, and the
