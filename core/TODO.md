@@ -838,6 +838,14 @@ group.
     `->` are the core's; `=` stays free, as a definition is `_ : _ = _`.
     A head or a body that is itself a symbol call is grouped. The steps
     above still write the old keywords.
+67. Poentaro's styles move into `metadata { …, styles { title { … },
+    lyrics { … } } }`, so a style isn't named `… style` fifteen times. It
+    stays under `metadata` so a preset's `overriding { … }` still
+    overrides styles.
+68. Part options and preset settings become records with `unset` fields,
+    as the metadata is: `"Tenor" as "T" (notes) with { octave -1 }` and
+    `preset "P" with { visible parts ["S1"] }`. A list lets an option
+    repeat, `[octave -1, octave 2]`; a record can't.
 
 ## Later
 
