@@ -38,6 +38,31 @@ A bare word is a constructor, never text: `master` is not `"master"`, so
 nothing is guessed from content, unlike YAML's `NO` read as `false`. Use a
 constructor for a closed set of values and text for an open one.
 
+## Named or unnamed fields
+
+A field is unnamed, written as its value alone in parentheses, only when the
+value says by itself what it sets: its type is the record's only field of
+that type, and each value reads as a whole phrase, as `(never restart)`,
+`(bold)` or `(serif)` do.
+
+Otherwise the field is named, and its words say what the value sets. A
+generic value can't: `"Demo"` could be a title, a subtitle or an author,
+`15 points` a row height or a margin, `hide` the resting parts or the
+system dividers. The words may stand on either side of the value:
+
+```
+title (title : Text),
+(visibility : Visibility) resting parts,
+```
+
+```
+{ title "Demo", (hide) resting parts }
+```
+
+A `DATA` with one constructor that spells the setting's name, such as
+`DATA Title WITH [title (text : Text)]` to be written `(title "Demo")`, is
+a field name hidden in a type: name the field instead.
+
 ## Example
 
 `examples/poentaro.schema.anyx` describes a Poentaro score, ported from
