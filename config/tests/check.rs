@@ -210,3 +210,23 @@ fn a_wrong_value_is_reported_where_it_is() {
         [r#"score.anyx:2:46: `"low"` is `Text`, where `Integer` is expected"#]
     );
 }
+
+/// A sound is named, never a General MIDI number, and a percussion part's
+/// drum has its own option.
+#[test]
+fn a_sound_is_named() {
+    let fine = r#"{ parts [
+        "Violin" (notes) with [sound (violin)],
+        "Alto" (notes) with [sound (chimera alto), volume 80 percent],
+        "Snare" (percussion) with [drum (acoustic snare)],
+    ] }"#;
+    assert_eq!(messages(fine), Vec::<String>::new());
+    assert_eq!(
+        messages(r#"{ parts ["Violin" (notes) with [sound 41]] }"#),
+        ["score.anyx:1:39: `41` is `Natural`, where `Sound` is expected"]
+    );
+    assert_eq!(
+        messages(r#"{ parts ["Alto" (notes) with [sound (chimera alot)]] }"#),
+        ["score.anyx:1:38: unknown name `chimera alot`; did you mean `chimera alto`?"]
+    );
+}

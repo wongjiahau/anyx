@@ -805,8 +805,12 @@ group.
 
 ### The Poentaro schema
 
-60. `sound chimera soprano` replaces `program (number)` and `voice (name)`:
-    a sound is named, never a General MIDI number.
+60. (done) `sound (chimera soprano)` and `sound (choir aahs)` replace
+    `program (number)` and `voice (name)`: a sound is one of the four
+    Chimera voices or a General MIDI program by name, numbers spelled
+    out (`electric piano one`). A percussion part's General MIDI key is
+    `drum (acoustic snare)`. Poentaro's converter maps its numbers to
+    these names.
 61. Update Poentaro PR #201 to this schema.
 
 ### The core

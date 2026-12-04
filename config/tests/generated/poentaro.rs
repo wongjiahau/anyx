@@ -389,15 +389,15 @@ pub enum PartOption {
         #[serde(rename = "highest")]
         highest: String,
     },
-    #[serde(rename = "program")]
-    Program {
-        #[serde(rename = "number")]
-        number: u64,
+    #[serde(rename = "sound")]
+    Sound {
+        #[serde(rename = "sound")]
+        sound: Sound,
     },
-    #[serde(rename = "voice")]
-    Voice {
-        #[serde(rename = "name")]
-        name: String,
+    #[serde(rename = "drum")]
+    Drum {
+        #[serde(rename = "drum")]
+        drum: Drum,
     },
     #[serde(rename = "volume percent")]
     VolumePercent {
@@ -409,6 +409,376 @@ pub enum PartOption {
         #[serde(rename = "shift")]
         shift: i64,
     },
+}
+
+/// `Sound`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum Sound {
+    #[serde(rename = "chimera soprano")]
+    ChimeraSoprano,
+    #[serde(rename = "chimera alto")]
+    ChimeraAlto,
+    #[serde(rename = "chimera tenor")]
+    ChimeraTenor,
+    #[serde(rename = "chimera bass")]
+    ChimeraBass,
+    #[serde(rename = "acoustic grand piano")]
+    AcousticGrandPiano,
+    #[serde(rename = "bright acoustic piano")]
+    BrightAcousticPiano,
+    #[serde(rename = "electric grand piano")]
+    ElectricGrandPiano,
+    #[serde(rename = "honky tonk piano")]
+    HonkyTonkPiano,
+    #[serde(rename = "electric piano one")]
+    ElectricPianoOne,
+    #[serde(rename = "electric piano two")]
+    ElectricPianoTwo,
+    #[serde(rename = "harpsichord")]
+    Harpsichord,
+    #[serde(rename = "clavinet")]
+    Clavinet,
+    #[serde(rename = "celesta")]
+    Celesta,
+    #[serde(rename = "glockenspiel")]
+    Glockenspiel,
+    #[serde(rename = "music box")]
+    MusicBox,
+    #[serde(rename = "vibraphone")]
+    Vibraphone,
+    #[serde(rename = "marimba")]
+    Marimba,
+    #[serde(rename = "xylophone")]
+    Xylophone,
+    #[serde(rename = "tubular bells")]
+    TubularBells,
+    #[serde(rename = "dulcimer")]
+    Dulcimer,
+    #[serde(rename = "drawbar organ")]
+    DrawbarOrgan,
+    #[serde(rename = "percussive organ")]
+    PercussiveOrgan,
+    #[serde(rename = "rock organ")]
+    RockOrgan,
+    #[serde(rename = "church organ")]
+    ChurchOrgan,
+    #[serde(rename = "reed organ")]
+    ReedOrgan,
+    #[serde(rename = "accordion")]
+    Accordion,
+    #[serde(rename = "harmonica")]
+    Harmonica,
+    #[serde(rename = "tango accordion")]
+    TangoAccordion,
+    #[serde(rename = "acoustic guitar nylon")]
+    AcousticGuitarNylon,
+    #[serde(rename = "acoustic guitar steel")]
+    AcousticGuitarSteel,
+    #[serde(rename = "electric guitar jazz")]
+    ElectricGuitarJazz,
+    #[serde(rename = "electric guitar clean")]
+    ElectricGuitarClean,
+    #[serde(rename = "electric guitar muted")]
+    ElectricGuitarMuted,
+    #[serde(rename = "overdriven guitar")]
+    OverdrivenGuitar,
+    #[serde(rename = "distortion guitar")]
+    DistortionGuitar,
+    #[serde(rename = "guitar harmonics")]
+    GuitarHarmonics,
+    #[serde(rename = "acoustic bass")]
+    AcousticBass,
+    #[serde(rename = "electric bass finger")]
+    ElectricBassFinger,
+    #[serde(rename = "electric bass pick")]
+    ElectricBassPick,
+    #[serde(rename = "fretless bass")]
+    FretlessBass,
+    #[serde(rename = "slap bass one")]
+    SlapBassOne,
+    #[serde(rename = "slap bass two")]
+    SlapBassTwo,
+    #[serde(rename = "synth bass one")]
+    SynthBassOne,
+    #[serde(rename = "synth bass two")]
+    SynthBassTwo,
+    #[serde(rename = "violin")]
+    Violin,
+    #[serde(rename = "viola")]
+    Viola,
+    #[serde(rename = "cello")]
+    Cello,
+    #[serde(rename = "contrabass")]
+    Contrabass,
+    #[serde(rename = "tremolo strings")]
+    TremoloStrings,
+    #[serde(rename = "pizzicato strings")]
+    PizzicatoStrings,
+    #[serde(rename = "orchestral harp")]
+    OrchestralHarp,
+    #[serde(rename = "timpani")]
+    Timpani,
+    #[serde(rename = "string ensemble one")]
+    StringEnsembleOne,
+    #[serde(rename = "string ensemble two")]
+    StringEnsembleTwo,
+    #[serde(rename = "synth strings one")]
+    SynthStringsOne,
+    #[serde(rename = "synth strings two")]
+    SynthStringsTwo,
+    #[serde(rename = "choir aahs")]
+    ChoirAahs,
+    #[serde(rename = "voice oohs")]
+    VoiceOohs,
+    #[serde(rename = "synth voice")]
+    SynthVoice,
+    #[serde(rename = "orchestra hit")]
+    OrchestraHit,
+    #[serde(rename = "trumpet")]
+    Trumpet,
+    #[serde(rename = "trombone")]
+    Trombone,
+    #[serde(rename = "tuba")]
+    Tuba,
+    #[serde(rename = "muted trumpet")]
+    MutedTrumpet,
+    #[serde(rename = "french horn")]
+    FrenchHorn,
+    #[serde(rename = "brass section")]
+    BrassSection,
+    #[serde(rename = "synth brass one")]
+    SynthBrassOne,
+    #[serde(rename = "synth brass two")]
+    SynthBrassTwo,
+    #[serde(rename = "soprano sax")]
+    SopranoSax,
+    #[serde(rename = "alto sax")]
+    AltoSax,
+    #[serde(rename = "tenor sax")]
+    TenorSax,
+    #[serde(rename = "baritone sax")]
+    BaritoneSax,
+    #[serde(rename = "oboe")]
+    Oboe,
+    #[serde(rename = "english horn")]
+    EnglishHorn,
+    #[serde(rename = "bassoon")]
+    Bassoon,
+    #[serde(rename = "clarinet")]
+    Clarinet,
+    #[serde(rename = "piccolo")]
+    Piccolo,
+    #[serde(rename = "flute")]
+    Flute,
+    #[serde(rename = "recorder")]
+    Recorder,
+    #[serde(rename = "pan flute")]
+    PanFlute,
+    #[serde(rename = "blown bottle")]
+    BlownBottle,
+    #[serde(rename = "shakuhachi")]
+    Shakuhachi,
+    #[serde(rename = "whistle")]
+    Whistle,
+    #[serde(rename = "ocarina")]
+    Ocarina,
+    #[serde(rename = "square lead")]
+    SquareLead,
+    #[serde(rename = "sawtooth lead")]
+    SawtoothLead,
+    #[serde(rename = "calliope lead")]
+    CalliopeLead,
+    #[serde(rename = "chiff lead")]
+    ChiffLead,
+    #[serde(rename = "charang lead")]
+    CharangLead,
+    #[serde(rename = "voice lead")]
+    VoiceLead,
+    #[serde(rename = "fifths lead")]
+    FifthsLead,
+    #[serde(rename = "bass and lead")]
+    BassAndLead,
+    #[serde(rename = "new age pad")]
+    NewAgePad,
+    #[serde(rename = "warm pad")]
+    WarmPad,
+    #[serde(rename = "polysynth pad")]
+    PolysynthPad,
+    #[serde(rename = "choir pad")]
+    ChoirPad,
+    #[serde(rename = "bowed pad")]
+    BowedPad,
+    #[serde(rename = "metallic pad")]
+    MetallicPad,
+    #[serde(rename = "halo pad")]
+    HaloPad,
+    #[serde(rename = "sweep pad")]
+    SweepPad,
+    #[serde(rename = "rain effect")]
+    RainEffect,
+    #[serde(rename = "soundtrack effect")]
+    SoundtrackEffect,
+    #[serde(rename = "crystal effect")]
+    CrystalEffect,
+    #[serde(rename = "atmosphere effect")]
+    AtmosphereEffect,
+    #[serde(rename = "brightness effect")]
+    BrightnessEffect,
+    #[serde(rename = "goblins effect")]
+    GoblinsEffect,
+    #[serde(rename = "echoes effect")]
+    EchoesEffect,
+    #[serde(rename = "science fiction effect")]
+    ScienceFictionEffect,
+    #[serde(rename = "sitar")]
+    Sitar,
+    #[serde(rename = "banjo")]
+    Banjo,
+    #[serde(rename = "shamisen")]
+    Shamisen,
+    #[serde(rename = "koto")]
+    Koto,
+    #[serde(rename = "kalimba")]
+    Kalimba,
+    #[serde(rename = "bagpipe")]
+    Bagpipe,
+    #[serde(rename = "fiddle")]
+    Fiddle,
+    #[serde(rename = "shanai")]
+    Shanai,
+    #[serde(rename = "tinkle bell")]
+    TinkleBell,
+    #[serde(rename = "agogo")]
+    Agogo,
+    #[serde(rename = "steel drums")]
+    SteelDrums,
+    #[serde(rename = "woodblock")]
+    Woodblock,
+    #[serde(rename = "taiko drum")]
+    TaikoDrum,
+    #[serde(rename = "melodic tom")]
+    MelodicTom,
+    #[serde(rename = "synth drum")]
+    SynthDrum,
+    #[serde(rename = "reverse cymbal")]
+    ReverseCymbal,
+    #[serde(rename = "guitar fret noise")]
+    GuitarFretNoise,
+    #[serde(rename = "breath noise")]
+    BreathNoise,
+    #[serde(rename = "seashore")]
+    Seashore,
+    #[serde(rename = "bird tweet")]
+    BirdTweet,
+    #[serde(rename = "telephone ring")]
+    TelephoneRing,
+    #[serde(rename = "helicopter")]
+    Helicopter,
+    #[serde(rename = "applause")]
+    Applause,
+    #[serde(rename = "gunshot")]
+    Gunshot,
+}
+
+/// `Drum`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum Drum {
+    #[serde(rename = "acoustic bass drum")]
+    AcousticBassDrum,
+    #[serde(rename = "bass drum")]
+    BassDrum,
+    #[serde(rename = "side stick")]
+    SideStick,
+    #[serde(rename = "acoustic snare")]
+    AcousticSnare,
+    #[serde(rename = "hand clap")]
+    HandClap,
+    #[serde(rename = "electric snare")]
+    ElectricSnare,
+    #[serde(rename = "low floor tom")]
+    LowFloorTom,
+    #[serde(rename = "closed hi hat")]
+    ClosedHiHat,
+    #[serde(rename = "high floor tom")]
+    HighFloorTom,
+    #[serde(rename = "pedal hi hat")]
+    PedalHiHat,
+    #[serde(rename = "low tom")]
+    LowTom,
+    #[serde(rename = "open hi hat")]
+    OpenHiHat,
+    #[serde(rename = "low middle tom")]
+    LowMiddleTom,
+    #[serde(rename = "high middle tom")]
+    HighMiddleTom,
+    #[serde(rename = "crash cymbal one")]
+    CrashCymbalOne,
+    #[serde(rename = "high tom")]
+    HighTom,
+    #[serde(rename = "ride cymbal one")]
+    RideCymbalOne,
+    #[serde(rename = "chinese cymbal")]
+    ChineseCymbal,
+    #[serde(rename = "ride bell")]
+    RideBell,
+    #[serde(rename = "tambourine")]
+    Tambourine,
+    #[serde(rename = "splash cymbal")]
+    SplashCymbal,
+    #[serde(rename = "cowbell")]
+    Cowbell,
+    #[serde(rename = "crash cymbal two")]
+    CrashCymbalTwo,
+    #[serde(rename = "vibraslap")]
+    Vibraslap,
+    #[serde(rename = "ride cymbal two")]
+    RideCymbalTwo,
+    #[serde(rename = "high bongo")]
+    HighBongo,
+    #[serde(rename = "low bongo")]
+    LowBongo,
+    #[serde(rename = "muted high conga")]
+    MutedHighConga,
+    #[serde(rename = "open high conga")]
+    OpenHighConga,
+    #[serde(rename = "low conga")]
+    LowConga,
+    #[serde(rename = "high timbale")]
+    HighTimbale,
+    #[serde(rename = "low timbale")]
+    LowTimbale,
+    #[serde(rename = "high agogo")]
+    HighAgogo,
+    #[serde(rename = "low agogo")]
+    LowAgogo,
+    #[serde(rename = "cabasa")]
+    Cabasa,
+    #[serde(rename = "maracas")]
+    Maracas,
+    #[serde(rename = "short whistle")]
+    ShortWhistle,
+    #[serde(rename = "long whistle")]
+    LongWhistle,
+    #[serde(rename = "short guiro")]
+    ShortGuiro,
+    #[serde(rename = "long guiro")]
+    LongGuiro,
+    #[serde(rename = "claves")]
+    Claves,
+    #[serde(rename = "high wood block")]
+    HighWoodBlock,
+    #[serde(rename = "low wood block")]
+    LowWoodBlock,
+    #[serde(rename = "muted cuica")]
+    MutedCuica,
+    #[serde(rename = "open cuica")]
+    OpenCuica,
+    #[serde(rename = "muted triangle")]
+    MutedTriangle,
+    #[serde(rename = "open triangle")]
+    OpenTriangle,
 }
 
 /// `Sequence entry`.
@@ -589,12 +959,64 @@ DATA Part kind WITH [
 DATA Part option WITH [
   instrument (name AS Text),
   range from (lowest AS Text) to (highest AS Text),
-  ## A General MIDI program.
-  program (number AS Natural),
-  ## A singing voice, such as "chimera soprano".
-  voice (name AS Text),
+  ## `sound (choir aahs)`, `sound (chimera soprano)`.
+  sound (sound AS Sound),
+  ## A percussion part's drum: `drum (acoustic snare)`.
+  drum (drum AS Drum),
   volume (level AS Natural) percent,
   octave (shift AS Integer),
+],
+
+## A part's sound: a sung Chimera voice, which sings the part's lyrics, or
+## a General MIDI program, by its name in General MIDI's order, from
+## `acoustic grand piano` (program 0) to `gunshot` (127). A number in a
+## name is spelled out, and what General MIDI puts in parentheses is part
+## of the name: `acoustic guitar nylon`, `square lead`, `rain effect`.
+DATA Sound WITH [
+  chimera soprano, chimera alto, chimera tenor, chimera bass,
+  acoustic grand piano, bright acoustic piano, electric grand piano,
+  honky tonk piano, electric piano one, electric piano two, harpsichord,
+  clavinet, celesta, glockenspiel, music box, vibraphone, marimba,
+  xylophone, tubular bells, dulcimer, drawbar organ, percussive organ,
+  rock organ, church organ, reed organ, accordion, harmonica,
+  tango accordion, acoustic guitar nylon, acoustic guitar steel,
+  electric guitar jazz, electric guitar clean, electric guitar muted,
+  overdriven guitar, distortion guitar, guitar harmonics, acoustic bass,
+  electric bass finger, electric bass pick, fretless bass,
+  slap bass one, slap bass two, synth bass one, synth bass two, violin,
+  viola, cello, contrabass, tremolo strings, pizzicato strings,
+  orchestral harp, timpani, string ensemble one, string ensemble two,
+  synth strings one, synth strings two, choir aahs, voice oohs,
+  synth voice, orchestra hit, trumpet, trombone, tuba, muted trumpet,
+  french horn, brass section, synth brass one, synth brass two,
+  soprano sax, alto sax, tenor sax, baritone sax, oboe, english horn,
+  bassoon, clarinet, piccolo, flute, recorder, pan flute, blown bottle,
+  shakuhachi, whistle, ocarina, square lead, sawtooth lead,
+  calliope lead, chiff lead, charang lead, voice lead, fifths lead,
+  bass and lead, new age pad, warm pad, polysynth pad, choir pad,
+  bowed pad, metallic pad, halo pad, sweep pad, rain effect,
+  soundtrack effect, crystal effect, atmosphere effect,
+  brightness effect, goblins effect, echoes effect,
+  science fiction effect, sitar, banjo, shamisen, koto, kalimba,
+  bagpipe, fiddle, shanai, tinkle bell, agogo, steel drums, woodblock,
+  taiko drum, melodic tom, synth drum, reverse cymbal,
+  guitar fret noise, breath noise, seashore, bird tweet, telephone ring,
+  helicopter, applause, gunshot,
+],
+
+## A percussion part's drum: a General MIDI percussion key, by its name,
+## from `acoustic bass drum` (key 35) to `open triangle` (81).
+DATA Drum WITH [
+  acoustic bass drum, bass drum, side stick, acoustic snare, hand clap,
+  electric snare, low floor tom, closed hi hat, high floor tom,
+  pedal hi hat, low tom, open hi hat, low middle tom, high middle tom,
+  crash cymbal one, high tom, ride cymbal one, chinese cymbal,
+  ride bell, tambourine, splash cymbal, cowbell, crash cymbal two,
+  vibraslap, ride cymbal two, high bongo, low bongo, muted high conga,
+  open high conga, low conga, high timbale, low timbale, high agogo,
+  low agogo, cabasa, maracas, short whistle, long whistle, short guiro,
+  long guiro, claves, high wood block, low wood block, muted cuica,
+  open cuica, muted triangle, open triangle,
 ],
 
 ## ── sequence ─────────────────────────────────────────────────────────────

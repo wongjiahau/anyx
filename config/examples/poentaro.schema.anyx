@@ -114,12 +114,64 @@ DATA Part kind WITH [
 DATA Part option WITH [
   instrument (name AS Text),
   range from (lowest AS Text) to (highest AS Text),
-  ## A General MIDI program.
-  program (number AS Natural),
-  ## A singing voice, such as "chimera soprano".
-  voice (name AS Text),
+  ## `sound (choir aahs)`, `sound (chimera soprano)`.
+  sound (sound AS Sound),
+  ## A percussion part's drum: `drum (acoustic snare)`.
+  drum (drum AS Drum),
   volume (level AS Natural) percent,
   octave (shift AS Integer),
+],
+
+## A part's sound: a sung Chimera voice, which sings the part's lyrics, or
+## a General MIDI program, by its name in General MIDI's order, from
+## `acoustic grand piano` (program 0) to `gunshot` (127). A number in a
+## name is spelled out, and what General MIDI puts in parentheses is part
+## of the name: `acoustic guitar nylon`, `square lead`, `rain effect`.
+DATA Sound WITH [
+  chimera soprano, chimera alto, chimera tenor, chimera bass,
+  acoustic grand piano, bright acoustic piano, electric grand piano,
+  honky tonk piano, electric piano one, electric piano two, harpsichord,
+  clavinet, celesta, glockenspiel, music box, vibraphone, marimba,
+  xylophone, tubular bells, dulcimer, drawbar organ, percussive organ,
+  rock organ, church organ, reed organ, accordion, harmonica,
+  tango accordion, acoustic guitar nylon, acoustic guitar steel,
+  electric guitar jazz, electric guitar clean, electric guitar muted,
+  overdriven guitar, distortion guitar, guitar harmonics, acoustic bass,
+  electric bass finger, electric bass pick, fretless bass,
+  slap bass one, slap bass two, synth bass one, synth bass two, violin,
+  viola, cello, contrabass, tremolo strings, pizzicato strings,
+  orchestral harp, timpani, string ensemble one, string ensemble two,
+  synth strings one, synth strings two, choir aahs, voice oohs,
+  synth voice, orchestra hit, trumpet, trombone, tuba, muted trumpet,
+  french horn, brass section, synth brass one, synth brass two,
+  soprano sax, alto sax, tenor sax, baritone sax, oboe, english horn,
+  bassoon, clarinet, piccolo, flute, recorder, pan flute, blown bottle,
+  shakuhachi, whistle, ocarina, square lead, sawtooth lead,
+  calliope lead, chiff lead, charang lead, voice lead, fifths lead,
+  bass and lead, new age pad, warm pad, polysynth pad, choir pad,
+  bowed pad, metallic pad, halo pad, sweep pad, rain effect,
+  soundtrack effect, crystal effect, atmosphere effect,
+  brightness effect, goblins effect, echoes effect,
+  science fiction effect, sitar, banjo, shamisen, koto, kalimba,
+  bagpipe, fiddle, shanai, tinkle bell, agogo, steel drums, woodblock,
+  taiko drum, melodic tom, synth drum, reverse cymbal,
+  guitar fret noise, breath noise, seashore, bird tweet, telephone ring,
+  helicopter, applause, gunshot,
+],
+
+## A percussion part's drum: a General MIDI percussion key, by its name,
+## from `acoustic bass drum` (key 35) to `open triangle` (81).
+DATA Drum WITH [
+  acoustic bass drum, bass drum, side stick, acoustic snare, hand clap,
+  electric snare, low floor tom, closed hi hat, high floor tom,
+  pedal hi hat, low tom, open hi hat, low middle tom, high middle tom,
+  crash cymbal one, high tom, ride cymbal one, chinese cymbal,
+  ride bell, tambourine, splash cymbal, cowbell, crash cymbal two,
+  vibraslap, ride cymbal two, high bongo, low bongo, muted high conga,
+  open high conga, low conga, high timbale, low timbale, high agogo,
+  low agogo, cabasa, maracas, short whistle, long whistle, short guiro,
+  long guiro, claves, high wood block, low wood block, muted cuica,
+  open cuica, muted triangle, open triangle,
 ],
 
 ## ── sequence ─────────────────────────────────────────────────────────────
