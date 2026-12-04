@@ -11,6 +11,11 @@ use crate::syntax::{
 pub struct Node {
     pub kind: NodeKind,
     pub span: Span,
+    /// Written as a group of its own: alone in `( )`, as in `(x)`, or by
+    /// `₎` or `⁽`, as in `x₎` and `⁽x`. All three are the same call tree, so
+    /// each sets this alike. Most grammars look past it; a `PARENTHESIS`
+    /// around one element matches a node that has it.
+    pub grouped: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -225,12 +230,12 @@ fn expression_pieces(expression: &Expression) -> Pieces {
     match expression {
         Expression::Run(run) => run_pieces(run),
         Expression::LeftGroup(binary) => fill(
-            argument(expression_pieces(&binary.left)),
+            grouped(expression_pieces(&binary.left)),
             expression_pieces(&binary.right),
             Side::Front,
         ),
         Expression::RightGroup(binary) => fill(
-            argument(expression_pieces(&binary.right)),
+            grouped(expression_pieces(&binary.right)),
             expression_pieces(&binary.left),
             Side::Back,
         ),
@@ -269,6 +274,14 @@ fn argument(pieces: Pieces) -> Piece {
     }
 }
 
+/// The argument `₎` or `⁽` makes of `pieces`, marked as written as a group.
+fn grouped(pieces: Pieces) -> Piece {
+    let extent = pieces.span;
+    let mut node = pieces_node(pieces);
+    node.grouped = true;
+    Piece::Argument { node, extent }
+}
+
 fn cover(a: Span, b: Span) -> Span {
     Span::new(a.start.min(b.start), a.end.max(b.end))
 }
@@ -299,7 +312,11 @@ fn pieces_node(pieces: Pieces) -> Node {
         }
         _ => NodeKind::Call(call(items)),
     };
-    Node { kind, span }
+    Node {
+        kind,
+        span,
+        grouped: false,
+    }
 }
 
 /// The call named by the words `splits` picks, with the items between them
@@ -348,6 +365,7 @@ fn piece_argument(piece: Piece) -> Node {
         Piece::Underscore(span) => Node {
             kind: NodeKind::Underscore,
             span,
+            grouped: false,
         },
         Piece::Word { text, span } => Node {
             kind: NodeKind::Call(Call {
@@ -355,6 +373,7 @@ fn piece_argument(piece: Piece) -> Node {
                 arguments: Vec::new(),
             }),
             span,
+            grouped: false,
         },
     }
 }
@@ -374,6 +393,7 @@ fn item_piece(item: &Item) -> Option<Piece> {
                     node: Node {
                         kind: NodeKind::Number(token.text.clone()),
                         span,
+                        grouped: false,
                     },
                     extent: span,
                 },
@@ -381,6 +401,7 @@ fn item_piece(item: &Item) -> Option<Piece> {
                     node: Node {
                         kind: NodeKind::String(literal.as_ref().clone()),
                         span,
+                        grouped: false,
                     },
                     extent: span,
                 },
@@ -411,7 +432,9 @@ fn group_node(group: &Group) -> Node {
             .map_or(group.open.span.end, |last| last.span.end),
     };
     if group.kind == GroupKind::Parens && only_groups(group, &children) {
-        return children.into_iter().next().expect("one child");
+        let mut child = children.into_iter().next().expect("one child");
+        child.grouped = true;
+        return child;
     }
     let kind = match &group.kind {
         GroupKind::Parens => NodeKind::Parens(children),
@@ -422,6 +445,7 @@ fn group_node(group: &Group) -> Node {
     Node {
         kind,
         span: Span::new(group.open.span.start, end),
+        grouped: false,
     }
 }
 

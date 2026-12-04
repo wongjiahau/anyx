@@ -311,6 +311,8 @@ pub enum StringCondition {
     EndsWith(String),
     Contains(String),
     MatchingRegex(String),
+    /// The regex finds nothing in the text.
+    NotMatchingRegex(String),
     /// No word of a call's name is a `_` slot: `NO ARGUMENTS`.
     NoSlots,
     /// `NO KEYWORD`: no word is all caps.
@@ -326,6 +328,9 @@ impl StringCondition {
             StringCondition::Contains(part) => text.contains(part.as_str()),
             StringCondition::MatchingRegex(regex) => {
                 regex::Regex::new(regex).is_ok_and(|regex| regex.is_match(text))
+            }
+            StringCondition::NotMatchingRegex(regex) => {
+                regex::Regex::new(regex).is_ok_and(|regex| !regex.is_match(text))
             }
             StringCondition::NoSlots => !text.split(' ').any(|word| word == "_"),
             StringCondition::NoKeyword => !text.split(' ').any(anyx::is_keyword),
@@ -474,6 +479,12 @@ fn conditions_text(conditions: &[StringCondition]) -> String {
             StringCondition::Contains(text) => format!("contains {text:?}"),
             StringCondition::MatchingRegex(regex) => {
                 format!("matches the regex {}", crate::grammar::support::code(regex))
+            }
+            StringCondition::NotMatchingRegex(regex) => {
+                format!(
+                    "doesn't match the regex {}",
+                    crate::grammar::support::code(regex)
+                )
             }
             StringCondition::NoSlots => "has no `_`".to_string(),
             StringCondition::NoKeyword => "has no keyword".to_string(),

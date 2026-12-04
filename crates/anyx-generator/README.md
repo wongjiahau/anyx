@@ -160,7 +160,11 @@ always a list of the grammar language, never a bracket of your language.
 
 `PARENTHESIS` matches what anyx keeps as parentheses: `()`, `(a, b)` and
 `(a,)`. Parentheses around one element with no comma only group, so `(x)`
-is `x` and no `PARENTHESIS` is there to match.
+is the node `x`, marked as written as a group of its own; `x₎` and `⁽x`
+mark it alike, as they make the same call tree. A `PARENTHESIS` around one
+element matches such a node, and anything else looks past the mark. So
+`entry ⁽ONE OF [unnamed ⁽PARENTHESIS ⁽value, named ⁽value]` reads
+`{ (x) }` as unnamed and `{ x }` as named.
 
 `BRACKET` takes the custom opener as a string, including its bracket
 and symbol run. The pattern matches only that delimiter and decodes its
@@ -329,7 +333,9 @@ STRING [STARTS WITH "v", ENDS WITH "x", CONTAINS "-", MATCHING REGEX "^[a-z]+$"]
 The conditions are on the string's value, after escapes, and must all hold.
 `MATCHING REGEX` takes a [regex](https://docs.rs/regex) and finds it
 anywhere in the value, so anchor it with `^` and `$` to match the whole
-value. Use an inline raw string to write backslashes directly, for example
+value. `NOT MATCHING REGEX` holds when the regex finds nothing, as in
+`NOT MATCHING REGEX "^(?:MATCH|UNQUOTE)(?: |$)"` for a name that doesn't
+start with either word. Use an inline raw string to write backslashes directly, for example
 `"""^\d+$"""`, or escape them in a quoted string: `"^\\d+$"`.
 
 ### `LINE STRING`
@@ -624,4 +630,3 @@ Warnings:
   everything the earlier one does
 - a rule that nothing reachable from `ENTRY` refers to
 - two ways of writing a call with groups that can match the same input
-- a `PARENTHESIS` around exactly one element, which only `(x,)` matches

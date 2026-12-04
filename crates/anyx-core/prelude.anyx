@@ -1,0 +1,128 @@
+## The prelude: every file names these as if it used this file. `Type`,
+## `Natural`, `Integer`, `Text`, `List of _` and `Boolean` are built into the
+## kernel, and so are `_ + _` and `_ * _` on `Natural`, and `_ is the same
+## text as _` on `Text`.
+
+## `IF (n) is zero THEN 1 ELSE n`: only the branch the condition picks is
+## evaluated.
+PUBLIC MACRO (IF (condition) THEN (yes) ELSE (no)) = ⁽QUOTE (
+  MATCH (UNQUOTE (condition)) WITH [
+    WHEN true THEN ⁽UNQUOTE (yes),
+    WHEN false THEN ⁽UNQUOTE (no),
+  ]
+),
+
+## `level <= limit`: the kernel computes it in one step on two literals,
+## and this definition gives its meaning on any other.
+PUBLIC FUNCTION ((level : Natural) <= (limit : Natural)) : Boolean = ⁽MATCH level WITH [
+  WHEN zero THEN true,
+  WHEN successor of (smaller level) THEN ⁽MATCH limit WITH [
+    WHEN zero THEN false,
+    WHEN successor of (smaller limit) THEN (smaller level) <= (smaller limit),
+  ],
+],
+
+## As functions, these evaluate both sides; `IF` evaluates only one.
+PUBLIC FUNCTION (a : Boolean) and (b : Boolean) : Boolean = ⁽IF a THEN b ELSE false,
+
+PUBLIC FUNCTION (a : Boolean) or (b : Boolean) : Boolean = ⁽IF a THEN true ELSE b,
+
+PUBLIC FUNCTION not (a : Boolean) : Boolean = ⁽IF a THEN false ELSE true,
+
+## The one value of a call that answers nothing more.
+PUBLIC DATA Nothing WITH [nothing],
+
+## No values: a call that can't fail fails with `Never`.
+PUBLIC DATA Never WITH [],
+
+PUBLIC DATA Optional (item : Type) WITH [
+  nothing of (item : Type) : Optional (item),
+  something of (item : Type) is (value : item) : Optional (item),
+],
+
+## A moment, as milliseconds since 1970-01-01 UTC.
+PUBLIC RECORD Instant WITH {(milliseconds : Integer) milliseconds since the epoch},
+
+## A length of time. It has one form, so `30 seconds` and
+## `30000 milliseconds` are the same value.
+PUBLIC RECORD Duration WITH {(milliseconds : Natural) milliseconds},
+
+## `30 seconds`, `1 hours 30 minutes`: any of the parts, in this order.
+PUBLIC FUNCTION
+  [(w : Natural) weeks DEFAULT 0 weeks]
+  [(d : Natural) days DEFAULT 0 days]
+  [(h : Natural) hours DEFAULT 0 hours]
+  [(m : Natural) minutes DEFAULT 0 minutes]
+  [(s : Natural) seconds DEFAULT 0 seconds]
+  [(ms : Natural) milliseconds DEFAULT 0 milliseconds]
+  : Duration = {
+    w * 604800000₎ + (d * 86400000)₎ + (h * 3600000)₎ + (m * 60000)₎ + (s * 1000)₎ + ms₎
+      milliseconds
+  },
+
+## Lists. Each takes the item type from the list, and rebuilds a list with
+## it, not with the one a pattern binds, which a `[ ]` literal doesn't say.
+
+## `[1, 2] joined with [3]` is `[1, 2, 3]`.
+PUBLIC FUNCTION (first : List of ((| item : Type |))) joined with (second : List of (item))
+  : List of (item) = ⁽MATCH first WITH [
+    WHEN empty list of (type) THEN second,
+    WHEN list of (type) starting (head) then (rest) THEN
+      list of (item) starting (head) then ((rest) joined with (second)),
+  ],
+
+## `[[1], [2, 3]] joined together` is `[1, 2, 3]`.
+PUBLIC FUNCTION (lists : List of (List of ((| item : Type |)))) joined together : List of (item)
+  = ⁽MATCH lists WITH [
+    WHEN empty list of (type) THEN empty list of (item),
+    WHEN list of (type) starting (head) then (rest) THEN (head) joined with ((rest) joined together),
+  ],
+
+## `[1, 2] each turned into (LAMBDA n = ⁽n + 1)` is `[2, 3]`: the result's
+## item type is the `LAMBDA`'s body's type.
+PUBLIC FUNCTION (items : List of ((| item : Type |)))
+  each turned into (change : ((it : item) -> (| result : Type |))) : List of (result)
+  = ⁽MATCH items WITH [
+    WHEN empty list of (type) THEN empty list of (result),
+    WHEN list of (type) starting (head) then (rest) THEN
+      list of (result) starting (change (head)) then ((rest) each turned into (change)),
+  ],
+
+## `[1, 2] each as (Natural) by (LAMBDA n = ⁽n + 1)` is `[2, 3]`, the
+## result's item type written: a `LAMBDA` whose body is a `MATCH` has no
+## type of its own to work it out from.
+PUBLIC FUNCTION (items : List of ((| item : Type |)))
+  each as (result : Type) by (change : ((it : item) -> result)) : List of (result)
+  = (items) each turned into (change),
+
+## `["a", "b"] keeping only (LAMBDA t = ⁽(t) = "a")` is
+## `["a"]`.
+PUBLIC FUNCTION (items : List of ((| item : Type |))) keeping only (test : ((it : item) -> Boolean))
+  : List of (item) = ⁽MATCH items WITH [
+    WHEN empty list of (type) THEN empty list of (item),
+    WHEN list of (type) starting (head) then (rest) THEN ⁽IF test (head)
+      THEN list of (item) starting (head) then ((rest) keeping only (test))
+      ELSE (rest) keeping only (test),
+  ],
+
+## Whether some item passes `test`.
+PUBLIC FUNCTION (items : List of ((| item : Type |))) has one where (test : ((it : item) -> Boolean))
+  : Boolean = ⁽MATCH items WITH [
+    WHEN empty list of (type) THEN false,
+    WHEN list of (type) starting (head) then (rest) THEN ⁽IF test (head)
+      THEN true
+      ELSE (rest) has one where (test),
+  ],
+
+## Whether every item passes `test`.
+PUBLIC FUNCTION (items : List of ((| item : Type |))) all pass (test : ((it : item) -> Boolean))
+  : Boolean = ⁽MATCH items WITH [
+    WHEN empty list of (type) THEN true,
+    WHEN list of (type) starting (head) then (rest) THEN ⁽IF test (head)
+      THEN (rest) all pass (test)
+      ELSE false,
+  ],
+
+## `["a", "b"] includes "b"`.
+PUBLIC FUNCTION (texts : List of (Text)) includes (text : Text) : Boolean
+  = (texts) has one where (LAMBDA other = ⁽(other) = (text)),
