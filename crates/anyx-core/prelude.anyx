@@ -68,15 +68,22 @@ PUBLIC FUNCTION (lists AS List of (List of ((| item AS Type |)))) joined togethe
     WHEN list of (type) starting (head) then (rest) THEN (head) joined with ((rest) joined together),
   ],
 
-## `[1, 2] each as (Natural) by (LAMBDA n IS n + 1)` is `[2, 3]`. The
-## result type is written: a function type's result can't be worked out.
+## `[1, 2] each turned into (LAMBDA n IS n + 1)` is `[2, 3]`: the result's
+## item type is the `LAMBDA`'s body's type.
 PUBLIC FUNCTION (items AS List of ((| item AS Type |)))
-  each as (result AS Type) by (change AS ((it AS item) TO result)) AS List of (result)
+  each turned into (change AS ((it AS item) TO (| result AS Type |))) AS List of (result)
   IS ⁽MATCH items WITH [
     WHEN empty list of (type) THEN empty list of (result),
     WHEN list of (type) starting (head) then (rest) THEN
-      list of (result) starting (change (head)) then ((rest) each as (result) by (change)),
+      list of (result) starting (change (head)) then ((rest) each turned into (change)),
   ],
+
+## `[1, 2] each as (Natural) by (LAMBDA n IS n + 1)` is `[2, 3]`, the
+## result's item type written: a `LAMBDA` whose body is a `MATCH` has no
+## type of its own to work it out from.
+PUBLIC FUNCTION (items AS List of ((| item AS Type |)))
+  each as (result AS Type) by (change AS ((it AS item) TO result)) AS List of (result)
+  IS (items) each turned into (change),
 
 ## `["a", "b"] keeping only (LAMBDA t IS (t) is the same text as "a")` is
 ## `["a"]`.

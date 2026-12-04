@@ -42,14 +42,38 @@ fn boolean(answer: bool) -> Term {
 #[test]
 fn lists_are_joined_changed_and_filtered() {
     let list = "List of (Natural)";
-    assert_eq!(value(list, "([1, 2] AS List of (Natural)) joined with [3]"), naturals(&[1, 2, 3]));
     assert_eq!(
-        value(list, "([[1], [], [2, 3]] AS List of (List of (Natural))) joined together"),
+        value(list, "([1, 2] AS List of (Natural)) joined with [3]"),
         naturals(&[1, 2, 3])
     );
     assert_eq!(
-        value(list, "([1, 2] AS List of (Natural)) each as (Natural) by (LAMBDA n IS n + 1)"),
+        value(
+            list,
+            "([[1], [], [2, 3]] AS List of (List of (Natural))) joined together"
+        ),
+        naturals(&[1, 2, 3])
+    );
+    assert_eq!(
+        value(
+            list,
+            "([1, 2] AS List of (Natural)) each as (Natural) by (LAMBDA n IS n + 1)"
+        ),
         naturals(&[2, 3])
+    );
+    // The result's item type is the body's: `Natural`, then `Text`.
+    assert_eq!(
+        value(
+            list,
+            "([1, 2] AS List of (Natural)) each turned into (LAMBDA n IS n + 1)"
+        ),
+        naturals(&[2, 3])
+    );
+    assert_eq!(
+        value(
+            "List of (Text)",
+            r#"([1, 2] AS List of (Natural)) each turned into (LAMBDA n IS "x")"#
+        ),
+        Term::List(vec![Term::Text("x".into()), Term::Text("x".into())])
     );
     assert_eq!(
         value(
@@ -81,15 +105,24 @@ fn lists_answer_questions_about_their_items() {
     assert_eq!(value("Boolean", r#"[] includes "c""#), boolean(false));
     let zero = "(LAMBDA n IS ⁽MATCH n WITH [WHEN zero THEN true, WHEN other THEN false])";
     assert_eq!(
-        value("Boolean", &format!("([1, 0] AS List of (Natural)) has one where {zero}")),
+        value(
+            "Boolean",
+            &format!("([1, 0] AS List of (Natural)) has one where {zero}")
+        ),
         boolean(true)
     );
     assert_eq!(
-        value("Boolean", &format!("([1, 0] AS List of (Natural)) all pass {zero}")),
+        value(
+            "Boolean",
+            &format!("([1, 0] AS List of (Natural)) all pass {zero}")
+        ),
         boolean(false)
     );
     assert_eq!(
-        value("Boolean", &format!("([] AS List of (Natural)) all pass {zero}")),
+        value(
+            "Boolean",
+            &format!("([] AS List of (Natural)) all pass {zero}")
+        ),
         boolean(true)
     );
 }

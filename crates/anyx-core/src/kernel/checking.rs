@@ -1151,12 +1151,17 @@ impl Scope<'_> {
             return Err(CheckingError::ExpectedFunctionType);
         };
         let pattern = self.definitions.read_back(&parameter_type, depth + count)?;
-        let actual = self
-            .synthesize_value(explicit)
-            .map_err(|_| CheckingError::ImplicitNotFound)?;
-        let actual = self.definitions.read_back(&actual, depth)?;
-        let actual = super::implicit::shift(&actual, isize::try_from(count).unwrap_or(0), 0)
-            .ok_or(CheckingError::ImplicitNotFound)?;
+        let actual = match self.lambda_type(explicit, &parameter_type, count)? {
+            Some(actual) => actual,
+            None => {
+                let actual = self
+                    .synthesize_value(explicit)
+                    .map_err(|_| CheckingError::ImplicitNotFound)?;
+                let actual = self.definitions.read_back(&actual, depth)?;
+                super::implicit::shift(&actual, isize::try_from(count).unwrap_or(0), 0)
+                    .ok_or(CheckingError::ImplicitNotFound)?
+            }
+        };
         let solved = super::implicit::solve(&pattern, &actual, count)
             .ok_or(CheckingError::ImplicitNotFound)?;
         for (argument, value) in arguments.iter().zip(solved) {
@@ -1191,6 +1196,52 @@ impl Scope<'_> {
             self.definitions.3.borrow_mut().insert(*id, value);
         }
         Ok(())
+    }
+
+    /// The type of `explicit`, when it is a `LAMBDA` given for a parameter
+    /// of function type whose parameter's type is known: the body is
+    /// synthesized with that type, and its type is the function's result,
+    /// so `(| result AS Type |)` in `(it AS item) TO (| result AS Type |)`
+    /// is worked out. The type is in the scope past the `count` implicits
+    /// being worked out, as the parameter's type is. `None` for any other
+    /// argument.
+    fn lambda_type(
+        &self,
+        explicit: &Term,
+        parameter_type: &Value,
+        count: usize,
+    ) -> Result<Option<Term>, CheckingError> {
+        let mut explicit = explicit;
+        while let Term::Located { term, .. } = explicit {
+            explicit = term;
+        }
+        let (Term::Function { body }, Value::FunctionType { parameter_type, .. }) =
+            (explicit, parameter_type)
+        else {
+            return Ok(None);
+        };
+        let depth = self.refinements.len();
+        let count_shift = isize::try_from(count).unwrap_or(0);
+        // The parameter's type must be known: it can't name an implicit
+        // being worked out.
+        let domain = self
+            .definitions
+            .read_back(parameter_type, depth + count)?;
+        if super::implicit::shift(&domain, -count_shift, 0).is_none() {
+            return Err(CheckingError::ImplicitNotFound);
+        }
+        let (scope, _) = self.under_parameter(parameter_type.as_ref().clone());
+        let result = scope
+            .synthesize_value(body)
+            .map_err(|_| CheckingError::ImplicitNotFound)?;
+        // In scope of the `LAMBDA`'s parameter, then past the implicits.
+        let result = self.definitions.read_back(&result, depth + 1)?;
+        let result = super::implicit::shift(&result, count_shift, 1)
+            .ok_or(CheckingError::ImplicitNotFound)?;
+        Ok(Some(Term::FunctionType {
+            parameter_type: Box::new(domain),
+            result: Box::new(result),
+        }))
     }
 
     fn synthesize_value(&self, term: &Term) -> Result<Value, CheckingError> {

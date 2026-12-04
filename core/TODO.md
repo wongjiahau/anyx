@@ -816,8 +816,13 @@ group.
 ### The core
 
 62. A config file's top-level record without braces.
-63. `_ each as _ by _` works out its result type, so `each as (Problem)`
-    need not name it.
+63. (done) `(names) each turned into (LAMBDA name IS (name) is not a
+    part)` works out its result type. An implicit may be a function
+    type's result in a parameter's type, `(change AS ((it AS item) TO (|
+    result AS Type |)))`, and a `LAMBDA` argument's type is worked out
+    from its body, synthesized with its parameter's type once that is
+    known. A body that is a `MATCH` has no type of its own, so
+    `_ each as _ by _`, which names the result, stays for it.
 64. Termination for a parser, which recurses on what's left of its input,
     not a structural part of it: fuel, or well-founded recursion, a new
     core construct that needs approval.

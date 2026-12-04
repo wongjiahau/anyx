@@ -1049,7 +1049,7 @@ DATA (problems AS List of (Problem)) are none WITH [obviously AS ([]) are none],
 ## The names that are no part's, each a problem.
 FUNCTION wrong part names in (names AS List of (Text)) among (parts AS List of (Part)) AS List of (Problem)
   IS ⁽(names) keeping only (LAMBDA name IS not ((parts) has one where (LAMBDA part IS (names of (part)) includes (name))))₎
-    each as (Problem) by (LAMBDA name IS (name) is not a part),
+    each turned into (LAMBDA name IS (name) is not a part),
 
 ## A part's names: its display name, and its abbreviation if it has one.
 FUNCTION names of (part AS Part) AS List of (Text) IS ⁽MATCH part WITH [
@@ -1093,13 +1093,13 @@ FUNCTION parts chosen in (lines AS List of (Line choice)) AS List of (Text)
   IS ⁽(lines) each as (Text) by (LAMBDA line IS ⁽MATCH line WITH [WHEN (part) line (number) THEN part]),
 
 FUNCTION part names in all of (parts AS List of (Part)) AS List of (Text)
-  IS ⁽(parts) each as (List of (Text)) by (LAMBDA part IS part names in (part))₎ joined together,
+  IS ⁽(parts) each turned into (LAMBDA part IS part names in (part))₎ joined together,
 
 FUNCTION part names in all of (entries AS List of (Sequence entry)) AS List of (Text)
-  IS ⁽(entries) each as (List of (Text)) by (LAMBDA entry IS part names in (entry))₎ joined together,
+  IS ⁽(entries) each turned into (LAMBDA entry IS part names in (entry))₎ joined together,
 
 FUNCTION part names in all of (presets AS List of (Preset)) AS List of (Text)
-  IS ⁽(presets) each as (List of (Text)) by (LAMBDA preset IS part names in (preset))₎ joined together,
+  IS ⁽(presets) each turned into (LAMBDA preset IS part names in (preset))₎ joined together,
 
 ## Each volume over `limit`, a problem.
 FUNCTION volumes over (limit AS Natural) percent in (parts AS List of (Part)) AS List of (Problem)

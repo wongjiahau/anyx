@@ -1546,9 +1546,25 @@ impl<'source> Resolver<'source> {
             } => {
                 let scope_start = self.locals.len();
                 let parameter = self.parameter(parameter, scope_start)?;
-                let result = Box::new(self.without_lifts(|this| this.term(result))?);
-                self.locals.truncate(scope_start);
-                Term::FunctionType { parameter, result }
+                // `(change AS ((it AS item) TO (| result AS Type |)))`: a call
+                // works the result out from the `LAMBDA` it gives.
+                // Declared outside the function type's parameter, so the
+                // declaration's result can name it.
+                let result = match result.as_ref() {
+                    parser::Expression::Implicit(implicit) => {
+                        self.locals.truncate(scope_start);
+                        self.implicit(implicit)
+                    }
+                    result => {
+                        let result = self.without_lifts(|this| this.term(result));
+                        self.locals.truncate(scope_start);
+                        result
+                    }
+                };
+                Term::FunctionType {
+                    parameter,
+                    result: Box::new(result?),
+                }
             }
             parser::Expression::Lambda {
                 parameter, body, ..
@@ -1670,6 +1686,27 @@ impl<'source> Resolver<'source> {
                     .collect::<Result<_, _>>()?,
             ),
         })
+    }
+
+    /// `(| item AS Type |)` in a declaration parameter's type: a parameter
+    /// of the declaration that a call works out, and a reference to it.
+    fn implicit(
+        &mut self,
+        parameter: &'source parser::Spanned<parser::Parameter>,
+    ) -> Result<Term, LoweringError> {
+        if self.implicit_scope.is_none() {
+            return Err(implicit_misplaced(parameter.span));
+        }
+        let outer = self.implicit_scope.take();
+        let lowered = self.parameter(&parameter.value, 0);
+        self.implicit_scope = outer;
+        let lowered = lowered?;
+        let reference = Term::Local(lowered.binding.identifier);
+        self.implicit_scope
+            .as_mut()
+            .expect("in a declaration parameter's type")
+            .push(lowered);
+        Ok(reference)
     }
 
     /// Implicit parameters belong to a declaration signature. A lambda or
@@ -1867,19 +1904,10 @@ impl<'source> Resolver<'source> {
                 // `(| access AS Access |)`: an index of a data type in a
                 // declaration parameter's type, so a call can work it out.
                 parser::Expression::Implicit(parameter) => {
-                    if !data || self.implicit_scope.is_none() {
+                    if !data {
                         return Err(implicit_misplaced(parameter.span));
                     }
-                    let outer = self.implicit_scope.take();
-                    let lowered = self.parameter(&parameter.value, 0);
-                    self.implicit_scope = outer;
-                    let lowered = lowered?;
-                    let reference = Term::Local(lowered.binding.identifier);
-                    self.implicit_scope
-                        .as_mut()
-                        .expect("in a declaration parameter's type")
-                        .push(lowered);
-                    reference
+                    self.implicit(parameter)?
                 }
                 parser::Expression::Hole(_) => supplied.next().unwrap_or_else(|| {
                     let parameter = self.new_binding(None);
