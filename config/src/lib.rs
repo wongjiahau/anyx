@@ -19,7 +19,7 @@ use std::fmt::Display;
 use anyx::Span;
 use anyx_core::{
     files::{self, Checked, Files},
-    kernel::{CheckingError, Term, TypeChecker},
+    kernel::{CheckingError, StatedProblem, Term, TypeChecker},
     lowering::{Declaration, GlobalKind},
     parser,
 };
@@ -181,10 +181,13 @@ impl Schema {
             // Where the part the error is in is written, if inside one.
             let at = error.span().unwrap_or(span);
             match error.unlocated() {
-                // A constraint's problems, one message each.
+                // A constraint's problems, one message each, each where the
+                // file writes the literal it names, if just one place does.
                 CheckingError::DefaultDoesNotHold(problems) => problems
                     .iter()
-                    .map(|problem| Problem::new(at, problem.clone()))
+                    .map(|problem| {
+                        Problem::new(named_place(&term, problem).unwrap_or(at), &problem.message)
+                    })
                     .collect(),
                 error => vec![Problem::new(at, error.to_string())],
             }
@@ -197,6 +200,58 @@ impl Schema {
         checker
             .normalize(&term)
             .map_err(|error| one(error.to_string()))
+    }
+}
+
+/// Where `value` writes a literal `problem` names, when that is one place:
+/// of the problem's literals, only one is written in the file, and once.
+/// Otherwise the problem has no one place to point at.
+fn named_place(value: &Term, problem: &StatedProblem) -> Option<Span> {
+    let mut places = Vec::new();
+    for literal in &problem.literals {
+        let mut found = Vec::new();
+        literal_places(value, literal, &mut found);
+        if let [place] = found.as_slice() {
+            places.push(*place);
+        }
+    }
+    match places.as_slice() {
+        [place] => Some(*place),
+        _ => None,
+    }
+}
+
+/// Where `term` writes the literal whose written form is `literal`.
+fn literal_places(term: &Term, literal: &str, places: &mut Vec<Span>) {
+    match term {
+        Term::Located { span, term } => match term.as_ref() {
+            Term::Natural(_) | Term::Integer(_) | Term::Text(_)
+                if anyx_core::kernel::written(term) == literal =>
+            {
+                places.push(*span)
+            }
+            term => literal_places(term, literal, places),
+        },
+        Term::Apply {
+            function,
+            arguments,
+        } => {
+            literal_places(function, literal, places);
+            for argument in arguments {
+                literal_places(argument, literal, places);
+            }
+        }
+        Term::Overloaded { arguments, .. } | Term::List(arguments) => {
+            for argument in arguments {
+                literal_places(argument, literal, places);
+            }
+        }
+        Term::Record { entries, .. } => {
+            for value in entries.iter().flat_map(|entry| &entry.values) {
+                literal_places(value, literal, places);
+            }
+        }
+        _ => {}
     }
 }
 

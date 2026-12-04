@@ -6,7 +6,7 @@
 
 use super::super::evaluation::{RecordLayout, RecordSlot as Slot};
 use super::super::{Environment, Pattern, RecordEntry, RecordField, Value};
-use super::{CheckingError, Scope};
+use super::{CheckingError, Scope, StatedProblem};
 
 /// How a field is written in a message: its name, `between _ and _`, or
 /// `_` for a field that is its value alone.
@@ -155,11 +155,14 @@ impl Scope<'_> {
                             let expected = self.definitions.read_back(&slot_type, depth)?;
                             return Err(CheckingError::DefaultDoesNotHold(
                                 stated_problems(&expected).unwrap_or_else(|| {
-                                    vec![format!(
-                                        "{} is left out, and its `DEFAULT` doesn't fit `{}`",
-                                        field_text(&field.name),
-                                        super::super::written(&expected)
-                                    )]
+                                    vec![StatedProblem {
+                                        message: format!(
+                                            "{} is left out, and its `DEFAULT` doesn't fit `{}`",
+                                            field_text(&field.name),
+                                            super::super::written(&expected)
+                                        ),
+                                        literals: Vec::new(),
+                                    }]
                                 }),
                             ));
                         }
@@ -341,7 +344,7 @@ fn names_slot_before(slot_type: &super::super::Term, slots: usize) -> bool {
 
 /// A type that states its problems, as `["X" is not a part] are none`: one
 /// argument, a list, whose items are written as the messages.
-fn stated_problems(expected: &super::super::Term) -> Option<Vec<String>> {
+fn stated_problems(expected: &super::super::Term) -> Option<Vec<StatedProblem>> {
     let super::super::Term::Apply { arguments, .. } = expected else {
         return None;
     };
@@ -349,5 +352,41 @@ fn stated_problems(expected: &super::super::Term) -> Option<Vec<String>> {
         return None;
     };
     let items = super::super::list_items(argument)?;
-    (!items.is_empty()).then(|| items.into_iter().map(super::super::written).collect())
+    (!items.is_empty()).then(|| {
+        items
+            .into_iter()
+            .map(|item| {
+                let mut literals = Vec::new();
+                literals_in(item, &mut literals);
+                StatedProblem {
+                    message: super::super::written(item),
+                    literals,
+                }
+            })
+            .collect()
+    })
+}
+
+/// The literals written in `term`, each once, in the order written.
+fn literals_in(term: &super::super::Term, literals: &mut Vec<String>) {
+    use super::super::Term;
+    match term {
+        Term::Natural(_) | Term::Integer(_) | Term::Text(_) => {
+            let written = super::super::written(term);
+            if !literals.contains(&written) {
+                literals.push(written);
+            }
+        }
+        Term::Apply {
+            function,
+            arguments,
+        } => {
+            literals_in(function, literals);
+            for argument in arguments {
+                literals_in(argument, literals);
+            }
+        }
+        Term::Located { term, .. } => literals_in(term, literals),
+        _ => {}
+    }
 }

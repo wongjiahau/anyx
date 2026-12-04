@@ -785,13 +785,13 @@ group.
 
 ### Error messages
 
-57. A constraint's problem points at the mistake, such as `"Tenro"` in
-    `visible parts ["Tenro"]`, not at the whole file. Step 58's spans
-    don't reach it: the problem is a value the constraint computed, so it
-    needs to know which part of the file each value came from. Values
-    could carry the span of the term they were read from, kept through
-    `MATCH` and calls, and a problem's message could take the span of
-    its first argument that has one.
+57. (done) A constraint's problem points at the mistake, such as
+    `"Tenro"` in `visible parts ["Tenro"]`, not at the whole file. The
+    problem carries the literals written in it; when the file writes just
+    one of them, once, the problem points there, and otherwise at the
+    whole value. This only chooses where to point. Values carrying spans
+    through `MATCH` and calls would cover a problem whose literal is
+    written twice, or a computed one; not needed yet.
 58. (done) A value of the wrong type says what fits, where it is written:
     `score.anyx:7:16: `"15"` is `Text`, where `Natural` is expected`. A
     config value is lowered with `lower_value`, which wraps each part in

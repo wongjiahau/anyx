@@ -52,6 +52,15 @@ impl CheckingError {
     }
 }
 
+/// A problem a type states, as `"X" is not a part`: its message, and the
+/// literals written in it, such as `"X"`, so a reader can point at where a
+/// file writes one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StatedProblem {
+    pub message: String,
+    pub literals: Vec<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CheckingError {
     UnboundLocal(Index),
@@ -116,9 +125,9 @@ pub enum CheckingError {
     /// A record's default names a local outside the record.
     DefaultNamesOuterLocal,
     /// A field left out takes its default, whose type, worked out from the
-    /// fields before it, the default doesn't have. Each message is a
-    /// problem the type states, or else says which field and type.
-    DefaultDoesNotHold(Vec<String>),
+    /// fields before it, the default doesn't have. Each is a problem the
+    /// type states, or else says which field and type.
+    DefaultDoesNotHold(Vec<StatedProblem>),
     /// Two fields share a name and nothing tells their types apart.
     FieldsClash(String),
     /// A `{ }` value with no record type expected and none of its own.
@@ -249,7 +258,13 @@ impl fmt::Display for CheckingError {
                 formatter,
                 "a field's `DEFAULT` can name only the fields before it"
             ),
-            Self::DefaultDoesNotHold(problems) => write!(formatter, "{}", problems.join("; ")),
+            Self::DefaultDoesNotHold(problems) => {
+                let messages: Vec<&str> = problems
+                    .iter()
+                    .map(|problem| problem.message.as_str())
+                    .collect();
+                write!(formatter, "{}", messages.join("; "))
+            }
             Self::FieldsClash(name) => write!(
                 formatter,
                 "two fields are `{name}`, so they must take different types at some slot, each with no variable, for an entry to tell which it fills"

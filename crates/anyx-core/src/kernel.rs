@@ -4,7 +4,9 @@ use crate::lowering::{self, BindingIdentifier, GlobalKind, OverloadIdentifier};
 use std::fmt;
 
 mod checking;
-pub use checking::{CheckingError, DeclarationCheckingError, FunctionCheckingError, TypeChecker};
+pub use checking::{
+    CheckingError, DeclarationCheckingError, FunctionCheckingError, StatedProblem, TypeChecker,
+};
 mod data_checking;
 
 /// For each constructor of a data family, the positions of its binders that
@@ -126,14 +128,14 @@ pub enum Term {
         term: Box<Term>,
         r#type: Box<Term>,
     },
-    /// A literal of the built-in `Natural`: `3` is `successor of (2)`.
-    /// It is also an `Integer` where one is expected.
     /// A part of a config value and where it is written: evaluation looks
     /// through it, and a checking error inside it says where it is.
     Located {
         span: anyx::Span,
         term: Box<Term>,
     },
+    /// A literal of the built-in `Natural`: `3` is `successor of (2)`.
+    /// It is also an `Integer` where one is expected.
     Natural(u128),
     /// A negative literal of the built-in `Integer`, such as `-3`.
     Integer(i128),

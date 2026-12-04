@@ -138,36 +138,54 @@ fn a_score_names_only_its_own_parts() {
     for source in fine {
         assert_eq!(messages(&source), Vec::<String>::new(), "{source}");
     }
-    let at = |message: &str| format!("score.anyx:1:1: {message}");
+    // Each problem points at the literal it names.
+    let at = |column: usize, message: &str| format!("score.anyx:1:{column}: {message}");
     let wrong = [
         (
             format!(r#"{{ {parts}, sequence [play "Verse" without ["X", "Y"]] }}"#),
-            vec![at(r#""X" is not a part"#), at(r#""Y" is not a part"#)],
+            vec![
+                at(90, r#""X" is not a part"#),
+                at(95, r#""Y" is not a part"#),
+            ],
         ),
         (
             format!(r#"{{ {parts}, sequence [play "Verse" with lines ["X" line 2]] }}"#),
-            vec![at(r#""X" is not a part"#)],
+            vec![at(93, r#""X" is not a part"#)],
         ),
         (
             format!(r#"{{ {parts}, presets [preset "Basses" with [visible parts ["B"]]] }}"#),
-            vec![at(r#""B" is not a part"#)],
+            vec![at(104, r#""B" is not a part"#)],
         ),
         (
             r#"{ parts ["Alto" (follow "S")] }"#.to_owned(),
-            vec![at(r#""S" is not a part"#)],
+            vec![at(25, r#""S" is not a part"#)],
         ),
         (
             r#"{ parts ["Words" (lyrics ["S"])] }"#.to_owned(),
-            vec![at(r#""S" is not a part"#)],
+            vec![at(27, r#""S" is not a part"#)],
         ),
         (
             r#"{ parts ["Loud" (notes) with [volume 101 percent]] }"#.to_owned(),
-            vec![at("volume 101 percent is over 100 percent")],
+            vec![at(38, "volume 101 percent is over 100 percent")],
         ),
     ];
     for (source, expected) in wrong {
         assert_eq!(messages(&source), expected, "{source}");
     }
+}
+
+/// A problem names a literal written in two places, so it points at the
+/// whole value, not at either one.
+#[test]
+fn a_problem_written_twice_points_at_the_whole_value() {
+    let source = r#"{ parts ["Alto" (follow "S"), "Tenor" (follow "S")] }"#;
+    assert_eq!(
+        messages(source),
+        [
+            r#"score.anyx:1:1: "S" is not a part"#,
+            r#"score.anyx:1:1: "S" is not a part"#
+        ]
+    );
 }
 
 /// A long list checks on a test thread's small stack: the evaluator shares
@@ -184,9 +202,10 @@ fn a_long_list_checks_on_a_small_stack() {
         "{}, \"Last\" (follow \"Nobody\")] }}",
         &source[..source.len() - 3]
     );
+    let column = wrong.find(r#""Nobody""#).unwrap() + 1;
     assert_eq!(
         messages(&wrong),
-        [r#"score.anyx:1:1: "Nobody" is not a part"#]
+        [format!(r#"score.anyx:1:{column}: "Nobody" is not a part"#)]
     );
 }
 
