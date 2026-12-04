@@ -110,4 +110,3 @@ mod tests {
         assert_eq!(snake_case("type"), "r#type");
     }
 }
-
