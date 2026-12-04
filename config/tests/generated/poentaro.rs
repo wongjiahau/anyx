@@ -79,11 +79,11 @@ pub struct Score {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Metadata {
     #[serde(rename = "title")]
-    pub title: Title,
+    pub title: String,
     #[serde(rename = "subtitle")]
-    pub subtitle: Subtitle,
+    pub subtitle: String,
     #[serde(rename = "author")]
-    pub author: Author,
+    pub author: String,
     #[serde(rename = "titleStyle")]
     pub title_style: Style,
     #[serde(rename = "subtitleStyle")]
@@ -129,54 +129,15 @@ pub struct Metadata {
     #[serde(rename = "size")]
     pub size: Length,
     #[serde(rename = "merging")]
-    pub merging: MeasureMerging,
-    #[serde(rename = "restingParts")]
-    pub resting_parts: RestingParts,
+    pub merging: Merging,
+    #[serde(rename = "resting")]
+    pub resting: Visibility,
     #[serde(rename = "dividers")]
-    pub dividers: SystemDividers,
+    pub dividers: Visibility,
     #[serde(rename = "offset")]
-    pub offset: DirectiveRowOffset,
+    pub offset: Offset,
     #[serde(rename = "texts")]
     pub texts: Vec<String>,
-}
-
-/// `Title`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind")]
-pub enum Title {
-    #[serde(rename = "unset")]
-    Unset,
-    #[serde(rename = "title")]
-    Title {
-        #[serde(rename = "text")]
-        text: String,
-    },
-}
-
-/// `Subtitle`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind")]
-pub enum Subtitle {
-    #[serde(rename = "unset")]
-    Unset,
-    #[serde(rename = "subtitle")]
-    Subtitle {
-        #[serde(rename = "text")]
-        text: String,
-    },
-}
-
-/// `Author`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind")]
-pub enum Author {
-    #[serde(rename = "unset")]
-    Unset,
-    #[serde(rename = "author")]
-    Author {
-        #[serde(rename = "text")]
-        text: String,
-    },
 }
 
 /// `Length`.
@@ -218,73 +179,38 @@ pub enum Columns {
     },
 }
 
-/// `Measure merging`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind")]
-pub enum MeasureMerging {
-    #[serde(rename = "unset")]
-    Unset,
-    #[serde(rename = "duplicate measures across parts")]
-    DuplicateMeasuresAcrossParts {
-        #[serde(rename = "merging")]
-        merging: Merging,
-    },
-}
-
 /// `Merging`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum Merging {
+    #[serde(rename = "unset")]
+    Unset,
     #[serde(rename = "merge")]
     Merge,
     #[serde(rename = "separate")]
     Separate,
 }
 
-/// `Resting parts`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind")]
-pub enum RestingParts {
-    #[serde(rename = "unset")]
-    Unset,
-    #[serde(rename = "resting parts")]
-    RestingParts {
-        #[serde(rename = "visibility")]
-        visibility: Visibility,
-    },
-}
-
-/// `System dividers`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind")]
-pub enum SystemDividers {
-    #[serde(rename = "unset")]
-    Unset,
-    #[serde(rename = "system dividers")]
-    SystemDividers {
-        #[serde(rename = "visibility")]
-        visibility: Visibility,
-    },
-}
-
 /// `Visibility`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum Visibility {
+    #[serde(rename = "unset")]
+    Unset,
     #[serde(rename = "show")]
     Show,
     #[serde(rename = "hide")]
     Hide,
 }
 
-/// `Directive row offset`.
+/// `Offset`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
-pub enum DirectiveRowOffset {
+pub enum Offset {
     #[serde(rename = "unset")]
     Unset,
-    #[serde(rename = "directive row offset")]
-    DirectiveRowOffset {
+    #[serde(rename = "by")]
+    By {
         #[serde(rename = "x")]
         x: i64,
         #[serde(rename = "y")]
@@ -306,7 +232,7 @@ pub struct Style {
     #[serde(rename = "slant")]
     pub slant: FontStyle,
     #[serde(rename = "underline")]
-    pub underline: Underline,
+    pub underline: Visibility,
     #[serde(rename = "family")]
     pub family: FontFamily,
 }
@@ -333,19 +259,6 @@ pub enum FontStyle {
     Upright,
     #[serde(rename = "italic")]
     Italic,
-}
-
-/// `Underline`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind")]
-pub enum Underline {
-    #[serde(rename = "unset")]
-    Unset,
-    #[serde(rename = "underline")]
-    Underline {
-        #[serde(rename = "visibility")]
-        visibility: Visibility,
-    },
 }
 
 /// `Font family`.
@@ -931,26 +844,29 @@ RECORD Score WITH {
     ## the score has no problems: every part it names is one of its parts, and
     ## no volume is over 100 percent. Each problem left is reported.
     checked : (
-        ([
-            wrong part names in (
-                (part names in all of ⁽parts) joined with (part names in all of ⁽sequence)₎
-                    joined with ⁽part names in all of ⁽presets
-            ) among ⁽parts,
-            volumes over 100 percent in ⁽parts,
-            problems in ⁽metadata,
-            problems in all of the presets ⁽presets,
-        ] : List of (List of (Problem))) joined together
+        (
+            [
+                wrong part names in (
+                    (part names in all of ⁽parts) joined with (part names in all of ⁽sequence)₎
+                        joined with ⁽part names in all of ⁽presets
+                ) among ⁽parts,
+                volumes over 100 percent in ⁽parts,
+                problems in ⁽metadata,
+                problems in all of the presets ⁽presets,
+            ] : List of ⁽List of ⁽Problem
+        ) joined together
     ) are none₎
         DEFAULT obviously,
 },
 
 ## ── metadata ─────────────────────────────────────────────────────────────
 
-## `{ (title "Hymn"), row height (24 points), title style { (bold) } }`.
+## `{ title "Hymn", row height (24 points), title style { (bold) } }`.
+## An empty text, `""`, leaves the title, subtitle or author unset.
 RECORD Metadata WITH {
-    (title : Title) DEFAULT (unset),
-    (subtitle : Subtitle) DEFAULT (unset),
-    (author : Author) DEFAULT (unset),
+    title (title : Text) DEFAULT title "",
+    subtitle (subtitle : Text) DEFAULT subtitle "",
+    author (author : Text) DEFAULT author "",
     title style (title style : Style) DEFAULT title style {},
     subtitle style (subtitle style : Style) DEFAULT subtitle style {},
     author style (author style : Style) DEFAULT author style {},
@@ -968,26 +884,23 @@ RECORD Metadata WITH {
     dynamics style (dynamics style : Style) DEFAULT dynamics style {},
     ## The height of a row. A font size a style leaves unset is worked out
     ## from it.
-    row height (height : Length) DEFAULT row height (unset),
+    row height (height : Length) DEFAULT row height ⁽unset,
     at most (measures : Measures) per system DEFAULT at most (unset) per system,
-    note number width (number width : Length) DEFAULT note number width (unset),
-    parts list in (columns : Columns) DEFAULT parts list in (unset),
-    part label width (label width : Length) DEFAULT part label width (unset),
-    page margin (margin : Length) DEFAULT page margin (unset),
-    dynamics font size (size : Length) DEFAULT dynamics font size (unset),
-    (merging : Measure merging) DEFAULT (unset),
-    (resting parts : Resting parts) DEFAULT (unset),
-    (dividers : System dividers) DEFAULT (unset),
-    (offset : Directive row offset) DEFAULT (unset),
+    note number width (number width : Length) DEFAULT note number width ⁽unset,
+    parts list in (columns : Columns) DEFAULT parts list in ⁽unset,
+    part label width (label width : Length) DEFAULT part label width ⁽unset,
+    page margin (margin : Length) DEFAULT page margin ⁽unset,
+    dynamics font size (size : Length) DEFAULT dynamics font size ⁽unset,
+    ## Whether measures that are the same in several parts are drawn once.
+    (merging : Merging) duplicate measures across parts
+        DEFAULT (unset) duplicate measures across parts,
+    (resting : Visibility) resting parts DEFAULT (unset) resting parts,
+    (dividers : Visibility) system dividers DEFAULT (unset) system dividers,
+    ## How far the directives above a row move, in points.
+    directive row offset (offset : Offset) DEFAULT directive row offset ⁽unset,
     ## Text the converter from the old syntax kept because it could not read it.
-    could not convert (texts : List of (Text)) DEFAULT could not convert [],
+    could not convert (texts : List of ⁽Text) DEFAULT could not convert [],
 },
-
-DATA Title WITH [unset, title (text : Text)],
-
-DATA Subtitle WITH [unset, subtitle (text : Text)],
-
-DATA Author WITH [unset, author (text : Text)],
 
 ## A length on the page: `12 points`.
 DATA Length WITH [unset, (count : Natural) points],
@@ -996,23 +909,13 @@ DATA Measures WITH [unset, (count : Natural) measures],
 
 DATA Columns WITH [unset, (count : Natural) columns],
 
-## `((merge) duplicate measures across parts)`: whether measures that are
-## the same in several parts are drawn once.
-DATA Measure merging WITH [unset, (merging : Merging) duplicate measures across parts],
+DATA Merging WITH [unset, merge, separate],
 
-DATA Merging WITH [merge, separate],
+## Whether something on the page is drawn: `(hide) resting parts`.
+DATA Visibility WITH [unset, show, hide],
 
-## `((hide) resting parts)`.
-DATA Resting parts WITH [unset, (visibility : Visibility) resting parts],
-
-## `((show) system dividers)`.
-DATA System dividers WITH [unset, (visibility : Visibility) system dividers],
-
-## Whether something on the page is drawn.
-DATA Visibility WITH [show, hide],
-
-## How far the directives above a row move, in points.
-DATA Directive row offset WITH [unset, directive row offset (x : Integer) (y : Integer)],
+## Across and down: `0 by -4`.
+DATA Offset WITH [unset, (x : Integer) by (y : Integer)],
 
 ## How one kind of text looks: `{ font size (32 points), (bold), (serif) }`.
 ## A setting left unset is Poentaro's default for that kind, as Poentaro
@@ -1034,21 +937,18 @@ DATA Directive row offset WITH [unset, directive row offset (x : Integer) (y : I
 ##   running title, lyrics and dynamics; monospace for the notes, chords
 ##   and note dash; sans serif for the rest.
 RECORD Style WITH {
-    font size (size : Length) DEFAULT font size (unset),
-    horizontal padding (horizontal : Length) DEFAULT horizontal padding (unset),
-    vertical padding (vertical : Length) DEFAULT vertical padding (unset),
-    (weight : Font weight) DEFAULT (unset),
-    (slant : Font style) DEFAULT (unset),
-    (underline : Underline) DEFAULT (unset),
-    (family : Font family) DEFAULT (unset),
+    font size (size : Length) DEFAULT font size ⁽unset,
+    horizontal padding (horizontal : Length) DEFAULT horizontal padding ⁽unset,
+    vertical padding (vertical : Length) DEFAULT vertical padding ⁽unset,
+    (weight : Font weight) DEFAULT unset,
+    (slant : Font style) DEFAULT unset,
+    (underline : Visibility) underline DEFAULT (unset) underline,
+    (family : Font family) DEFAULT unset,
 },
 
 DATA Font weight WITH [unset, regular, bold],
 
 DATA Font style WITH [unset, upright, italic],
-
-## `((show) underline)`.
-DATA Underline WITH [unset, (visibility : Visibility) underline],
 
 DATA Font family WITH [unset, serif, sans serif, monospace],
 
@@ -1307,13 +1207,13 @@ DATA Sequence entry WITH [
 ],
 
 ## `"w" line 2`: a part and the number of the line it plays.
-DATA Line choice WITH [part : Text₎ line ⁽line : Natural],
+DATA Line choice WITH [(part : Text) line (line : Natural)],
 
 ## ── constraints ──────────────────────────────────────────────────────────
 
 ## What a score can get wrong, each written as its message.
 DATA Problem WITH [
-    name : Text₎ is not a part,
+    (name : Text) is not a part,
     volume (level : Natural) percent is over (limit : Natural) percent,
     ## `"row height" must not be zero`.
     (setting : Text) must not be zero,
@@ -1325,11 +1225,12 @@ DATA (problems : List of ⁽Problem) are none WITH [obviously : [] are none],
 ## The names that are no part's, each a problem.
 FUNCTION wrong part names in (names : List of ⁽Text) among (parts : List of ⁽Part) : List of (
     Problem
-) = ⁽names₎
-    keeping only (
-        LAMBDA name = not ⁽parts₎ has one where ⁽LAMBDA part = (names of ⁽part) includes ⁽name
-    )₎
-    each turned into ⁽LAMBDA name = (name) is not a part,
+)
+    = ⁽names₎
+        keeping only (
+            LAMBDA name = not ⁽parts₎ has one where ⁽LAMBDA part = (names of ⁽part) includes ⁽name
+        )₎
+        each turned into ⁽LAMBDA name = (name) is not a part,
 
 ## A part's names: its display name, and its abbreviation if it has one.
 FUNCTION names of (part : Part) : List of (Text) = ⁽MATCH part WITH [
@@ -1352,12 +1253,10 @@ FUNCTION parts named by (kind : Part kind) : List of (Text) = ⁽MATCH kind WITH
 ],
 
 FUNCTION part names in (entry : Sequence entry) : List of (Text) = ⁽MATCH entry WITH [
-    WHEN play (label) with lines (lines) without (named) THEN (
-        parts chosen in ⁽lines
-    ) joined with ⁽named,
-    WHEN play (label) with lines (lines) with only (named) THEN (
-        parts chosen in ⁽lines
-    ) joined with ⁽named,
+    WHEN play (label) with lines (lines) without (named)
+        THEN (parts chosen in ⁽lines) joined with ⁽named,
+    WHEN play (label) with lines (lines) with only (named)
+        THEN (parts chosen in ⁽lines) joined with ⁽named,
 ],
 
 FUNCTION part names in (preset : Preset) : List of (Text) = ⁽MATCH preset WITH [
@@ -1372,9 +1271,10 @@ FUNCTION part names in (preset : Preset) : List of (Text) = ⁽MATCH preset WITH
         joined together,
 ],
 
-FUNCTION parts chosen in (lines : List of ⁽Line choice) : List of (Text) = (lines) each as (
-    Text
-) by ⁽LAMBDA line = ⁽MATCH line WITH [WHEN (part) line (number) THEN part],
+FUNCTION parts chosen in (lines : List of ⁽Line choice) : List of (Text)
+    = (lines) each as (Text) by ⁽LAMBDA line = ⁽MATCH line WITH [
+        WHEN (part) line (number) THEN part,
+    ],
 
 FUNCTION part names in all of (parts : List of ⁽Part) : List of (Text) = ⁽parts₎
     each turned into (LAMBDA part = part names in ⁽part)₎
@@ -1389,113 +1289,125 @@ FUNCTION part names in all of (presets : List of ⁽Preset) : List of (Text) = �
     joined together,
 
 ## Each volume over `limit`, a problem.
-FUNCTION volumes over (limit : Natural) percent in (parts : List of ⁽Part) : List of (
-    Problem
-) = ⁽parts₎
-    each as (List of ⁽Problem) by (
-        LAMBDA part = ⁽MATCH part WITH [
-            WHEN (display) (kind) with (options) THEN volumes over (limit) percent among ⁽options,
-            WHEN (display) as (abbreviation) (kind) with (options) THEN volumes over (
-                limit
-            ) percent among ⁽options,
-            WHEN could not convert (text) THEN [],
-        ]
-    )₎
-    joined together,
+FUNCTION volumes over (limit : Natural) percent in (parts : List of ⁽Part) : List of (Problem)
+    = ⁽parts₎
+        each as (List of ⁽Problem) by (
+            LAMBDA part = ⁽MATCH part WITH [
+                WHEN (display) (kind) with (options)
+                    THEN volumes over (limit) percent among ⁽options,
+                WHEN (display) as (abbreviation) (kind) with (options)
+                    THEN volumes over (limit) percent among ⁽options,
+                WHEN could not convert (text) THEN [],
+            ]
+        )₎
+        joined together,
 
-FUNCTION volumes over (limit : Natural) percent among (
-    options : List of ⁽Part option
-) : List of (Problem) = ⁽options₎
-    each as (List of ⁽Problem) by (
-        LAMBDA option = ⁽MATCH option WITH [
-            WHEN volume (level) percent THEN ⁽IF level <= limit THEN [] ELSE [
-                volume (level) percent is over (limit) percent,
-            ],
-            WHEN other THEN [],
-        ]
-    )₎
-    joined together,
+FUNCTION volumes over (limit : Natural) percent among (options : List of ⁽Part option) : List of (
+    Problem
+)
+    = ⁽options₎
+        each as (List of ⁽Problem) by (
+            LAMBDA option = ⁽MATCH option WITH [
+                WHEN volume (level) percent THEN ⁽IF level <= limit THEN [] ELSE [
+                    volume (level) percent is over (limit) percent,
+                ],
+                WHEN other THEN [],
+            ]
+        )₎
+        joined together,
 
 ## ── sizes that aren't zero ──────────────────────────────────────────────
 
 ## The metadata's problems, or a preset's: a zero where a size or a count
 ## must be more.
 FUNCTION problems in (metadata : Metadata) : List of (Problem) = ⁽LET {
-    (title), (subtitle), (author),
-    title style (title style),
-    subtitle style (subtitle style),
-    author style (author style),
-    sequence style (sequence style),
-    part legend style (part legend style),
-    measure number style (measure number style),
-    section label style (section label style),
-    part label style (part label style),
-    page number style (page number style),
-    running title style (running title style),
-    lyrics style (lyrics style),
-    notes style (notes style),
-    chords style (chords style),
-    note dash style (note dash style),
-    dynamics style (dynamics style),
-    row height (height),
+    title ⁽title,
+    subtitle ⁽subtitle,
+    author ⁽author,
+    title style ⁽title style,
+    subtitle style ⁽subtitle style,
+    author style ⁽author style,
+    sequence style ⁽sequence style,
+    part legend style ⁽part legend style,
+    measure number style ⁽measure number style,
+    section label style ⁽section label style,
+    part label style ⁽part label style,
+    page number style ⁽page number style,
+    running title style ⁽running title style,
+    lyrics style ⁽lyrics style,
+    notes style ⁽notes style,
+    chords style ⁽chords style,
+    note dash style ⁽note dash style,
+    dynamics style ⁽dynamics style,
+    row height ⁽height,
     at most (measures) per system,
-    note number width (number width),
-    parts list in (columns),
-    part label width (label width),
-    page margin (margin),
-    dynamics font size (dynamics size),
-    ETC
-} BE metadata IN (
-    [
-        problems of "row height" at (height),
-        problems of "measures per system" at (measures),
-        problems of "parts list columns" at (columns),
-        problems of "dynamics font size" at (dynamics size),
-        problems in (title style),
-        problems in (subtitle style),
-        problems in (author style),
-        problems in (sequence style),
-        problems in (part legend style),
-        problems in (measure number style),
-        problems in (section label style),
-        problems in (part label style),
-        problems in (page number style),
-        problems in (running title style),
-        problems in (lyrics style),
-        problems in (notes style),
-        problems in (chords style),
-        problems in (note dash style),
-        problems in (dynamics style),
-    ] : List of (List of (Problem))
-) joined together,
+    note number width ⁽number width,
+    parts list in ⁽columns,
+    part label width ⁽label width,
+    page margin ⁽margin,
+    dynamics font size ⁽dynamics size,
+    ETC,
+} BE metadata
+    IN (
+        [
+            problems of "row height" at ⁽height,
+            problems of "measures per system" at ⁽measures,
+            problems of "parts list columns" at ⁽columns,
+            problems of "dynamics font size" at ⁽dynamics size,
+            problems in ⁽title style,
+            problems in ⁽subtitle style,
+            problems in ⁽author style,
+            problems in ⁽sequence style,
+            problems in ⁽part legend style,
+            problems in ⁽measure number style,
+            problems in ⁽section label style,
+            problems in ⁽part label style,
+            problems in ⁽page number style,
+            problems in ⁽running title style,
+            problems in ⁽lyrics style,
+            problems in ⁽notes style,
+            problems in ⁽chords style,
+            problems in ⁽note dash style,
+            problems in ⁽dynamics style,
+        ] : List of ⁽List of ⁽Problem
+    ) joined together,
 
-FUNCTION problems in all of the presets (presets : List of (Preset)) : List of (Problem) =
-    ((presets) each as (List of (Problem)) by (LAMBDA preset = ⁽MATCH preset WITH [
-        WHEN preset (name) with (settings) overriding (metadata) THEN problems in (metadata),
-    ])) joined together,
+FUNCTION problems in all of the presets (presets : List of ⁽Preset) : List of (Problem)
+    = (
+        presets₎
+            each as (List of ⁽Problem) by (
+                LAMBDA preset = ⁽MATCH preset WITH [
+                    WHEN preset (name) with (settings) overriding (metadata)
+                        THEN problems in ⁽metadata,
+                ]
+            )
+    ) joined together,
 
 ## A style's problems: a zero font size.
-FUNCTION problems in (style : Style) : List of (Problem) =
-    ⁽LET { font size (size), ETC } BE style IN problems of "font size" at (size),
+FUNCTION problems in (style : Style) : List of (Problem) = ⁽LET { font size ⁽size, ETC } BE style
+    IN problems of "font size" at ⁽size,
 
-FUNCTION problems of (setting : Text) at (length : Length) : List of (Problem) = ⁽MATCH length WITH [
-    WHEN unset THEN [],
-    WHEN (count) points THEN problems of (setting) counting (count),
-],
+FUNCTION problems of (setting : Text) at (length : Length) : List of (Problem)
+    = ⁽MATCH length WITH [
+        WHEN unset THEN [],
+        WHEN (count) points THEN problems of (setting) counting ⁽count,
+    ],
 
-FUNCTION problems of (setting : Text) at (measures : Measures) : List of (Problem) = ⁽MATCH measures WITH [
-    WHEN unset THEN [],
-    WHEN (count) measures THEN problems of (setting) counting (count),
-],
+FUNCTION problems of (setting : Text) at (measures : Measures) : List of (Problem)
+    = ⁽MATCH measures WITH [
+        WHEN unset THEN [],
+        WHEN (count) measures THEN problems of (setting) counting ⁽count,
+    ],
 
-FUNCTION problems of (setting : Text) at (columns : Columns) : List of (Problem) = ⁽MATCH columns WITH [
-    WHEN unset THEN [],
-    WHEN (count) columns THEN problems of (setting) counting (count),
-],
+FUNCTION problems of (setting : Text) at (columns : Columns) : List of (Problem)
+    = ⁽MATCH columns WITH [
+        WHEN unset THEN [],
+        WHEN (count) columns THEN problems of (setting) counting ⁽count,
+    ],
 
 ## None, unless `count` is zero.
-FUNCTION problems of (setting : Text) counting (count : Natural) : List of (Problem) =
-    ⁽IF (count) <= 0 THEN [(setting) must not be zero] ELSE [],
+FUNCTION problems of (setting : Text) counting (count : Natural) : List of (Problem)
+    = ⁽IF count <= 0 THEN [setting₎ must not be zero] ELSE [],
 "#),
 ];
 

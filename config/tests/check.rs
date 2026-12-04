@@ -33,7 +33,7 @@ fn the_smallest_score_needs_nothing() {
 #[test]
 fn a_score_from_poentaro_reads_as_config() {
     let source = r#"{
-        metadata { (title "Example") },
+        metadata { title "Example" },
         parts [
             "Soprano 1" as "S1" (notes),
             "Soprano 2" as "S2" (follow "S1"),
@@ -55,7 +55,7 @@ fn a_left_out_field_takes_its_default() {
     // Metadata all unset; no parts, sequence or presets.
     let written = format!("{value:?}");
     assert!(
-        written.starts_with(r#"Fields([Fields([Global(Global { name: "unset : Title""#),
+        written.starts_with(r#"Fields([Fields([Text(""), Text(""), Text(""), Fields(["#),
         "{written}"
     );
     assert!(
@@ -73,8 +73,8 @@ fn mistakes_are_reported() {
         ),
         // A bare word is a constructor, never text: no Norway problem.
         (
-            r#"{ metadata { (title ⁽Demo) } }"#,
-            "score.anyx:1:22: unknown name `Demo`",
+            r#"{ metadata { title ⁽Demo } }"#,
+            "score.anyx:1:21: unknown name `Demo`",
         ),
         (
             r#"{ metadata { lyrics style { (comic sans) } } }"#,
@@ -218,12 +218,12 @@ fn a_long_list_checks_on_a_small_stack() {
 #[test]
 fn a_wrong_value_is_reported_where_it_is() {
     let source = "{
-  metadata { (title \"Hymn\"), row height \"15\" },
+  metadata { title \"Hymn\", row height \"15\" },
   parts [\"Tenor\" as \"T\" (notes) with [octave \"low\"]],
 }";
     assert_eq!(
         messages(source),
-        [r#"score.anyx:2:41: `"15"` is `Text`, where `Length` is expected"#]
+        [r#"score.anyx:2:39: `"15"` is `Text`, where `Length` is expected"#]
     );
     let source = "{
   parts [\"Tenor\" as \"T\" (notes) with [octave \"low\"]],
@@ -295,15 +295,15 @@ fn a_setting_is_set_once_and_no_size_is_zero() {
         metadata {
             row height (24 points),
             title style { font size (32 points), (bold), (serif) },
-            lyrics style { (upright), ((show) underline), vertical padding (0 points) },
+            lyrics style { (upright), (show) underline, vertical padding (0 points) },
         },
         presets [preset "Big" with [] overriding { row height (30 points) }],
     }"#;
     assert_eq!(messages(fine), Vec::<String>::new());
     for twice in [
-        r#"{ metadata { (title "A"), (title "B") } }"#,
+        r#"{ metadata { title "A", title "B" } }"#,
         r#"{ metadata { title style { (bold), (regular) } } }"#,
-        r#"{ metadata { ((hide) resting parts), ((show) resting parts) } }"#,
+        r#"{ metadata { (hide) resting parts, (show) resting parts } }"#,
     ] {
         assert!(!messages(twice).is_empty(), "{twice}");
     }

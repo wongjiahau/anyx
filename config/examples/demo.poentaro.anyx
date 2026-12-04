@@ -1,10 +1,10 @@
 ## A small choir score, with each kind of section the schema allows.
 {
   metadata {
-    (title "Demo"),
-    (author "Author"),
+    title "Demo",
+    author "Author",
     at most (6 measures) per system,
-    ((hide) system dividers),
+    (hide) system dividers,
     title style { font size (32 points), (bold) },
     lyrics style { font size (18 points), (sans serif) },
   },
@@ -20,7 +20,7 @@
   ],
   presets [
     preset "Alto practice" with [visible parts ["A", "w"], soloed parts ["A"], notation ⁽guitar]
-      overriding { ((show) resting parts) },
+      overriding { (show) resting parts },
   ],
   score """
     bpm=120 key=C4 time=4/4 label="Verse"

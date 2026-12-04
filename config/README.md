@@ -75,23 +75,23 @@ What a `.poentaro` file changes to become this config:
 | `.poentaro` | anyx config |
 |---|---|
 | `metadata { … }, parts [ … ], score """…"""` | one record: `{ metadata { … }, parts [ … ], score """…""" }` |
-| `metadata { title "X" }`, `lyrics style { … }` | records: `metadata { (title "X") }`, `lyrics style { … }` |
+| `metadata { title "X" }`, `lyrics style { … }` | records: `metadata { title "X" }`, `lyrics style { … }` |
 | `"Soprano 1" [S1]: notes { volume 80 % }` | `"Soprano 1" as "S1" (notes) with [volume 80 percent]` |
 | `follow [S1]`, `lyrics [S1, S2]` | `follow "S1"`, `lyrics ["S1", "S2"]` |
 | `sound 41`, `sound chimera soprano` | `sound (violin)`, `sound (chimera soprano)` |
 | `title = { font_size: 32, bold: yes, font_family: serif }` | `title style { font size (32 points), (bold), (serif) }` |
 | `row_height = 15`, `part_label_width_pt = 85` | `row height (15 points)`, `part label width (85 points)` |
 | `range C3 to G4` | `range from "C3" to "G4"` |
-| `directive row offset (0, -4)` | `directive row offset 0 -4` |
-| `preset "P" { visible parts [A], hide resting parts no }` | `presets [preset "P" with [visible parts ["A"]] overriding { ((show) resting parts) }]` |
+| `directive row offset (0, -4)` | `directive row offset (0 by -4)` |
+| `preset "P" { visible parts [A], hide resting parts no }` | `presets [preset "P" with [visible parts ["A"]] overriding { (show) resting parts }]` |
 | `hide system dividers yes`, `merge duplicate measures across parts no` | `(hide) system dividers`, `(separate) duplicate measures across parts` |
 | `Verse WITH [w] 2 ONLY [S]` | `play "Verse" with lines ["w" line 2] with only ["S"]` |
 
 Abbreviations, labels and instruments become text, as open sets of values.
 Metadata and each style are records. Every setting's type has an `unset`
 value, its field's default, so a preset's `overriding { … }` changes only
-the settings it names. A record sets each setting once, so `(title "A"),
-(title "B")` is reported; the schema's constraints report a zero row height
+the settings it names. A record sets each setting once, so `title "A",
+title "B"` is reported; the schema's constraints report a zero row height
 or font size.
 
 ## Constraints
