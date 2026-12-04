@@ -171,8 +171,8 @@ pub enum MetadataSetting {
     },
     #[serde(rename = "row height")]
     RowHeight {
-        #[serde(rename = "pixels")]
-        pixels: u64,
+        #[serde(rename = "height")]
+        height: Points,
     },
     #[serde(rename = "max measures per system")]
     MaxMeasuresPerSystem {
@@ -181,28 +181,28 @@ pub enum MetadataSetting {
     },
     #[serde(rename = "note number width")]
     NoteNumberWidth {
-        #[serde(rename = "pixels")]
-        pixels: u64,
+        #[serde(rename = "width")]
+        width: Points,
     },
     #[serde(rename = "parts list columns")]
     PartsListColumns {
         #[serde(rename = "columns")]
         columns: u64,
     },
-    #[serde(rename = "part label width pt")]
-    PartLabelWidthPt {
-        #[serde(rename = "points")]
-        points: u64,
+    #[serde(rename = "part label width")]
+    PartLabelWidth {
+        #[serde(rename = "width")]
+        width: Points,
     },
-    #[serde(rename = "page margin pt")]
-    PageMarginPt {
-        #[serde(rename = "points")]
-        points: u64,
+    #[serde(rename = "page margin")]
+    PageMargin {
+        #[serde(rename = "margin")]
+        margin: Points,
     },
     #[serde(rename = "dynamics font size")]
     DynamicsFontSize {
         #[serde(rename = "size")]
-        size: u64,
+        size: Points,
     },
     #[serde(rename = "merge duplicate measures across parts yes")]
     MergeDuplicateMeasuresAcrossPartsYes,
@@ -237,36 +237,55 @@ pub enum StyleSetting {
     #[serde(rename = "font size")]
     FontSize {
         #[serde(rename = "size")]
-        size: u64,
+        size: Points,
     },
-    #[serde(rename = "horizontal padding pt")]
-    HorizontalPaddingPt {
-        #[serde(rename = "points")]
-        points: u64,
+    #[serde(rename = "horizontal padding")]
+    HorizontalPadding {
+        #[serde(rename = "padding")]
+        padding: Points,
     },
-    #[serde(rename = "vertical padding pt")]
-    VerticalPaddingPt {
-        #[serde(rename = "points")]
-        points: u64,
+    #[serde(rename = "vertical padding")]
+    VerticalPadding {
+        #[serde(rename = "padding")]
+        padding: Points,
     },
-    #[serde(rename = "bold yes")]
-    BoldYes,
-    #[serde(rename = "bold no")]
-    BoldNo,
-    #[serde(rename = "italic yes")]
-    ItalicYes,
-    #[serde(rename = "italic no")]
-    ItalicNo,
-    #[serde(rename = "underline yes")]
-    UnderlineYes,
-    #[serde(rename = "underline no")]
-    UnderlineNo,
-    #[serde(rename = "font family serif")]
-    FontFamilySerif,
-    #[serde(rename = "font family sans serif")]
-    FontFamilySansSerif,
-    #[serde(rename = "font family monospace")]
-    FontFamilyMonospace,
+    #[serde(rename = "bold")]
+    Bold,
+    #[serde(rename = "not bold")]
+    NotBold,
+    #[serde(rename = "italic")]
+    Italic,
+    #[serde(rename = "not italic")]
+    NotItalic,
+    #[serde(rename = "underlined")]
+    Underlined,
+    #[serde(rename = "not underlined")]
+    NotUnderlined,
+    #[serde(rename = "font family")]
+    FontFamily {
+        #[serde(rename = "family")]
+        family: FontFamily,
+    },
+}
+
+/// `Font family`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum FontFamily {
+    #[serde(rename = "serif")]
+    Serif,
+    #[serde(rename = "sans serif")]
+    SansSerif,
+    #[serde(rename = "monospace")]
+    Monospace,
+}
+
+/// `Points`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename = "points")]
+pub struct Points {
+    #[serde(rename = "count")]
+    pub count: u64,
 }
 
 /// `Preset`.
@@ -823,7 +842,8 @@ const FILES: &[(&str, &str)] = &[
 ## in a raw string. It keeps the grammar's spelling where the core allows:
 ## settings a score may leave out, which are all of the metadata, a part's
 ## options and a style's, are lists of constructors, so a preset can hold
-## the same settings to override.
+## the same settings to override. What a list can't say, `checked` does:
+## no setting is set twice, and no size or count is zero.
 
 ROOT Score,
 
@@ -839,12 +859,15 @@ RECORD Score WITH {
     ## the score has no problems: every part it names is one of its parts, and
     ## no volume is over 100 percent. Each problem left is reported.
     checked : (
-        (
+        ([
             wrong part names in (
                 (part names in all of ⁽parts) joined with (part names in all of ⁽sequence)₎
                     joined with ⁽part names in all of ⁽presets
-            ) among ⁽parts
-        ) joined with ⁽volumes over 100 percent in ⁽parts
+            ) among ⁽parts,
+            volumes over 100 percent in ⁽parts,
+            problems in all of ⁽metadata,
+            problems in all of the presets ⁽presets,
+        ] : List of (List of (Problem))) joined together
     ) are none₎
         DEFAULT obviously,
 },
@@ -870,13 +893,15 @@ DATA Metadata setting WITH [
     chords style ⁽style : List of ⁽Style setting,
     note dash style ⁽style : List of ⁽Style setting,
     dynamics style ⁽style : List of ⁽Style setting,
-    row height ⁽pixels : Natural,
-    max measures per system ⁽measures : Natural,
-    note number width ⁽pixels : Natural,
-    parts list columns ⁽columns : Natural,
-    part label width pt ⁽points : Natural,
-    page margin pt ⁽points : Natural,
-    dynamics font size ⁽size : Natural,
+    ## The height of a row. A font size a style leaves out is worked out
+    ## from it.
+    row height (height : Points),
+    max measures per system (measures : Natural),
+    note number width (width : Points),
+    parts list columns (columns : Natural),
+    part label width (width : Points),
+    page margin (margin : Points),
+    dynamics font size (size : Points),
     merge duplicate measures across parts yes,
     merge duplicate measures across parts no,
     hide resting parts yes,
@@ -888,20 +913,40 @@ DATA Metadata setting WITH [
     could not convert ⁽text : Text,
 ],
 
+## How one kind of text looks: `title style [font size (32 points), bold]`.
+## Each setting is set at most once, and one left out is Poentaro's default
+## for that kind, as Poentaro works it out (`src/grouper`, 2026-12-04):
+##
+## - font size: 150 percent of the row height for the title, 80 for the
+##   subtitle, 60 for the author, part legend, page number, running title
+##   and lyrics, and 55 for dynamics; 12 points for the sequence, section
+##   label and part label, and 10 for measure numbers; the notes and chords
+##   as big as the lyrics, and the note dash as big as the notes.
+## - padding: 4 points above and below the title, subtitle, author and
+##   part legend; 4 points beside the lyrics, notes, chords and note dash,
+##   and 12 above and below the lyrics; none elsewhere.
+## - bold and italic: the section label and dynamics; italic: the subtitle
+##   and running title; underlined: none.
+## - font family: serif for the title, subtitle, author, part legend,
+##   running title, lyrics and dynamics; monospace for the notes, chords
+##   and note dash; sans serif for the rest.
 DATA Style setting WITH [
-    font size ⁽size : Natural,
-    horizontal padding pt ⁽points : Natural,
-    vertical padding pt ⁽points : Natural,
-    bold yes,
-    bold no,
-    italic yes,
-    italic no,
-    underline yes,
-    underline no,
-    font family serif,
-    font family sans serif,
-    font family monospace,
+    font size (size : Points),
+    horizontal padding (padding : Points),
+    vertical padding (padding : Points),
+    bold,
+    not bold,
+    italic,
+    not italic,
+    underlined,
+    not underlined,
+    font family (family : Font family),
 ],
+
+DATA Font family WITH [serif, sans serif, monospace],
+
+## A length on the page: `12 points`.
+DATA Points WITH [(count : Natural) points],
 
 ## ── presets ──────────────────────────────────────────────────────────────
 
@@ -1166,6 +1211,10 @@ DATA Line choice WITH [part : Text₎ line ⁽line : Natural],
 DATA Problem WITH [
     name : Text₎ is not a part,
     volume (level : Natural) percent is over (limit : Natural) percent,
+    ## `"bold" is set more than once in "title style"`.
+    (setting : Text) is set more than once in (place : Text),
+    ## `"row height" must not be zero`.
+    (setting : Text) must not be zero,
 ],
 
 ## No problems: `obviously` fits only an empty list of them.
@@ -1264,6 +1313,127 @@ FUNCTION volumes over (limit : Natural) percent among (
         ]
     )₎
     joined together,
+
+## ── settings set once, and sizes that aren't zero ────────────────────────
+
+## Each name in `names` that a later one repeats, once.
+FUNCTION names repeated in (names : List of (Text)) : List of (Text) = ⁽MATCH names WITH [
+    WHEN empty list of (item) THEN [],
+    WHEN list of (item) starting (first) then (rest) THEN ⁽LET (later) BE (names repeated in (rest)) IN ⁽IF
+        ((rest) includes (first)) and (not ((later) includes (first)))
+        THEN (([first] : List of (Text)) joined with (later))
+        ELSE later,
+],
+
+## The problems in a score's metadata, or a preset's: a setting set more
+## than once, and each setting's own.
+FUNCTION problems in all of (metadata : List of (Metadata setting)) : List of (Problem) = ⁽(
+    (names repeated in (((metadata) each as (List of (Text)) by (LAMBDA setting = names set by (setting))) joined together))
+        each turned into (LAMBDA name = (name) is set more than once in "metadata")
+) joined with (((metadata) each as (List of (Problem)) by (LAMBDA setting = problems in (setting))) joined together),
+
+FUNCTION problems in all of the presets (presets : List of (Preset)) : List of (Problem) =
+    ((presets) each as (List of (Problem)) by (LAMBDA preset = ⁽MATCH preset WITH [
+        WHEN preset (name) with (settings) overriding (metadata) THEN problems in all of (metadata),
+    ])) joined together,
+
+## The setting a metadata setting sets, by its name: none for text the
+## converter kept.
+FUNCTION names set by (setting : Metadata setting) : List of (Text) = ⁽MATCH setting WITH [
+    WHEN title (text) THEN ["title"],
+    WHEN subtitle (text) THEN ["subtitle"],
+    WHEN author (text) THEN ["author"],
+    WHEN title style (style) THEN ["title style"],
+    WHEN subtitle style (style) THEN ["subtitle style"],
+    WHEN author style (style) THEN ["author style"],
+    WHEN sequence style (style) THEN ["sequence style"],
+    WHEN part legend style (style) THEN ["part legend style"],
+    WHEN measure number style (style) THEN ["measure number style"],
+    WHEN section label style (style) THEN ["section label style"],
+    WHEN part label style (style) THEN ["part label style"],
+    WHEN page number style (style) THEN ["page number style"],
+    WHEN running title style (style) THEN ["running title style"],
+    WHEN lyrics style (style) THEN ["lyrics style"],
+    WHEN notes style (style) THEN ["notes style"],
+    WHEN chords style (style) THEN ["chords style"],
+    WHEN note dash style (style) THEN ["note dash style"],
+    WHEN dynamics style (style) THEN ["dynamics style"],
+    WHEN row height (height) THEN ["row height"],
+    WHEN max measures per system (measures) THEN ["max measures per system"],
+    WHEN note number width (width) THEN ["note number width"],
+    WHEN parts list columns (columns) THEN ["parts list columns"],
+    WHEN part label width (width) THEN ["part label width"],
+    WHEN page margin (margin) THEN ["page margin"],
+    WHEN dynamics font size (size) THEN ["dynamics font size"],
+    WHEN merge duplicate measures across parts yes THEN ["merge duplicate measures across parts"],
+    WHEN merge duplicate measures across parts no THEN ["merge duplicate measures across parts"],
+    WHEN hide resting parts yes THEN ["hide resting parts"],
+    WHEN hide resting parts no THEN ["hide resting parts"],
+    WHEN hide system dividers yes THEN ["hide system dividers"],
+    WHEN hide system dividers no THEN ["hide system dividers"],
+    WHEN directive row offset (x) (y) THEN ["directive row offset"],
+    WHEN could not convert (text) THEN [],
+],
+
+## A metadata setting's own problems: a zero where a size or a count must
+## be more, and a style's.
+FUNCTION problems in (setting : Metadata setting) : List of (Problem) = ⁽MATCH setting WITH [
+    WHEN row height ((count) points) THEN problems of "row height" set to (count),
+    WHEN max measures per system (measures) THEN problems of "max measures per system" set to (measures),
+    WHEN parts list columns (columns) THEN problems of "parts list columns" set to (columns),
+    WHEN dynamics font size ((count) points) THEN problems of "dynamics font size" set to (count),
+    WHEN other THEN problems in (style of (other)) as (names set by (other)),
+],
+
+## The style a metadata setting sets, or none.
+FUNCTION style of (setting : Metadata setting) : List of (Style setting) = ⁽MATCH setting WITH [
+    WHEN title style (style) THEN style,
+    WHEN subtitle style (style) THEN style,
+    WHEN author style (style) THEN style,
+    WHEN sequence style (style) THEN style,
+    WHEN part legend style (style) THEN style,
+    WHEN measure number style (style) THEN style,
+    WHEN section label style (style) THEN style,
+    WHEN part label style (style) THEN style,
+    WHEN page number style (style) THEN style,
+    WHEN running title style (style) THEN style,
+    WHEN lyrics style (style) THEN style,
+    WHEN notes style (style) THEN style,
+    WHEN chords style (style) THEN style,
+    WHEN note dash style (style) THEN style,
+    WHEN dynamics style (style) THEN style,
+    WHEN other THEN [],
+],
+
+## A style's problems, named by `places`, the style's name: a setting set
+## more than once, and a zero font size.
+FUNCTION problems in (style : List of (Style setting)) as (places : List of (Text)) : List of (Problem) =
+    ((places) each as (List of (Problem)) by (LAMBDA place = ⁽(
+        (names repeated in ((style) each turned into (LAMBDA setting = setting set by (setting))))
+            each turned into (LAMBDA name = (name) is set more than once in (place))
+    ) joined with (((style) each as (List of (Problem)) by (LAMBDA setting = ⁽MATCH setting WITH [
+        WHEN font size ((count) points) THEN problems of "font size" set to (count),
+        WHEN other THEN [],
+    ])) joined together))) joined together,
+
+## The setting a style setting sets: `bold` and `not bold` both set
+## "bold".
+FUNCTION setting set by (setting : Style setting) : Text = ⁽MATCH setting WITH [
+    WHEN font size (size) THEN "font size",
+    WHEN horizontal padding (padding) THEN "horizontal padding",
+    WHEN vertical padding (padding) THEN "vertical padding",
+    WHEN bold THEN "bold",
+    WHEN not bold THEN "bold",
+    WHEN italic THEN "italic",
+    WHEN not italic THEN "italic",
+    WHEN underlined THEN "underlined",
+    WHEN not underlined THEN "underlined",
+    WHEN font family (family) THEN "font family",
+],
+
+## None, unless `number` is zero.
+FUNCTION problems of (setting : Text) set to (number : Natural) : List of (Problem) =
+    ⁽IF (number) <= 0 THEN [(setting) must not be zero] ELSE [],
 "#),
 ];
 

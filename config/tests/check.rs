@@ -73,8 +73,8 @@ fn mistakes_are_reported() {
             "score.anyx:1:20: unknown name `Demo`",
         ),
         (
-            r#"{ metadata [lyrics style [font family comic sans]] }"#,
-            "score.anyx:1:27: unknown name `font family comic sans`",
+            r#"{ metadata [lyrics style [font family (comic sans)]] }"#,
+            "score.anyx:1:40: unknown name `comic sans`",
         ),
         (
             r#"{ parts ["Melody" (notes) with [volume -5 percent]] }"#,
@@ -219,7 +219,7 @@ fn a_wrong_value_is_reported_where_it_is() {
 }";
     assert_eq!(
         messages(source),
-        [r#"score.anyx:2:38: `"15"` is `Text`, where `Natural` is expected"#]
+        [r#"score.anyx:2:38: `"15"` is `Text`, where `Points` is expected"#]
     );
     let source = "{
   parts [\"Tenor\" as \"T\" (notes) with [octave \"low\"]],
@@ -281,4 +281,51 @@ fn a_sequence_entry_leaves_out_what_it_does_not_need() {
         ))
         .is_empty()
     );
+}
+
+/// A setting is set at most once, in the metadata, in a preset's and in
+/// each style, and no size or count is zero.
+#[test]
+fn a_setting_is_set_once_and_no_size_is_zero() {
+    let fine = r#"{ metadata [
+        row height (24 points),
+        title style [font size (32 points), bold, font family (serif)],
+        lyrics style [not italic, vertical padding (0 points)],
+    ] }"#;
+    assert_eq!(messages(fine), Vec::<String>::new());
+    let at = |message: &str| format!("score.anyx:1:1: {message}");
+    let wrong = [
+        (
+            r#"{ metadata [title "A", title "B"] }"#,
+            vec![at(r#""title" is set more than once in "metadata""#)],
+        ),
+        (
+            r#"{ metadata [title style [bold, not bold, italic]] }"#,
+            vec![at(r#""bold" is set more than once in "title style""#)],
+        ),
+        (
+            r#"{ metadata [hide resting parts yes, hide resting parts no] }"#,
+            vec![at(
+                r#""hide resting parts" is set more than once in "metadata""#,
+            )],
+        ),
+        (
+            r#"{ presets [preset "Big" with [] overriding [row height (30 points), row height (32 points)]] }"#,
+            vec![at(r#""row height" is set more than once in "metadata""#)],
+        ),
+        (
+            r#"{ metadata [row height (0 points), lyrics style [font size (0 points)]] }"#,
+            vec![
+                at(r#""row height" must not be zero"#),
+                at(r#""font size" must not be zero"#),
+            ],
+        ),
+        (
+            r#"{ metadata [max measures per system 0] }"#,
+            vec![at(r#""max measures per system" must not be zero"#)],
+        ),
+    ];
+    for (source, expected) in wrong {
+        assert_eq!(messages(source), expected, "{source}");
+    }
 }
