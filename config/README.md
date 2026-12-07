@@ -16,7 +16,7 @@ ROOT Server,
 
 RECORD Server WITH {
   listens on (port : Natural),
-  (restarts : Restart policy) DEFAULT always restart,
+  (restarts : Restart policy = always restart),
 },
 
 DATA Restart policy WITH [always restart, never restart, restart unless stopped],
@@ -31,7 +31,7 @@ DATA Restart policy WITH [always restart, never restart, restart unless stopped]
 It holds values only: literals (`"text"`, `8080`, `-1`), lists `[ ]`,
 records `{ }`, and the schema's constructors. It calls no function, not even
 one the schema declares, so a file means what it says, and reading it never
-runs anything. A field left out takes its `DEFAULT`, which the schema
+runs anything. A field left out takes its default, which the schema
 computes.
 
 A bare word is a constructor, never text: `master` is not `"master"`, so
@@ -105,9 +105,9 @@ DATA Problem WITH [(name : Text) is not a part],
 DATA (problems : List of (Problem)) are none WITH [obviously : ([]) are none],
 
 RECORD Score WITH {
-  parts (parts : List of (Part)) DEFAULT parts [],
-  sequence (sequence : List of (Sequence entry)) DEFAULT sequence [],
-  (checked : (wrong part names in (sequence) among (parts)) are none) DEFAULT obviously,
+  parts (parts : List of (Part) = []),
+  sequence (sequence : List of (Sequence entry) = []),
+  (checked : (wrong part names in (sequence) among (parts)) are none = obviously),
 },
 ```
 

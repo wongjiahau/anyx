@@ -93,7 +93,7 @@ pub struct RecordPatternLayout {
 pub enum RecordSlot {
     /// The `value`th value of the `entry`th entry as written.
     Entry { entry: usize, value: usize },
-    /// The field's `DEFAULT`, in scope of the slots before its field only.
+    /// The field's defaults, in scope of the slots before its field only.
     Default(Term),
 }
 

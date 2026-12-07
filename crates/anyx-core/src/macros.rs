@@ -113,14 +113,11 @@ fn unquoted(expression: &Expression) -> Vec<&parser::Binder> {
             Expression::Get { action, .. } => pending.push(action),
             Expression::RecordType { fields, .. } => {
                 for field in &fields.value {
-                    pending.extend(
-                        crate::lowering::field_parts(field)
-                            .1
-                            .into_iter()
-                            .map(|slot| &*slot.r#type),
-                    );
-                    if let parser::Field::Defaulted { entry, .. } = field {
-                        pending.push(entry);
+                    for slot in crate::lowering::field_parts(field).1 {
+                        pending.push(&slot.r#type);
+                        if let Some(default) = &slot.default {
+                            pending.push(&default.value);
+                        }
                     }
                 }
             }

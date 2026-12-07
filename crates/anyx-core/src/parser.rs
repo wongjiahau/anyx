@@ -68,16 +68,6 @@ pub struct Record {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Field {
-    Defaulted {
-        field_shape: FieldShape,
-        entry: Expression,
-        span: Span,
-    },
-    FieldShape(FieldShape),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum FieldShape {
     Documented {
         doc: Spanned<StringLiteral>,
         field: Spanned<Parameter>,
@@ -222,6 +212,13 @@ pub struct HeadArgumentOptionalPartItem {
 pub struct Parameter {
     pub binder: Binder,
     pub r#type: Box<Expression>,
+    pub default: Option<ParameterDefault>,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ParameterDefault {
+    pub value: Box<Expression>,
     pub span: Span,
 }
 
@@ -351,18 +348,9 @@ impl Declaration {
 impl Field {
     pub fn span(&self) -> Span {
         match self {
-            Field::Defaulted { span, .. } => *span,
-            Field::FieldShape(value) => value.span(),
-        }
-    }
-}
-
-impl FieldShape {
-    pub fn span(&self) -> Span {
-        match self {
-            FieldShape::Documented { span, .. } => *span,
-            FieldShape::Unnamed(value) => value.span,
-            FieldShape::Named(value) => value.span(),
+            Field::Documented { span, .. } => *span,
+            Field::Unnamed(value) => value.span,
+            Field::Named(value) => value.span(),
         }
     }
 }
@@ -513,26 +501,12 @@ impl support::Errors for Record {
 impl support::Errors for Field {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
         match self {
-            Field::Defaulted {
-                field_shape, entry, ..
-            } => {
-                support::Errors::errors(field_shape, found);
-                support::Errors::errors(entry, found);
-            }
-            Field::FieldShape(value) => support::Errors::errors(value, found),
-        }
-    }
-}
-
-impl support::Errors for FieldShape {
-    fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
-        match self {
-            FieldShape::Documented { doc, field, .. } => {
+            Field::Documented { doc, field, .. } => {
                 support::Errors::errors(doc, found);
                 support::Errors::errors(field, found);
             }
-            FieldShape::Unnamed(value) => support::Errors::errors(value, found),
-            FieldShape::Named(value) => support::Errors::errors(value, found),
+            Field::Unnamed(value) => support::Errors::errors(value, found),
+            Field::Named(value) => support::Errors::errors(value, found),
         }
     }
 }
@@ -688,6 +662,13 @@ impl support::Errors for Parameter {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
         support::Errors::errors(&self.binder, found);
         support::Errors::errors(&self.r#type, found);
+        support::Errors::errors(&self.default, found);
+    }
+}
+
+impl support::Errors for ParameterDefault {
+    fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
+        support::Errors::errors(&self.value, found);
     }
 }
 
@@ -916,44 +897,26 @@ fn decode_record_fields(node: &Node) -> Result<Spanned<Vec<Field>>, DecodeError>
 }
 
 pub fn decode_field(node: &Node) -> Result<Field, DecodeError> {
-    decode_field_defaulted(node)
-        .or_else(|error| error.or(decode_field_shape(node).map(Field::FieldShape)))
+    decode_field_documented(node)
+        .or_else(|error| error.or(decode_field_unnamed(node).map(Field::Unnamed)))
+        .or_else(|error| error.or(decode_head(node).map(Field::Named)))
 }
 
-fn decode_field_defaulted(node: &Node) -> Result<Field, DecodeError> {
-    let mut parts = support::call(node, "the call `_ DEFAULT _`")?;
-    let decoded = Field::Defaulted {
-        field_shape: parts.one(decode_field_shape, "a field shape")?,
-        entry: parts
-            .word("DEFAULT")?
-            .one(decode_expression, "an expression")?,
-        span: node.span,
-    };
-    parts.finish()?;
-    Ok(decoded)
-}
-
-pub fn decode_field_shape(node: &Node) -> Result<FieldShape, DecodeError> {
-    decode_field_shape_documented(node)
-        .or_else(|error| error.or(decode_field_shape_unnamed(node).map(FieldShape::Unnamed)))
-        .or_else(|error| error.or(decode_head(node).map(FieldShape::Named)))
-}
-
-fn decode_field_shape_documented(node: &Node) -> Result<FieldShape, DecodeError> {
+fn decode_field_documented(node: &Node) -> Result<Field, DecodeError> {
     let mut parts = support::call(node, "the call `_ _`")?;
-    let decoded = FieldShape::Documented {
+    let decoded = Field::Documented {
         doc: parts.one(
             |node| support::line_string(node, |_| true, "a `#` line string"),
             "a `#` line string",
         )?,
-        field: parts.one(decode_field_shape_documented_field, "`(...)`")?,
+        field: parts.one(decode_field_documented_field, "`(...)`")?,
         span: node.span,
     };
     parts.finish()?;
     Ok(decoded)
 }
 
-fn decode_field_shape_documented_field(node: &Node) -> Result<Spanned<Parameter>, DecodeError> {
+fn decode_field_documented_field(node: &Node) -> Result<Spanned<Parameter>, DecodeError> {
     let mut elements = support::parenthesis(node)?;
     let value = elements.one(decode_parameter, "a parameter")?;
     elements.finish()?;
@@ -963,7 +926,7 @@ fn decode_field_shape_documented_field(node: &Node) -> Result<Spanned<Parameter>
     })
 }
 
-fn decode_field_shape_unnamed(node: &Node) -> Result<Spanned<Parameter>, DecodeError> {
+fn decode_field_unnamed(node: &Node) -> Result<Spanned<Parameter>, DecodeError> {
     let mut elements = support::parenthesis(node)?;
     let value = elements.one(decode_parameter, "a parameter")?;
     elements.finish()?;
@@ -1276,6 +1239,24 @@ pub fn decode_parameter(node: &Node) -> Result<Parameter, DecodeError> {
             |node| decode_expression(node).map(Box::new),
             "an expression",
         )?,
+        default: if parts
+            .choose(&["="], false, true, &["the word `=`"])?
+            .is_some()
+        {
+            Some({
+                let start = parts.position();
+                let found_value = parts.word("=")?.one(
+                    |node| decode_expression(node).map(Box::new),
+                    "an expression",
+                )?;
+                ParameterDefault {
+                    value: found_value,
+                    span: parts.span_since(start),
+                }
+            })
+        } else {
+            None
+        },
         span: node.span,
     };
     parts.finish()?;
@@ -1681,10 +1662,6 @@ pub const LAYOUT: &[support::LayoutRule] = &[
     support::LayoutRule {
         words: &["RECORD", "WITH"],
         break_before: &["WITH"],
-    },
-    support::LayoutRule {
-        words: &["DEFAULT"],
-        break_before: &["DEFAULT"],
     },
     support::LayoutRule {
         words: &[":", "="],

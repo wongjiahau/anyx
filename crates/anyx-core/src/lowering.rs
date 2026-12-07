@@ -50,7 +50,7 @@ pub enum Declaration {
     ServerData {
         signature: Signature,
     },
-    /// One slot of a record field's `DEFAULT`, checked as a function without
+    /// The default of one slot of a record field, checked as a function without
     /// parameters and called where a `{ }` value leaves the field out.
     Default {
         signature: Signature,
@@ -206,8 +206,8 @@ pub enum Pattern {
 }
 
 /// A field of `RECORD { ... }`: its name, `between _ and _`, or `_` for one
-/// written as its value alone; a parameter for each slot; and a `DEFAULT`'s
-/// values.
+/// written as its value alone; a parameter for each slot; and each slot's
+/// default.
 #[derive(Debug, PartialEq)]
 pub struct RecordTypeField {
     pub name: String,
@@ -394,12 +394,10 @@ impl<'source> Resolver<'source> {
             }
             parser::Declaration::Record(record) => {
                 for field in &record.fields.value {
-                    let (parser::Field::Defaulted { field_shape, .. }
-                    | parser::Field::FieldShape(field_shape)) = field;
-                    let doc = match field_shape {
-                        parser::FieldShape::Documented { doc, .. } => Some(doc),
-                        parser::FieldShape::Unnamed(_) => None,
-                        parser::FieldShape::Named(head) => {
+                    let doc = match field {
+                        parser::Field::Documented { doc, .. } => Some(doc),
+                        parser::Field::Unnamed(_) => None,
+                        parser::Field::Named(head) => {
                             if let Some(span) = misplaced_doc(head, true) {
                                 return Err(misplaced(span));
                             }
@@ -812,15 +810,10 @@ pub fn default_name(declaration: &str, binder: &str) -> String {
 pub(crate) fn field_parts(
     field: &parser::Field,
 ) -> (Option<HeadName<'_>>, Vec<&parser::Parameter>, Span) {
-    let shape = match field {
-        parser::Field::Defaulted { field_shape, .. } | parser::Field::FieldShape(field_shape) => {
-            field_shape
-        }
-    };
-    match shape {
-        parser::FieldShape::Documented { field, span, .. } => (None, vec![&field.value], *span),
-        parser::FieldShape::Unnamed(field) => (None, vec![&field.value], field.span),
-        parser::FieldShape::Named(head) => {
+    match field {
+        parser::Field::Documented { field, span, .. } => (None, vec![&field.value], *span),
+        parser::Field::Unnamed(field) => (None, vec![&field.value], field.span),
+        parser::Field::Named(head) => {
             let (name, parameters) = head_parts(head);
             (Some(name), parameters, head.span())
         }
@@ -1371,6 +1364,21 @@ impl<'source> Resolver<'source> {
         parameter: &'source parser::Parameter,
         scope_start: usize,
     ) -> Result<Parameter, LoweringError> {
+        if let Some(default) = &parameter.default {
+            return Err(LoweringError {
+                span: default.span,
+                message: "only a record field's slot has a default".to_owned(),
+            });
+        }
+        self.slot(parameter, scope_start)
+    }
+
+    /// A parameter, or a field's slot, whose default its field lowers.
+    fn slot(
+        &mut self,
+        parameter: &'source parser::Parameter,
+        scope_start: usize,
+    ) -> Result<Parameter, LoweringError> {
         let annotation = Box::new(self.without_lifts(|this| this.term(&parameter.r#type))?);
         let name = &parameter.binder.name;
         let binding = self.named_binding(&name.value, name.span, scope_start)?;
@@ -1808,7 +1816,7 @@ impl<'source> Resolver<'source> {
     }
 
     /// `RECORD { ... }`: each field's slots are in scope of the fields
-    /// after it, and its `DEFAULT` in scope of the fields before it.
+    /// after it, and its defaults in scope of the fields before it.
     fn record_type(&mut self, fields: &'source [parser::Field]) -> Result<Term, LoweringError> {
         let scope_start = self.locals.len();
         let mut lowered: Vec<RecordTypeField> = Vec::new();
@@ -1825,49 +1833,43 @@ impl<'source> Resolver<'source> {
                     ),
                 });
             }
-            let (parser::Field::Defaulted { field_shape, .. }
-            | parser::Field::FieldShape(field_shape)) = field;
-            if let parser::FieldShape::Named(head) = field_shape
+            if let parser::Field::Named(head) = field
                 && let Some(part) = optional_parts(head).first()
             {
                 return Err(LoweringError {
                     span: part.span,
-                    message: "a field has no optional parts: give it a `DEFAULT`".to_owned(),
+                    message: "a field has no optional parts: give its slots defaults".to_owned(),
                 });
             }
-            let default = match field {
-                parser::Field::Defaulted { entry, .. } => {
-                    let values: Vec<&parser::Expression> = match &field_name {
-                        None => vec![entry],
-                        Some(field_name) => match entry {
-                            parser::Expression::Call {
-                                name: entry_name,
-                                arguments,
-                                ..
-                            } if entry_name.text == field_name.text => arguments.iter().collect(),
-                            _ => {
-                                return Err(LoweringError {
-                                    span: entry.span(),
-                                    message: format!(
-                                        "a `DEFAULT` is the field as written: `{}` with a value in each slot",
-                                        field_name.text
-                                    ),
-                                });
-                            }
-                        },
-                    };
-                    Some(
-                        values
-                            .into_iter()
-                            .map(|value| self.term(value))
-                            .collect::<Result<Vec<_>, _>>()?,
-                    )
-                }
-                parser::Field::FieldShape(_) => None,
+            // Every slot has a default, or none does: a value writes the
+            // whole field or leaves it out. A default sees the fields
+            // before, not its own field's slots.
+            let defaulted = slots.iter().filter(|slot| slot.default.is_some()).count();
+            let default = if defaulted == 0 {
+                None
+            } else if defaulted < slots.len() {
+                let without = slots
+                    .iter()
+                    .find(|slot| slot.default.is_none())
+                    .expect("a slot without a default");
+                return Err(LoweringError {
+                    span: without.span,
+                    message: format!(
+                        "`{}` needs a default too: either every slot of a field has one, or none does",
+                        without.binder.name.value
+                    ),
+                });
+            } else {
+                Some(
+                    slots
+                        .iter()
+                        .map(|slot| self.term(&slot.default.as_ref().expect("a default").value))
+                        .collect::<Result<Vec<_>, _>>()?,
+                )
             };
             let mut parameters = Vec::new();
             for slot in &slots {
-                parameters.push(self.parameter(slot, scope_start)?);
+                parameters.push(self.slot(slot, scope_start)?);
             }
             lowered.push(RecordTypeField {
                 name: field_name.map_or_else(|| "_".to_owned(), |name| name.text.into_owned()),

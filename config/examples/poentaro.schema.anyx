@@ -7,70 +7,71 @@
 ROOT Score,
 
 RECORD Score WITH {
-    metadata (metadata : Metadata) DEFAULT metadata {},
-    parts (parts : List of ⁽Part) DEFAULT parts [],
-    sequence (sequence : List of ⁽Sequence entry) DEFAULT sequence [],
-    presets (presets : List of ⁽Preset) DEFAULT presets [],
-    score (score : Text) DEFAULT score "",
+    metadata (metadata : Metadata = {}),
+    parts (parts : List of (Part) = []),
+    sequence (sequence : List of (Sequence entry) = []),
+    presets (presets : List of (Preset) = []),
+    score (score : Text = ""),
     ## Text the converter from the old syntax kept because it could not read it.
-    could not convert (unconverted : List of ⁽Text) DEFAULT could not convert [],
+    could not convert (unconverted : List of (Text) = []),
     ## Never written: the checker fills it in, and reports each problem left.
-    checked : (
-        (
-            [
-                wrong part names in (
-                    (part names in all of ⁽parts) joined with (part names in all of ⁽sequence)₎
-                        joined with ⁽part names in all of ⁽presets
-                ) among ⁽parts,
-                volumes over 100 percent in ⁽parts,
-                problems in ⁽metadata,
-                problems in all of the presets ⁽presets,
-            ] : List of ⁽List of ⁽Problem
-        ) joined together
-    ) are none₎
-        DEFAULT obviously,
+    (
+        checked : (
+            (
+                [
+                    wrong part names in (
+                        (part names in all of ⁽parts) joined with (part names in all of ⁽sequence)₎
+                            joined with ⁽part names in all of ⁽presets
+                    ) among ⁽parts,
+                    volumes over 100 percent in ⁽parts,
+                    problems in ⁽metadata,
+                    problems in all of the presets ⁽presets,
+                ] : List of ⁽List of ⁽Problem
+            ) joined together
+        ) are none
+            = obviously
+    ),
 },
 
 ## ── metadata ─────────────────────────────────────────────────────────────
 
 ## An empty text, `""`, leaves the title, subtitle or author unset.
 RECORD Metadata WITH {
-    title (title : Text) DEFAULT title "",
-    subtitle (subtitle : Text) DEFAULT subtitle "",
-    author (author : Text) DEFAULT author "",
-    title style (title style : Style) DEFAULT title style {},
-    subtitle style (subtitle style : Style) DEFAULT subtitle style {},
-    author style (author style : Style) DEFAULT author style {},
-    sequence style (sequence style : Style) DEFAULT sequence style {},
-    part legend style (part legend style : Style) DEFAULT part legend style {},
-    measure number style (measure number style : Style) DEFAULT measure number style {},
-    section label style (section label style : Style) DEFAULT section label style {},
-    part label style (part label style : Style) DEFAULT part label style {},
-    page number style (page number style : Style) DEFAULT page number style {},
-    running title style (running title style : Style) DEFAULT running title style {},
-    lyrics style (lyrics style : Style) DEFAULT lyrics style {},
-    notes style (notes style : Style) DEFAULT notes style {},
-    chords style (chords style : Style) DEFAULT chords style {},
-    note dash style (note dash style : Style) DEFAULT note dash style {},
-    dynamics style (dynamics style : Style) DEFAULT dynamics style {},
+    title (title : Text = ""),
+    subtitle (subtitle : Text = ""),
+    author (author : Text = ""),
+    title style (title style : Style = {}),
+    subtitle style (subtitle style : Style = {}),
+    author style (author style : Style = {}),
+    sequence style (sequence style : Style = {}),
+    part legend style (part legend style : Style = {}),
+    measure number style (measure number style : Style = {}),
+    section label style (section label style : Style = {}),
+    part label style (part label style : Style = {}),
+    page number style (page number style : Style = {}),
+    running title style (running title style : Style = {}),
+    lyrics style (lyrics style : Style = {}),
+    notes style (notes style : Style = {}),
+    chords style (chords style : Style = {}),
+    note dash style (note dash style : Style = {}),
+    dynamics style (dynamics style : Style = {}),
     ## The height of a row. A font size a style leaves unset is worked out
     ## from it.
-    row height (height : Length) DEFAULT row height ⁽unset,
-    at most (measures : Measures) per system DEFAULT at most (unset) per system,
-    note number width (number width : Length) DEFAULT note number width ⁽unset,
-    parts list in (columns : Columns) DEFAULT parts list in ⁽unset,
-    part label width (label width : Length) DEFAULT part label width ⁽unset,
-    page margin (margin : Length) DEFAULT page margin ⁽unset,
-    dynamics font size (size : Length) DEFAULT dynamics font size ⁽unset,
+    row height (height : Length = unset),
+    at most (measures : Measures = unset) per system,
+    note number width (number width : Length = unset),
+    parts list in (columns : Columns = unset),
+    part label width (label width : Length = unset),
+    page margin (margin : Length = unset),
+    dynamics font size (size : Length = unset),
     ## Whether measures that are the same in several parts are drawn once.
-    (merging : Merging) duplicate measures across parts
-        DEFAULT (unset) duplicate measures across parts,
-    (resting : Visibility) resting parts DEFAULT (unset) resting parts,
-    (dividers : Visibility) system dividers DEFAULT (unset) system dividers,
+    (merging : Merging = unset) duplicate measures across parts,
+    (resting : Visibility = unset) resting parts,
+    (dividers : Visibility = unset) system dividers,
     ## How far the directives above a row move, across and down, in points.
-    directive row offset (offset : Offset) DEFAULT directive row offset ⁽unset,
+    directive row offset (offset : Offset = unset),
     ## Text the converter from the old syntax kept because it could not read it.
-    could not convert (texts : List of ⁽Text) DEFAULT could not convert [],
+    could not convert (texts : List of (Text) = []),
 },
 
 DATA Length WITH [unset, (count : Natural) points],
@@ -103,13 +104,13 @@ DATA Offset WITH [unset, (x : Integer) by (y : Integer)],
 ##   running title, lyrics and dynamics; monospace for the notes, chords
 ##   and note dash; sans serif for the rest.
 RECORD Style WITH {
-    font size (size : Length) DEFAULT font size ⁽unset,
-    horizontal padding (horizontal : Length) DEFAULT horizontal padding ⁽unset,
-    vertical padding (vertical : Length) DEFAULT vertical padding ⁽unset,
-    (weight : Font weight) DEFAULT unset,
-    (slant : Font style) DEFAULT unset,
-    (underline : Visibility) underline DEFAULT (unset) underline,
-    (family : Font family) DEFAULT unset,
+    font size (size : Length = unset),
+    horizontal padding (horizontal : Length = unset),
+    vertical padding (vertical : Length = unset),
+    (weight : Font weight = unset),
+    (slant : Font style = unset),
+    (underline : Visibility = unset) underline,
+    (family : Font family = unset),
 },
 
 DATA Font weight WITH [unset, regular, bold],

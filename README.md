@@ -500,7 +500,7 @@ formatting it again changes nothing.
   tree as without them, but a grammar can read the difference with
   `PARENTHESIS`. `Layout::keep_group` keeps one as written, and a generated
   parser's `format` keeps every group its decoder reads that way, such as an
-  unnamed record field `(checked : Proof) DEFAULT obviously`.
+  unnamed record field `(checked : Proof = obviously)`.
 - **Layout.** Lines aim for 100 columns, indented by 4 spaces. A bracket that
   doesn't fit puts each element on its own line and ends with a comma, and a
   `₎` chain that doesn't fit breaks after each `₎`. Top-level elements get

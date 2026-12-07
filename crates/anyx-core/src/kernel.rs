@@ -142,7 +142,7 @@ pub enum Term {
     /// A literal of the built-in `Text`, such as `"src"`.
     Text(String),
     /// `RECORD { between (low : Natural) and (high : Natural),
-    /// (order : Order) DEFAULT newest first }`: a record type, its fields
+    /// (order : Order = newest first) }`: a record type, its fields
     /// in order. Each slot's type, and each field's default, is in scope of
     /// every slot before it, so a field's type may depend on an earlier one.
     RecordType(Vec<RecordField>),
@@ -159,7 +159,7 @@ pub enum Term {
 
 /// A field of a record type: its name, `between _ and _`, or `_` for one
 /// written as its value alone; the type of each slot; and the values of a
-/// `DEFAULT`, one for each slot.
+/// default, one for each slot.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RecordField {
     pub name: String,

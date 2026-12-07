@@ -1075,7 +1075,7 @@ fn record_pattern(schema: &Schema, constructor: &str, slots: Vec<Option<String>>
 }
 
 /// A checked `{ }` value: each slot's value as written, or `None` where the
-/// record's `DEFAULT` fills it. A default naming an earlier field reads it
+/// field's default fills it. A default naming an earlier field reads it
 /// from a binding, so then every slot is bound first; `unique` keeps those
 /// bindings' names apart.
 fn record_value(
@@ -1153,7 +1153,7 @@ fn mentions_local(term: &Term) -> bool {
     }
 }
 
-/// A record's `DEFAULT`, normalized: a value built from constructors and
+/// A field's default, normalized: a value built from constructors and
 /// literals, naming the slots before its field by `earlier`.
 fn default_value(
     schema: &Schema,
@@ -1161,7 +1161,7 @@ fn default_value(
     ty: Option<&Term>,
     earlier: &[String],
 ) -> Result<String, String> {
-    let unsupported = || "this `DEFAULT` has no compiled form yet".to_string();
+    let unsupported = || "this default has no compiled form yet".to_string();
     match term {
         Term::Local(kernel::Index(index)) => earlier
             .get(earlier.len().wrapping_sub(1 + index))

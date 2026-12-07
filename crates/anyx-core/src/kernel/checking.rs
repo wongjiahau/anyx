@@ -238,7 +238,7 @@ impl fmt::Display for CheckingError {
             Self::RecordFieldMissing(field) => {
                 write!(
                     formatter,
-                    "the record has no entry for {field}, which has no `DEFAULT`"
+                    "the record has no entry for {field}, which has no default"
                 )
             }
             Self::PatternFieldMissing(field) => write!(
@@ -256,7 +256,7 @@ impl fmt::Display for CheckingError {
             ),
             Self::DefaultNamesOuterLocal => write!(
                 formatter,
-                "a field's `DEFAULT` can name only the fields before it"
+                "a field's default can name only the fields before it"
             ),
             Self::DefaultDoesNotHold(problems) => {
                 let messages: Vec<&str> = problems

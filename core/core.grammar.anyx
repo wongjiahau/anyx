@@ -44,7 +44,7 @@ data ⁽ANYFIX CALL [
 ] FORMAT [BREAK BEFORE WORD "WITH"],
 
 ## `RECORD Range WITH {between (low : Natural) and (high : Natural),
-## (order : Order) DEFAULT newest first}`: a name for the record type
+## (order : Order = newest first)}`: a name for the record type
 ## `RECORD { ... }` with these fields, so the same as
 ## `FUNCTION Range : Type = ⁽RECORD { ... }`. Without `:` it is a `Type`.
 record ⁽ANYFIX CALL [
@@ -55,17 +55,12 @@ record ⁽ANYFIX CALL [
 ] FORMAT [BREAK BEFORE WORD "WITH"],
 
 ## A field is a head whose every slot names its binder; an unnamed field is
-## a single slot, written in parentheses alone, as is its value. `DEFAULT`
-## holds the field as written.
-field ⁽ONE OF [
-  defaulted ⁽ANYFIX CALL [field shape, WORD "DEFAULT", entry ⁽expression]
-    FORMAT [BREAK BEFORE WORD "DEFAULT"],
-  field shape,
-],
-
+## a single slot, written in parentheses alone, as is its value. A slot may
+## have a default, `(order : Order = newest first)`: then every slot of the
+## field has one, and a value may leave the field out.
 ## `(case : Case)` is written as its value alone, in parentheses,
 ## `(any case)`; any other field is written as its head, `between 1 and 3`.
-field shape ⁽ONE OF [
+field ⁽ONE OF [
   documented ⁽ANYFIX CALL [doc ⁽LINE STRING, field ⁽PARENTHESIS ⁽parameter],
   unnamed ⁽PARENTHESIS ⁽parameter,
   named ⁽head,
@@ -174,8 +169,12 @@ head argument ⁽ONE OF [
   ],
 ],
 
-## `(n : Natural)` is the call `_ : _` with the binder and its type.
-parameter ⁽ANYFIX CALL [binder, WORD ":", type ⁽expression],
+## `(n : Natural)` is the call `_ : _` with the binder and its type. Only a
+## field's slot has a default: `(n : Natural = 0)`.
+parameter ⁽ANYFIX CALL [
+  binder, WORD ":", type ⁽expression,
+  default ⁽OPTIONAL [WORD "=", value ⁽expression],
+],
 
 binder ⁽ANYFIX CALL [name ⁽WORDS [NO KEYWORD]],
 
@@ -194,7 +193,7 @@ expression ⁽ONE OF [
     WORD "WITH", cases ⁽SQUARE BRACKET ⁽ZERO OR MORE ⁽case,
   ],
   ## `RECORD { between (low : Natural) and (high : Natural),
-  ## (order : Order) DEFAULT newest first }`: a record type. Its fields
+  ## (order : Order = newest first) }`: a record type. Its fields
   ## are in order, and a field's type may name an earlier field.
   record type ⁽ANYFIX CALL [WORD "RECORD", fields ⁽CURLY BRACE ⁽ZERO OR MORE ⁽field],
   ## `LET { for (customer), ETC } BE order IN ...`: the body, with what the
@@ -242,7 +241,7 @@ expression ⁽ONE OF [
   list ⁽SQUARE BRACKET ⁽ZERO OR MORE ⁽expression,
   ## `{ between 1 and 3, (newest first) }`: a record. Checked against a
   ## record type, its entries fill the fields they name, in any order, and
-  ## each field left out takes its `DEFAULT`. Otherwise its type has the
+  ## each field left out takes its default. Otherwise its type has the
   ## fields written, in order.
   record value ⁽CURLY BRACE ⁽ZERO OR MORE ⁽entry,
 ],

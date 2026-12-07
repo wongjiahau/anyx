@@ -178,7 +178,7 @@ impl Scope<'_> {
                                 stated_problems(&expected).unwrap_or_else(|| {
                                     vec![StatedProblem {
                                         message: format!(
-                                            "{} is left out, and its `DEFAULT` doesn't fit `{}`",
+                                            "{} is left out, and its default doesn't fit `{}`",
                                             field_text(&field.name),
                                             super::super::written(&expected)
                                         ),

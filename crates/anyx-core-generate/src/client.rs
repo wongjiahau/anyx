@@ -5,7 +5,7 @@
 //! The expression is a constructor of an entry point's split family, such
 //! as `find "x" with { (hidden) }` for `answer (response: Type) to (request:
 //! Request returning (response))`. The kernel checks it and normalizes it,
-//! so every `DEFAULT` it leaves out is a value by the time it is sent.
+//! so every default it leaves out is a value by the time it is sent.
 
 use crate::json::head;
 use crate::model::{Argument, Primitive, Schema, Ty};

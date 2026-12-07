@@ -18,8 +18,8 @@ DATA Alert WITH [
 ],
 RECORD Job WITH {
   runs (schedule : Schedule),
-  (retry : Retry) DEFAULT never retry,
-  alerts (alerts : List of (Alert)) DEFAULT alerts [],
+  (retry : Retry = never retry),
+  alerts (alerts : List of (Alert) = []),
 },
 
 FUNCTION nightly backup : Job = {

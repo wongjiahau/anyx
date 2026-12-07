@@ -16,9 +16,9 @@ const DATA: &str = "
             : Vector of (successor of (length)),
     ],
     RECORD Search : Type WITH {
-        (case : Case) DEFAULT smart case,
-        (hidden : Hidden files) DEFAULT skip hidden,
-        between (low : Natural) and (high : Natural) DEFAULT between (zero) and (zero),
+        (case : Case = smart case),
+        (hidden : Hidden files = skip hidden),
+        between (low : Natural = zero) and (high : Natural = zero),
         max depth (max depth : Natural),
     },
     RECORD Sized list : Type WITH {
@@ -97,7 +97,7 @@ fn a_field_s_type_can_name_an_earlier_field() {
 fn a_value_must_give_every_field_without_a_default() {
     let error = check_error("FUNCTION wrong : Search = { (any case) },");
     assert!(
-        error.contains("no entry for the field `max depth _`, which has no `DEFAULT`"),
+        error.contains("no entry for the field `max depth _`, which has no default"),
         "{error}"
     );
     let error = check_error("FUNCTION wrong : Search = { max depth 1, depth 2 },");
@@ -109,13 +109,39 @@ fn a_value_must_give_every_field_without_a_default() {
 
 #[test]
 fn a_default_is_checked_against_its_field() {
-    let error = check_error("RECORD Pick : Type WITH {(case : Case) DEFAULT hidden},");
+    let error = check_error("RECORD Pick : Type WITH {(case : Case = hidden)},");
     assert!(error.contains("body of `Pick`"), "{error}");
+}
+
+/// A value writes a whole field or leaves it out, so either every slot of
+/// a field has a default or none does.
+#[test]
+fn every_slot_of_a_field_has_a_default_or_none_does() {
+    let source = "RECORD Range WITH {between (low : Natural = 1) and (high : Natural = 2)},
+         FUNCTION short : Range = { },
+         FUNCTION spelled out : Range = { between 1 and 2 },";
+    check(source).unwrap();
+    assert_eq!(body(source, "short"), body(source, "spelled out"));
+    let error =
+        check_error("RECORD Range WITH {between (low : Natural = 1) and (high : Natural)},");
+    assert!(
+        error.contains("`high` needs a default too: either every slot of a field has one, or none does"),
+        "{error}"
+    );
+}
+
+#[test]
+fn only_a_field_slot_has_a_default() {
+    let error = check_error("FUNCTION double (n : Natural = 2) : Natural = n,");
+    assert!(
+        error.contains("only a record field's slot has a default"),
+        "{error}"
+    );
 }
 
 #[test]
 fn a_default_may_name_an_earlier_field() {
-    let source = "RECORD Range WITH {from (low : Natural), to (high : Natural) DEFAULT to (low)},
+    let source = "RECORD Range WITH {from (low : Natural), to (high : Natural = low)},
          FUNCTION short : Range = { from 3 },
          FUNCTION spelled out : Range = { from 3, to 3 },";
     check(source).unwrap();
@@ -125,12 +151,12 @@ fn a_default_may_name_an_earlier_field() {
     // against each record that leaves `items` out.
     let pair = "RECORD Pair : Type WITH {
            length (size : Natural),
-           items (elements : Vector of (size)) DEFAULT items (empty),
+           items (elements : Vector of (size) = empty),
          },";
     check(&format!("{pair} FUNCTION none : Pair = {{ length 0 }},")).unwrap();
     let error = check_error(&format!("{pair} FUNCTION two : Pair = {{ length 2 }},"));
     assert!(
-        error.contains("`DEFAULT` doesn't fit `Vector of 2`"),
+        error.contains("default doesn't fit `Vector of 2`"),
         "{error}"
     );
 }
@@ -139,7 +165,7 @@ fn a_default_may_name_an_earlier_field() {
 fn a_default_names_nothing_outside_its_record() {
     let error = check_error(
         "FUNCTION padded (n : Natural) : Natural
-           = ⁽LET r BE ({ } : ⁽RECORD { size (s : Natural) DEFAULT size (n) }) IN 0,",
+           = ⁽LET r BE ({ } : ⁽RECORD { size (s : Natural = n) }) IN 0,",
     );
     assert!(
         error.contains("can name only the fields before it"),
@@ -221,7 +247,7 @@ fn field_order_and_defaults_are_part_of_a_record_type() {
     assert!(error.contains("expected type"), "{error}");
     let error = check_error(
         "RECORD Loose WITH {width (w : Natural)},
-         RECORD Fixed WITH {width (w : Natural) DEFAULT width 1},
+         RECORD Fixed WITH {width (w : Natural = 1)},
          FUNCTION same (loose : Loose) : Fixed = loose,",
     );
     assert!(error.contains("expected type"), "{error}");
@@ -377,7 +403,7 @@ fn a_dependent_default_is_checked_where_it_is_used() {
         RECORD Part WITH {
             name (name : Text),
             follows (target : Text),
-            (checked : ((name) = (target)) holds) DEFAULT obviously,
+            (checked : ((name) = (target)) holds = obviously),
         },"#;
     check(&format!(
         r#"{schema}
@@ -389,7 +415,7 @@ fn a_dependent_default_is_checked_where_it_is_used() {
             r#"{schema}
             FUNCTION wrong : Part = {{ name "S", follows "A" }},"#
         )),
-        "body of `wrong`: the field `_` is left out, and its `DEFAULT` doesn't fit `(false) holds`"
+        "body of `wrong`: the field `_` is left out, and its default doesn't fit `(false) holds`"
     );
     // With values not known yet, the condition can't be worked out.
     assert!(
@@ -400,7 +426,7 @@ fn a_dependent_default_is_checked_where_it_is_used() {
         .is_err()
     );
     // A default whose type names no field before it is still checked once.
-    assert!(check(r#"RECORD Port WITH { number (number : Natural) DEFAULT "eighty" },"#).is_err());
+    assert!(check(r#"RECORD Port WITH { number (number : Natural = "eighty") },"#).is_err());
 }
 
 /// A constraint that lists its problems: each is the message, and an empty
@@ -417,7 +443,7 @@ fn a_dependent_default_reports_the_problems_its_type_lists() {
           ],
         RECORD Part WITH {
             follows (target : Text),
-            (checked : (problems with (target)) are none) DEFAULT obviously,
+            (checked : (problems with (target)) are none = obviously),
         },"#;
     check(&format!(
         r#"{schema}
@@ -438,13 +464,13 @@ fn a_dependent_default_reports_the_problems_its_type_lists() {
 #[test]
 fn a_default_may_be_a_record() {
     check(
-        "RECORD Options WITH { search (search : Search) DEFAULT search { max depth 3 } },
+        "RECORD Options WITH { search (search : Search = { max depth 3 }) },
          FUNCTION options : Options = {},",
     )
     .unwrap();
     assert!(
         check(
-            "RECORD Options WITH { search (search : Search) DEFAULT search { max depth (any case) } },
+            "RECORD Options WITH { search (search : Search = { max depth (any case) }) },
              FUNCTION options : Options = {},",
         )
         .is_err()
@@ -455,7 +481,7 @@ fn a_default_may_be_a_record() {
 /// computes on a record value, as on a constructor.
 #[test]
 fn a_call_on_a_record_computes() {
-    let source = "RECORD Outer WITH { inner (inner : Search) DEFAULT inner { max depth 3 } },
+    let source = "RECORD Outer WITH { inner (inner : Search = { max depth 3 }) },
          FUNCTION depth in (search : Search) : Natural
            = ⁽LET { max depth (depth), ETC } BE search IN depth,
          FUNCTION depth in (outer : Outer) : Natural
