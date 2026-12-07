@@ -846,6 +846,59 @@ group.
     as the metadata is: `"Tenor" as "T" (notes) with { octave -1 }` and
     `preset "P" with { visible parts ["S1"] }`. A list lets an option
     repeat, `[octave -1, octave 2]`; a record can't.
+69. A field's default goes on its holes, as `_ : _ = _`:
+    `optional field (x : Integer = 2) and (y : Integer = 4)` and
+    `(restarts : Restart policy = always restart)`, instead of
+    `DEFAULT optional field 2 and 4`, which repeats the field's words.
+    Every hole of a field has a default, or none does: a file writes the
+    whole phrase or leaves it out. A default may still use earlier
+    fields. Only a record has optional things: optional parts `[ … ]` of
+    functions, constructors and `DATA` go. A call writes every part, and
+    what may be left out is a field of a record argument, whose braces
+    give the commas: `fd / find [file] { matching "\\.rs$", in ["src"],
+    (including hidden ones) }`. The prelude's `Duration` function, now
+    six optional parts, becomes `duration { 1 hours, 30 minutes }`: a
+    record of the parts written, each defaulting to 0, turned into the
+    one form, milliseconds.
+70. Tables in base anyx, drawn with box-drawing characters:
+
+    ```
+    │ display     │ abbreviation │ kind    │
+    ├─────────────┼──────────────┼─────────┤
+    │ "Soprano 1" │ "S1"         │ (notes) │
+    │ "Tenor"     │ "T"          │         │
+    ```
+
+    `│` divides cells and a `├─┼─┤` line ends the header, so both carry
+    meaning; where the borders stand doesn't, and the formatter redraws
+    them. The header is optional, each row is one line, and a row with
+    a different number of cells is a parse error. The parser reads the
+    grid alone, with no schema. The core reads it by its expected type:
+    with a header, a list of records whose fields the header names, an
+    empty cell leaving its field out; without one, a list of lists.
+    Other shapes come from functions over those lists. Open: user macros
+    or only these built-in readings, and tables as `MATCH` cases (the
+    cells are patterns, and the match is checked to be exhaustive).
+71. Proposed, not yet approved: `LET` keeps its definition, as in Agda,
+    Lean and Coq. It lowers to a one-case `MATCH`, whose bound name gets
+    a fresh value, so `LET n BE 3 IN ((n) needs (reflexivity of (n)))`
+    fails where `(3) needs (reflexivity of (3))` checks. Bind the
+    subject's value when the pattern only binds a name.
+72. Proposed, not yet approved: drop `FUNCTION`. A definition is
+    `name : Type = value`, a shape nothing else at the top has, and many
+    aren't functions: `three : Natural = 3`. The `RECORD … WITH`
+    declaration goes too, since a record type is structural and its name
+    only an alias: `Range : Type = RECORD { between (low : Natural) and
+    (high : Natural) }`. `RECORD { … }` stays as the record type: in it
+    `(low : Natural)` binds `low`, while in a value it is an ascription,
+    and lowering resolves names before checking, so the tree must say
+    which. `DATA` keeps its keyword: it makes new constructors, which no
+    shape says.
+    `List of _` stays prefix, as it reads in English order when nested.
+73. Idea: Poentaro's notes as a raw string that the schema names a
+    reader for, `score (jianpu) """…"""`, so the schema can check the
+    notes against the parts and report at a note. Base anyx still reads
+    a string.
 
 ## Later
 
