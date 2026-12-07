@@ -87,6 +87,14 @@ fn requires_a_colon_between_the_binder_and_its_type() {
         let source = format!("FUNCTION identity of {parameter} : Natural = number");
         let parsed = parse_document(&source);
         assert!(parsed.syntax_errors.is_empty());
-        assert!(parsed.document.is_err(), "{source}");
+        // It parses as a slot written as its type alone, which only a
+        // record field of one slot may be.
+        let document = parsed.document.expect(&source);
+        let error = anyx_core::lowering::lower_document(&document).unwrap_err();
+        assert!(
+            error.message.contains("may leave out its binder"),
+            "{source}: {}",
+            error.message
+        );
     }
 }

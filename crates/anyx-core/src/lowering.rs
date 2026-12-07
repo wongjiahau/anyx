@@ -267,7 +267,7 @@ pub fn record_fields(document: &parser::Document) -> HashMap<String, Vec<RecordF
                                 .map_or_else(|| "_".to_owned(), |name| name.text.into_owned()),
                             binders: slots
                                 .iter()
-                                .map(|slot| slot.binder.name.value.clone())
+                                .map(|slot| slot.binder.clone().into_owned())
                                 .collect(),
                         }
                     })
@@ -362,6 +362,9 @@ impl<'source> Resolver<'source> {
         if let Some(span) = misplaced_doc(head, false) {
             return Err(misplaced(span));
         }
+        if let Some(span) = slot_without_binder(head) {
+            return Err(binder_needed(span));
+        }
         let name = match declaration {
             parser::Declaration::Function(function) => self.declared_name(
                 head,
@@ -382,6 +385,9 @@ impl<'source> Resolver<'source> {
                     let head = constructor_head(constructor);
                     if let Some(span) = misplaced_doc(head, true) {
                         return Err(misplaced(span));
+                    }
+                    if let Some(span) = slot_without_binder(head) {
+                        return Err(binder_needed(span));
                     }
                     if let Some(doc) = head_doc(head) {
                         let own = self.declared_name(
@@ -408,7 +414,7 @@ impl<'source> Resolver<'source> {
                         for slot in field_parts(field).1 {
                             self.docs
                                 .fields
-                                .insert((name.clone(), slot.binder.name.value.clone()), text(doc));
+                                .insert((name.clone(), slot.binder.into_owned()), text(doc));
                         }
                     }
                 }
@@ -651,7 +657,13 @@ pub(crate) fn head_parts(head: &parser::Head) -> (HeadName<'_>, Vec<&parser::Par
                         parameters.extend(part_parameters);
                         words.push(part_name.text.into_owned());
                     }
-                    None => words.push("_".to_owned()),
+                    // Only a field's one slot is written so; `field_parts`
+                    // binds it.
+                    Some(
+                        parser::HeadArgument::DefaultedType { .. }
+                        | parser::HeadArgument::TypeAlone(_),
+                    )
+                    | None => words.push("_".to_owned()),
                 }
             }
             let text = if optional_parts(head).is_empty() && head_doc(head).is_none() {
@@ -693,7 +705,10 @@ pub(crate) fn optional_parts(head: &parser::Head) -> Vec<OptionalPart<'_>> {
                     nested: !optional_parts(&part.value.part).is_empty(),
                 })
             }
-            parser::HeadArgument::Parameter(_) | parser::HeadArgument::Doc(_) => None,
+            parser::HeadArgument::Parameter(_)
+            | parser::HeadArgument::Doc(_)
+            | parser::HeadArgument::DefaultedType { .. }
+            | parser::HeadArgument::TypeAlone(_) => None,
         })
         .collect()
 }
@@ -709,6 +724,27 @@ pub(crate) fn head_doc(head: &parser::Head) -> Option<&parser::Spanned<StringLit
     match arguments.first() {
         Some(parser::HeadArgument::Doc(doc)) if name.text.starts_with("_ ") => Some(doc),
         _ => None,
+    }
+}
+
+/// Where `head` has a slot written as its type alone, `(Text)`, which only
+/// a record field's one slot may be.
+fn slot_without_binder(head: &parser::Head) -> Option<Span> {
+    let parser::Head::WithParameters { arguments, .. } = head else {
+        return None;
+    };
+    arguments.iter().find_map(|argument| match argument {
+        parser::HeadArgument::DefaultedType { span, .. } => Some(*span),
+        parser::HeadArgument::TypeAlone(r#type) => Some(r#type.span()),
+        parser::HeadArgument::OptionalPart(part) => slot_without_binder(&part.value.part),
+        parser::HeadArgument::Doc(_) | parser::HeadArgument::Parameter(_) => None,
+    })
+}
+
+fn binder_needed(span: Span) -> LoweringError {
+    LoweringError {
+        span,
+        message: "only a record field of one slot may leave out its binder: name it, as in `(name : Type)`".to_owned(),
     }
 }
 
@@ -805,17 +841,76 @@ pub fn default_name(declaration: &str, binder: &str) -> String {
     )
 }
 
-/// A field's words (none for an unnamed field), its
-/// slots, and where it is written.
-pub(crate) fn field_parts(
-    field: &parser::Field,
-) -> (Option<HeadName<'_>>, Vec<&parser::Parameter>, Span) {
+/// A field's slot, or a parameter: its binder, its type and its default.
+pub(crate) struct Slot<'a> {
+    pub binder: std::borrow::Cow<'a, str>,
+    pub binder_span: Span,
+    pub r#type: &'a parser::Expression,
+    pub default: Option<&'a parser::Expression>,
+    pub span: Span,
+}
+
+impl<'a> Slot<'a> {
+    pub(crate) fn of(parameter: &'a parser::Parameter) -> Self {
+        Slot {
+            binder: std::borrow::Cow::Borrowed(&parameter.binder.name.value),
+            binder_span: parameter.binder.name.span,
+            r#type: &parameter.r#type,
+            default: parameter.default.as_ref().map(|default| &*default.value),
+            span: parameter.span,
+        }
+    }
+}
+
+/// A field's words (none for an unnamed field), its slots, and where it is
+/// written. A slot written as its type alone, `title (Text = "")`, is bound
+/// by the field's words without it, `title`; only a field of one slot has
+/// one, which `record_type` checks.
+pub(crate) fn field_parts(field: &parser::Field) -> (Option<HeadName<'_>>, Vec<Slot<'_>>, Span) {
     match field {
-        parser::Field::Documented { field, span, .. } => (None, vec![&field.value], *span),
-        parser::Field::Unnamed(field) => (None, vec![&field.value], field.span),
+        parser::Field::Documented { field, span, .. } => {
+            (None, vec![Slot::of(&field.value)], *span)
+        }
+        parser::Field::Unnamed(field) => (None, vec![Slot::of(&field.value)], field.span),
         parser::Field::Named(head) => {
-            let (name, parameters) = head_parts(head);
-            (Some(name), parameters, head.span())
+            let (name, _) = head_parts(head);
+            let binder = name
+                .text
+                .split_whitespace()
+                .filter(|word| *word != "_")
+                .collect::<Vec<_>>()
+                .join(" ");
+            let mut slots = Vec::new();
+            if let parser::Head::WithParameters { arguments, .. } = head {
+                for argument in arguments {
+                    let (r#type, default, span) = match argument {
+                        parser::HeadArgument::Parameter(parameter) => {
+                            slots.push(Slot::of(parameter));
+                            continue;
+                        }
+                        parser::HeadArgument::DefaultedType {
+                            r#type,
+                            value,
+                            span,
+                        } => (r#type, Some(value), *span),
+                        parser::HeadArgument::TypeAlone(r#type) => (r#type, None, r#type.span()),
+                        // `record_type` refuses an optional part.
+                        parser::HeadArgument::OptionalPart(part) => {
+                            slots.extend(head_parts(&part.value.part).1.into_iter().map(Slot::of));
+                            continue;
+                        }
+                        parser::HeadArgument::Doc(_) => continue,
+                    };
+                    slots.push(Slot {
+                        binder: std::borrow::Cow::Owned(binder.clone()),
+                        binder_span: name.span,
+                        r#type,
+                        default,
+                        span,
+                    });
+                }
+            }
+            (Some(name), slots, head.span())
         }
     }
 }
@@ -1370,18 +1465,23 @@ impl<'source> Resolver<'source> {
                 message: "only a record field's slot has a default".to_owned(),
             });
         }
-        self.slot(parameter, scope_start)
+        self.slot(&Slot::of(parameter), scope_start)
     }
 
     /// A parameter, or a field's slot, whose default its field lowers.
     fn slot(
         &mut self,
-        parameter: &'source parser::Parameter,
+        slot: &Slot<'source>,
         scope_start: usize,
     ) -> Result<Parameter, LoweringError> {
-        let annotation = Box::new(self.without_lifts(|this| this.term(&parameter.r#type))?);
-        let name = &parameter.binder.name;
-        let binding = self.named_binding(&name.value, name.span, scope_start)?;
+        let annotation = Box::new(self.without_lifts(|this| this.term(slot.r#type))?);
+        // A binder built from a field's words is kept for good, as
+        // `HeadName::interned` keeps a name.
+        let binder: &'source str = match &slot.binder {
+            std::borrow::Cow::Borrowed(binder) => binder,
+            std::borrow::Cow::Owned(binder) => Box::leak(binder.clone().into_boxed_str()),
+        };
+        let binding = self.named_binding(binder, slot.binder_span, scope_start)?;
         Ok(Parameter {
             binding,
             annotation,
@@ -1833,13 +1933,19 @@ impl<'source> Resolver<'source> {
                     ),
                 });
             }
-            if let parser::Field::Named(head) = field
-                && let Some(part) = optional_parts(head).first()
-            {
-                return Err(LoweringError {
-                    span: part.span,
-                    message: "a field has no optional parts: give its slots defaults".to_owned(),
-                });
+            if let parser::Field::Named(head) = field {
+                if let Some(part) = optional_parts(head).first() {
+                    return Err(LoweringError {
+                        span: part.span,
+                        message: "a field has no optional parts: give its slots defaults"
+                            .to_owned(),
+                    });
+                }
+                if slots.len() > 1
+                    && let Some(span) = slot_without_binder(head)
+                {
+                    return Err(binder_needed(span));
+                }
             }
             // Every slot has a default, or none does: a value writes the
             // whole field or leaves it out. A default sees the fields
@@ -1856,14 +1962,14 @@ impl<'source> Resolver<'source> {
                     span: without.span,
                     message: format!(
                         "`{}` needs a default too: either every slot of a field has one, or none does",
-                        without.binder.name.value
+                        without.binder
                     ),
                 });
             } else {
                 Some(
                     slots
                         .iter()
-                        .map(|slot| self.term(&slot.default.as_ref().expect("a default").value))
+                        .map(|slot| self.term(slot.default.expect("a default")))
                         .collect::<Result<Vec<_>, _>>()?,
                 )
             };

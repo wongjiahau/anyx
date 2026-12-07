@@ -55,7 +55,9 @@ record ⁽ANYFIX CALL [
 ] FORMAT [BREAK BEFORE WORD "WITH"],
 
 ## A field is a head whose every slot names its binder; an unnamed field is
-## a single slot, written in parentheses alone, as is its value. A slot may
+## a single slot, written in parentheses alone, as is its value. A field of
+## one slot may leave its binder out, `title (Text)`, and is bound by its
+## words without the slot, `title`. A slot may
 ## have a default, `(order : Order = newest first)`: then every slot of the
 ## field has one, and a value may leave the field out.
 ## `(case : Case)` is written as its value alone, in parentheses,
@@ -167,6 +169,10 @@ head argument ⁽ONE OF [
     WORD "DEFAULT",
     entry ⁽expression,
   ],
+  ## `title (Text = "")`, or `title (Text)`: a field's one slot as its
+  ## type alone, bound by the field's words without the slot, `title`.
+  defaulted type ⁽ANYFIX CALL [type ⁽expression, WORD "=", value ⁽expression],
+  type alone ⁽expression,
 ],
 
 ## `(n : Natural)` is the call `_ : _` with the binder and its type. Only a

@@ -184,7 +184,7 @@ RECORD Search WITH {
   only (kinds : List of (File kind) = []),
   ## Find only files with one of these extensions, such as `"rs"`, or with
   ## any when empty.
-  extensions (extensions : List of (Text) = []),
+  extensions (List of (Text) = []),
   (least size : Least size = no minimum size),
   (most size : Most size = no maximum size),
   (recency : Recency = changed any time),
@@ -198,7 +198,7 @@ RECORD Search WITH {
 
 ## What a found file is, as `fd --list-details` shows it.
 RECORD Details WITH {
-  path (path : Text),
+  path (Text),
   (kind : File kind),
   size (size : Natural) bytes,
   modified at (modified : Instant),

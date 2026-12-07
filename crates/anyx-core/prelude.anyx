@@ -45,7 +45,7 @@ PUBLIC RECORD Instant WITH {(milliseconds : Integer) milliseconds since the epoc
 
 ## A length of time. It has one form, so `30 seconds` and
 ## `30000 milliseconds` are the same value.
-PUBLIC RECORD Duration WITH {(milliseconds : Natural) milliseconds},
+PUBLIC RECORD Duration WITH {(Natural) milliseconds},
 
 ## `30 seconds`, `1 hours 30 minutes`: any of the parts, in this order.
 PUBLIC FUNCTION

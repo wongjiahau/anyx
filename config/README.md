@@ -51,9 +51,13 @@ generic value can't: `"Demo"` could be a title, a subtitle or an author,
 system dividers. The words may stand on either side of the value:
 
 ```
-title (title : Text),
-(visibility : Visibility) resting parts,
+title (Text),
+(Visibility) resting parts,
 ```
+
+A field of one slot is bound by its words, `title` and `resting parts`;
+name the binder, as in `(visibility : Visibility) resting parts`, only when
+the words read poorly as one.
 
 ```
 { title "Demo", (hide) resting parts }

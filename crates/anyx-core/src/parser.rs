@@ -199,6 +199,12 @@ pub enum HeadArgument {
     Doc(Spanned<StringLiteral>),
     Parameter(Parameter),
     OptionalPart(Spanned<HeadArgumentOptionalPartItem>),
+    DefaultedType {
+        r#type: Expression,
+        value: Expression,
+        span: Span,
+    },
+    TypeAlone(Expression),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -393,9 +399,11 @@ impl Head {
 impl HeadArgument {
     pub fn span(&self) -> Span {
         match self {
+            HeadArgument::DefaultedType { span, .. } => *span,
             HeadArgument::Doc(value) => value.span,
             HeadArgument::Parameter(value) => value.span,
             HeadArgument::OptionalPart(value) => value.span,
+            HeadArgument::TypeAlone(value) => value.span(),
         }
     }
 }
@@ -647,6 +655,11 @@ impl support::Errors for HeadArgument {
             HeadArgument::Doc(value) => support::Errors::errors(value, found),
             HeadArgument::Parameter(value) => support::Errors::errors(value, found),
             HeadArgument::OptionalPart(value) => support::Errors::errors(value, found),
+            HeadArgument::DefaultedType { r#type, value, .. } => {
+                support::Errors::errors(r#type, found);
+                support::Errors::errors(value, found);
+            }
+            HeadArgument::TypeAlone(value) => support::Errors::errors(value, found),
         }
     }
 }
@@ -1199,6 +1212,8 @@ pub fn decode_head_argument(node: &Node) -> Result<HeadArgument, DecodeError> {
         .or_else(|error| {
             error.or(decode_head_argument_optional_part(node).map(HeadArgument::OptionalPart))
         })
+        .or_else(|error| error.or(decode_head_argument_defaulted_type(node)))
+        .or_else(|error| error.or(decode_expression(node).map(HeadArgument::TypeAlone)))
 }
 
 fn decode_head_argument_optional_part(
@@ -1225,6 +1240,17 @@ fn decode_head_argument_optional_part_item(
         entry: parts
             .word("DEFAULT")?
             .one(decode_expression, "an expression")?,
+        span: node.span,
+    };
+    parts.finish()?;
+    Ok(decoded)
+}
+
+fn decode_head_argument_defaulted_type(node: &Node) -> Result<HeadArgument, DecodeError> {
+    let mut parts = support::call(node, "the call `_ = _`")?;
+    let decoded = HeadArgument::DefaultedType {
+        r#type: parts.one(decode_expression, "an expression")?,
+        value: parts.word("=")?.one(decode_expression, "an expression")?,
         span: node.span,
     };
     parts.finish()?;

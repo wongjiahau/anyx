@@ -125,7 +125,9 @@ fn every_slot_of_a_field_has_a_default_or_none_does() {
     let error =
         check_error("RECORD Range WITH {between (low : Natural = 1) and (high : Natural)},");
     assert!(
-        error.contains("`high` needs a default too: either every slot of a field has one, or none does"),
+        error.contains(
+            "`high` needs a default too: either every slot of a field has one, or none does"
+        ),
         "{error}"
     );
 }
@@ -135,6 +137,36 @@ fn only_a_field_slot_has_a_default() {
     let error = check_error("FUNCTION double (n : Natural = 2) : Natural = n,");
     assert!(
         error.contains("only a record field's slot has a default"),
+        "{error}"
+    );
+}
+
+/// A one-slot field may leave out its binder, which is then the field's
+/// words without the slot, wherever the slot stands.
+#[test]
+fn a_one_slot_field_is_bound_by_its_words() {
+    let source = "RECORD Layout WITH {
+           (Natural = 2) resting parts,
+           at most (Natural = resting parts) per system,
+           title (Text),
+         },
+         FUNCTION short : Layout = { title \"x\" },
+         FUNCTION spelled out : Layout
+           = { 2 resting parts, at most 2 per system, title \"x\" },";
+    check(source).unwrap();
+    assert_eq!(body(source, "short"), body(source, "spelled out"));
+}
+
+#[test]
+fn only_a_one_slot_field_leaves_out_its_binder() {
+    let error = check_error("RECORD Range WITH {between (Natural) and (high : Natural)},");
+    assert!(
+        error.contains("only a record field of one slot may leave out its binder"),
+        "{error}"
+    );
+    let error = check_error("FUNCTION double (Natural) : Natural = 2,");
+    assert!(
+        error.contains("only a record field of one slot may leave out its binder"),
         "{error}"
     );
 }

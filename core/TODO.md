@@ -899,7 +899,7 @@ group.
     reader for, `score (jianpu) """…"""`, so the schema can check the
     notes against the parts and report at a note. Base anyx still reads
     a string.
-74. A one-slot field may leave out its binder, which is then the field's
+74. (done) A one-slot field may leave out its binder, which is then the field's
     words with the hole left out (field punning): `title (Text = "")`,
     `parts (List of (Part) = [])`, `(Visibility = unset) resting parts`
     binding `resting parts`, `at most (Measures = unset) per system`

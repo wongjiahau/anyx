@@ -7,11 +7,11 @@
 ROOT Score,
 
 RECORD Score WITH {
-    metadata (metadata : Metadata = {}),
-    parts (parts : List of (Part) = []),
-    sequence (sequence : List of (Sequence entry) = []),
-    presets (presets : List of (Preset) = []),
-    score (score : Text = ""),
+    metadata (Metadata = {}),
+    parts (List of (Part) = []),
+    sequence (List of (Sequence entry) = []),
+    presets (List of (Preset) = []),
+    score (Text = ""),
     ## Text the converter from the old syntax kept because it could not read it.
     could not convert (unconverted : List of (Text) = []),
     ## Never written: the checker fills it in, and reports each problem left.
@@ -37,24 +37,24 @@ RECORD Score WITH {
 
 ## An empty text, `""`, leaves the title, subtitle or author unset.
 RECORD Metadata WITH {
-    title (title : Text = ""),
-    subtitle (subtitle : Text = ""),
-    author (author : Text = ""),
-    title style (title style : Style = {}),
-    subtitle style (subtitle style : Style = {}),
-    author style (author style : Style = {}),
-    sequence style (sequence style : Style = {}),
-    part legend style (part legend style : Style = {}),
-    measure number style (measure number style : Style = {}),
-    section label style (section label style : Style = {}),
-    part label style (part label style : Style = {}),
-    page number style (page number style : Style = {}),
-    running title style (running title style : Style = {}),
-    lyrics style (lyrics style : Style = {}),
-    notes style (notes style : Style = {}),
-    chords style (chords style : Style = {}),
-    note dash style (note dash style : Style = {}),
-    dynamics style (dynamics style : Style = {}),
+    title (Text = ""),
+    subtitle (Text = ""),
+    author (Text = ""),
+    title style (Style = {}),
+    subtitle style (Style = {}),
+    author style (Style = {}),
+    sequence style (Style = {}),
+    part legend style (Style = {}),
+    measure number style (Style = {}),
+    section label style (Style = {}),
+    part label style (Style = {}),
+    page number style (Style = {}),
+    running title style (Style = {}),
+    lyrics style (Style = {}),
+    notes style (Style = {}),
+    chords style (Style = {}),
+    note dash style (Style = {}),
+    dynamics style (Style = {}),
     ## The height of a row. A font size a style leaves unset is worked out
     ## from it.
     row height (height : Length = unset),
@@ -109,7 +109,7 @@ RECORD Style WITH {
     vertical padding (vertical : Length = unset),
     (weight : Font weight = unset),
     (slant : Font style = unset),
-    (underline : Visibility = unset) underline,
+    (Visibility = unset) underline,
     (family : Font family = unset),
 },
 

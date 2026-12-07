@@ -50,28 +50,28 @@ DATA Reply of (response : Type) or (error : Type) WITH [
 
 RECORD Session WITH {
   ## Send `token` as a bearer token to every endpoint that isn't public.
-  token (token : Text),
-  email (email : Text),
+  token (Text),
+  email (Text),
 },
 
 RECORD Shared file WITH {
   named (name : Text),
-  content (content : Text),
-  revision (revision : Integer),
+  content (Text),
+  revision (Integer),
 },
 
 RECORD Folder file WITH {
   ## Relative to the shared folder, such as `Advent/O Come.poentaro`.
   at (path : Text),
-  content (content : Text),
-  revision (revision : Integer),
+  content (Text),
+  revision (Integer),
 },
 
 RECORD Shared folder WITH {
   named (name : Text),
-  files (files : List of (Folder file)),
+  files (List of (Folder file)),
   ## The folders with no file in them.
-  empty folders (empty folders : List of (Text)),
+  empty folders (List of (Text)),
 },
 
 DATA Shared WITH [
@@ -86,38 +86,38 @@ FUNCTION Key id : Type = Text,
 
 RECORD File summary WITH {
   ## Made by the browser that created the file. It never changes.
-  id (id : Text),
+  id (Text),
   ## A slash path, such as `Hymns/hymn.poentaro`.
   at (path : Text),
-  revision (revision : Integer),
-  trashed at (trashed at : Optional (Instant)),
+  revision (Integer),
+  trashed at (Optional (Instant)),
 },
 
 RECORD File WITH {
-  summary (summary : File summary),
-  content (content : Text),
+  summary (File summary),
+  content (Text),
 },
 
 RECORD Version WITH {
-  revision (revision : Integer),
-  saved at (saved at : Instant),
+  revision (Integer),
+  saved at (Instant),
 },
 
 RECORD Key WITH {
-  id (id : Key id),
+  id (Key id),
   ## The start of the key, such as `poe_AbCd1234`.
-  prefix (prefix : Text),
-  created at (created at : Instant),
-  last used at (last used at : Optional (Instant)),
-  expires at (expires at : Instant),
+  prefix (Text),
+  created at (Instant),
+  last used at (Optional (Instant)),
+  expires at (Instant),
   ## Whether it had stopped working when it was listed.
-  expired (expired : Boolean),
+  expired (Boolean),
 },
 
 RECORD Created key WITH {
-  key (key : Key),
+  key (Key),
   ## What the owner pastes into their agent. It holds the whole key.
-  prompt (prompt : Text),
+  prompt (Text),
 },
 
 DATA Status WITH [
@@ -129,19 +129,19 @@ DATA Status WITH [
 ],
 
 RECORD File link WITH {
-  share id (share id : Text),
+  share id (Text),
   for file (file id : Text),
   named (name : Text),
 },
 
 RECORD Folder link WITH {
-  share id (share id : Text),
+  share id (Text),
   for folder (folder : Text),
 },
 
 RECORD Links WITH {
-  files (files : List of (File link)),
-  folders (folders : List of (Folder link)),
+  files (List of (File link)),
+  folders (List of (Folder link)),
 },
 
 ## ---------------------------------------------------------------------------
