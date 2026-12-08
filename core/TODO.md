@@ -906,6 +906,20 @@ group.
     binding `at most per system`. One rule wherever the hole stands; a
     binder that reads poorly is written out, as now. A field of several
     slots, and an unnamed field, still name their binders.
+75. Proposed, not yet approved: records out of the kernel, as syntax the
+    elaborator lowers. `RECORD { title (Text), (Visibility = show)
+    resting parts }` becomes a nested dependent pair of labelled parts,
+    `(title : Labelled "title" (Text)) × (resting parts : Labelled
+    "resting parts" (Visibility))`, so records stay structural (the
+    labels keep `{ (Natural) seconds }` apart from `{ (Natural)
+    milliseconds since the epoch }`) and a field's type may still name
+    an earlier one. The pair can be a prelude `DATA`, since constructors
+    are telescopes. The elaborator fills defaults, takes entries in any
+    order, turns a field's name into its projection, and reports in
+    fields, not pairs. Costs: lowering becomes type-directed, checking
+    ahead of the kernel what `record_checking.rs` checks now, as Lean's
+    elaborator does for `structure`; the kernel may need eta for pairs,
+    so a record rebuilt from its fields is the record.
 
 ## Later
 
