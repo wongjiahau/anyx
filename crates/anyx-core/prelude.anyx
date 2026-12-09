@@ -47,18 +47,32 @@ PUBLIC RECORD Instant WITH {(milliseconds : Integer) milliseconds since the epoc
 ## `30000 milliseconds` are the same value.
 PUBLIC RECORD Duration WITH {(Natural) milliseconds},
 
-## `30 seconds`, `1 hours 30 minutes`: any of the parts, in this order.
-PUBLIC FUNCTION
-  [(w : Natural) weeks DEFAULT 0 weeks]
-  [(d : Natural) days DEFAULT 0 days]
-  [(h : Natural) hours DEFAULT 0 hours]
-  [(m : Natural) minutes DEFAULT 0 minutes]
-  [(s : Natural) seconds DEFAULT 0 seconds]
-  [(ms : Natural) milliseconds DEFAULT 0 milliseconds]
-  : Duration = {
+## `30 seconds`: a length of time in one unit.
+PUBLIC FUNCTION (w : Natural) weeks : Duration = duration { (w) weeks },
+PUBLIC FUNCTION (d : Natural) days : Duration = duration { (d) days },
+PUBLIC FUNCTION (h : Natural) hours : Duration = duration { (h) hours },
+PUBLIC FUNCTION (m : Natural) minutes : Duration = duration { (m) minutes },
+PUBLIC FUNCTION (s : Natural) seconds : Duration = duration { (s) seconds },
+PUBLIC FUNCTION (ms : Natural) milliseconds : Duration = { (ms) milliseconds },
+
+## A length of time as written, in any of its parts: `{ 1 hours, 30 minutes }`.
+PUBLIC RECORD Length of time WITH {
+  (Natural = 0) weeks,
+  (Natural = 0) days,
+  (Natural = 0) hours,
+  (Natural = 0) minutes,
+  (Natural = 0) seconds,
+  (Natural = 0) milliseconds,
+},
+
+## `duration { 1 hours, 30 minutes }`: a length of time as a `Duration`, in
+## its one form.
+PUBLIC FUNCTION duration (length : Length of time) : Duration = ⁽MATCH length WITH [
+  WHEN { (w) weeks, (d) days, (h) hours, (m) minutes, (s) seconds, (ms) milliseconds } THEN {
     w * 604800000₎ + (d * 86400000)₎ + (h * 3600000)₎ + (m * 60000)₎ + (s * 1000)₎ + ms₎
       milliseconds
   },
+],
 
 ## Lists. Each takes the item type from the list, and rebuilds a list with
 ## it, not with the one a pattern binds, which a `[ ]` literal doesn't say.

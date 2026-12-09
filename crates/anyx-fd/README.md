@@ -14,16 +14,16 @@ In the anyx shell:
 
 ```anyx
 USE fd FROM COMMAND "anyx-fd",
-fd / find "\\.rs$" in ["src"] with { only [file], (hidden) },
-fd / details of "Cargo" with { (max depth 2) },
-fd / any match of "TODO",
+fd / find { matching "\\.rs$", in ["src"], only [file], (hidden) },
+fd / details of { matching "Cargo", (max depth 2) },
+fd / any match of { matching "TODO" },
 ```
 
 `find` returns paths, `details of` returns a record for each path, and
-`any match of` returns whether anything matched. Each takes two optional
-parts: `in (paths)`, which defaults to the working directory, and
-`with (search)`, which defaults to fd's own defaults. A search is a
-record of `fd`'s flags, each written as it reads: `hidden`, `glob pattern`,
+`any match of` returns whether anything matched. Each takes a search: a
+record of the pattern it is `matching`, the paths to search `in`, which
+default to the working directory, and `fd`'s flags, each written as it
+reads and defaulting to fd's own: `hidden`, `glob pattern`,
 `any case`, `at least 14 bytes`, `changed within (1 hours)`. Each field comes
 at most once, so a search can't contradict itself: the pattern's syntax and
 case are each one choice.

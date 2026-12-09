@@ -67,9 +67,9 @@ name:
 
 ```anyx
 USE fd FROM COMMAND "anyx-fd",
-fd / find "\\.rs$" with { only [file] },
+fd / find { matching "\\.rs$", only [file] },
 USE ALL FROM fd,
-any match of "README",
+any match of { matching "README" },
 ```
 
 The `USE` line asks the program for its schema and checks it, before any call
@@ -80,7 +80,7 @@ same program under the same name again asks it for its schema again; another
 program under a name in use is an error.
 
 A call is an expression written against the schema, a request of the
-family an entry point splits on, such as `find "x" with { (hidden) }`. The
+family an entry point splits on, such as `find { matching "x", (hidden) }`. The
 kernel checks it and fills in the default of each field it leaves out, so a call the schema
 rules out never reaches the program. The shell sends it as the JSON call the
 generated server reads, and shows the answer as anyx: `answered ["src/lib.rs"]`.

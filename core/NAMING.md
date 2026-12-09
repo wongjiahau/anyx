@@ -24,7 +24,7 @@ Often that is first, followed by its unit.
 
 ```
 30 seconds
-1 hours 30 minutes
+duration { 1 hours, 30 minutes }
 (milliseconds : Integer) milliseconds since the epoch   ## not: milliseconds since epoch (milliseconds)
 (paths : List of (Text)) taken by other files
 ```

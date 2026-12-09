@@ -50,40 +50,25 @@ struct Fd {
 }
 
 impl protocol::Server for Fd {
-    async fn paths_matching_under_by(
-        &self,
-        pattern: String,
-        paths: Vec<String>,
-        search: protocol::Search,
-    ) -> Outcome<Vec<String>> {
+    async fn paths_found_by(&self, search: protocol::Search) -> Outcome<Vec<String>> {
         outcome(
-            Search::new(&pattern, paths, &search, &self.directory)
+            Search::new(&search, &self.directory)
                 .and_then(|search| search.run(None))
                 .map(|found| found.into_iter().map(|found| found.path).collect()),
         )
     }
 
-    async fn details_matching_under_by(
-        &self,
-        pattern: String,
-        paths: Vec<String>,
-        search: protocol::Search,
-    ) -> Outcome<Vec<Details>> {
+    async fn details_found_by(&self, search: protocol::Search) -> Outcome<Vec<Details>> {
         outcome(
-            Search::new(&pattern, paths, &search, &self.directory)
+            Search::new(&search, &self.directory)
                 .and_then(|search| search.run(None))
                 .map(|found| found.iter().map(Found::details).collect()),
         )
     }
 
-    async fn whether_any_matches_under_by(
-        &self,
-        pattern: String,
-        paths: Vec<String>,
-        search: protocol::Search,
-    ) -> Outcome<bool> {
+    async fn whether_any_is_found_by(&self, search: protocol::Search) -> Outcome<bool> {
         outcome(
-            Search::new(&pattern, paths, &search, &self.directory)
+            Search::new(&search, &self.directory)
                 .and_then(|search| search.run(Some(1)))
                 .map(|found| !found.is_empty()),
         )
@@ -236,12 +221,7 @@ struct Search {
 }
 
 impl Search {
-    fn new(
-        pattern: &str,
-        paths: Vec<String>,
-        search: &protocol::Search,
-        directory: &Path,
-    ) -> Result<Self, FdError> {
+    fn new(search: &protocol::Search, directory: &Path) -> Result<Self, FdError> {
         let now = SystemTime::now();
         let ago = |age: &Duration| now.checked_sub(*age).unwrap_or(UNIX_EPOCH);
         let depth = |depth: u64| usize::try_from(depth).unwrap_or(usize::MAX);
@@ -291,7 +271,7 @@ impl Search {
             CaseChoice::AnyCase => Case::Any,
             CaseChoice::SmartCase => Case::Smart,
         };
-        let mut patterns = vec![pattern.to_string()];
+        let mut patterns = vec![search.pattern.clone()];
         patterns.extend(search.patterns.iter().cloned());
         let matchers = patterns
             .iter()
@@ -299,9 +279,9 @@ impl Search {
             .collect::<Result<_, _>>()?;
         Ok(Search {
             directory: directory.to_path_buf(),
-            roots: match paths.is_empty() {
+            roots: match search.paths.is_empty() {
                 true => vec![None],
-                false => paths.into_iter().map(Some).collect(),
+                false => search.paths.iter().cloned().map(Some).collect(),
             },
             matchers,
             full_path: search.subject == Subject::FullPath,

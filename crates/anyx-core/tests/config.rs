@@ -21,8 +21,8 @@ fn the_readme_config_checks() {
 fn a_duration_is_its_milliseconds() {
     let files = files::single(
         "time.anyx",
-        "FUNCTION a : Duration = 1 hours 30 seconds,
-         FUNCTION b : Duration = 3630000 milliseconds,
+        "FUNCTION a : Duration = duration { 1 hours, 30 seconds },
+         FUNCTION b : Duration = { 3630000 milliseconds },
          FUNCTION c : Natural = (2 * 3₎ + 4),",
     )
     .unwrap();
