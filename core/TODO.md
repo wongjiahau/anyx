@@ -906,21 +906,39 @@ group.
     binding `at most per system`. One rule wherever the hole stands; a
     binder that reads poorly is written out, as now. A field of several
     slots, and an unnamed field, still name their binders.
-75. Proposed, not yet approved: records out of the kernel, as syntax the
-    elaborator lowers. `RECORD { title (Text), (Visibility = show)
-    resting parts }` becomes a nested dependent pair of labelled parts,
-    `(title : Labelled "title" (Text)) × (resting parts : Labelled
-    "resting parts" (Visibility))`, so records stay structural (the
-    labels keep `{ (Natural) seconds }` apart from `{ (Natural)
-    milliseconds since the epoch }`) and a field's type may still name
-    an earlier one. The pair can be a prelude `DATA`, since constructors
-    are telescopes. The elaborator fills defaults, takes entries in any
-    order, turns a field's name into its projection, and reports in
-    fields, not pairs. Costs: lowering becomes type-directed, checking
-    ahead of the kernel what `record_checking.rs` checks now, as Lean's
-    elaborator does for `structure`; the kernel may need eta for pairs,
-    so a record rebuilt from its fields is the record.
-
+75. Proposed, not yet approved: records out of the kernel. `RECORD` is a
+    macro, built in for now; once macros can build declarations whose
+    names come from a field's head, it can be defined in user space.
+    `RECORD People WITH { prefix (y : Int), multi sloted (a : Int) (b :
+    Int), (x : Int) postfix }` expands to, like Haskell's `makeLenses`:
+    - one `DATA` of one constructor holding every slot in order, `DATA
+      People WITH [People (y : Int) (a : Int) (b : Int) (x : Int)]`, so
+      a field's type may still name an earlier one (a telescope);
+    - a setter per field, the record first: `me₎ prefix 3`, `me₎ multi
+      sloted 1 2`, `me₎ (5) postfix`. A field others depend on gets no
+      setter of its own (a type-changing update);
+    - a getter per slot, postfix and named by its binder: `me₎ y`,
+      `me₎ a`, `score₎ metadata₎ title` reading as a path. A punned
+      field (step 74) reads and sets with the same words: `layout₎
+      resting parts`, `layout₎ (hide) resting parts`;
+    - a pattern per field, its head: `LET multi sloted (a) (b) BE me
+      IN a + b`, which needs patterns that aren't constructors.
+    For config, `{ title "Demo", (hide) resting parts }` stays the way to
+    write a value, lowered by the expected type to the constructor: a
+    setter chain can't say a required field is missing or a field is
+    set twice, and a file is mostly values. Errors name fields, never
+    the expansion (`People _ _ _ _`, `_ prefix _`). Open: records become
+    nominal, so a schema names every nested record (no anonymous
+    `RECORD { }`); getters such as `_ title` are global postfix
+    functions told apart by type, which makes completion noisy; an
+    unnamed field's setter would be `_ _`; the code generators must see
+    through the expansion to the fields.
+    The other way considered: lower a record to nested dependent pairs
+    of labelled parts, `(title : Labelled "title" (Text)) × …`, which
+    keeps records structural. Either way lowering becomes type-directed,
+    checking ahead of the kernel what `record_checking.rs` checks now,
+    and the kernel may need eta, so a record rebuilt from its fields is
+    the record.
 ## Later
 
 - Goal: model a Poentaro score in the core. The file's structure
