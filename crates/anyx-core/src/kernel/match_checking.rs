@@ -174,10 +174,14 @@ impl Scope<'_> {
                 arguments,
             } => (name, candidates, id, arguments),
         };
-        let (family, _) = self
-            .data_families
-            .family(&value_type)
-            .ok_or(CheckingError::MatchNeedsData)?;
+        // A name alone, where the value isn't data, was meant to bind it.
+        let (family, _) = self.data_families.family(&value_type).ok_or_else(|| {
+            if arguments.is_empty() {
+                CheckingError::ConstructorAsBinder(name.clone())
+            } else {
+                CheckingError::MatchNeedsData
+            }
+        })?;
         let constructor = family
             .constructors
             .iter()

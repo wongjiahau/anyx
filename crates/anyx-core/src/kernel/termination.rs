@@ -2,7 +2,7 @@
 
 use super::evaluation::Definition;
 use super::{DeclarationCheckingError, Global, Pattern, Signature, Term};
-use crate::lowering::GlobalKind;
+use crate::lowering::{GlobalKind, OverloadIdentifier};
 use std::collections::{HashMap, HashSet};
 
 pub(super) struct FunctionGroup<'document> {
@@ -29,8 +29,35 @@ impl FunctionGroup<'_> {
     }
 }
 
+/// Which overload a checked call picked, if known yet.
+pub(super) type Choice<'a> = &'a dyn Fn(OverloadIdentifier) -> Option<String>;
+
+/// The groups of functions that may call each other, in an order where a
+/// group calls only those before it. A call of an overloaded name is taken
+/// to call every overload, since none is picked before the bodies are
+/// checked; [`check_termination`] then splits a group by the overloads
+/// picked.
+pub(super) fn call_groups<'document>(
+    functions: &[(&'document Signature, &'document Term)],
+) -> Vec<Vec<(&'document Signature, &'document Term)>> {
+    let groups =
+        grouped(functions, &|_| None, false).expect("grouping without checking descent can't fail");
+    groups.into_iter().map(|group| group.functions).collect()
+}
+
+/// The groups of functions that call each other, each with the parameter
+/// it descends on, given the overload each call picked.
 pub(super) fn check_termination<'document>(
     functions: &[(&'document Signature, &'document Term)],
+    choice: Choice,
+) -> Result<Vec<FunctionGroup<'document>>, DeclarationCheckingError> {
+    grouped(functions, choice, true)
+}
+
+fn grouped<'document>(
+    functions: &[(&'document Signature, &'document Term)],
+    choice: Choice,
+    check_descent: bool,
 ) -> Result<Vec<FunctionGroup<'document>>, DeclarationCheckingError> {
     let mut dependencies = Vec::new();
     for (signature, body) in functions {
@@ -40,7 +67,7 @@ pub(super) fn check_termination<'document>(
             .iter()
             .chain([&signature.result, *body])
         {
-            collect_references(term, &mut references);
+            collect_references(term, choice, &mut references);
         }
         dependencies.push(
             functions
@@ -87,7 +114,7 @@ pub(super) fn check_termination<'document>(
             }
         });
 
-        let decreasing_parameter = if reachable[first].contains(&first) {
+        let decreasing_parameter = if check_descent && reachable[first].contains(&first) {
             let names = members
                 .iter()
                 .map(|(signature, _)| (signature.name.as_str(), signature.parameter_types.len()))
@@ -104,7 +131,7 @@ pub(super) fn check_termination<'document>(
                             let mut locals =
                                 vec![Descent::Unrelated; signature.parameter_types.len()];
                             locals[position] = Descent::Original;
-                            decreases(body, &names, position, &mut locals)
+                            decreases(body, &names, choice, position, &mut locals)
                         })
                     })
                     .ok_or_else(|| {
@@ -127,20 +154,26 @@ pub(super) fn check_termination<'document>(
     Ok(groups)
 }
 
-fn collect_references<'term>(term: &'term Term, references: &mut HashSet<&'term str>) {
+fn collect_references<'term>(term: &'term Term, choice: Choice, references: &mut HashSet<String>) {
     if let Term::Global(Global {
         name,
         kind: GlobalKind::Function,
     }) = term
     {
-        references.insert(name);
+        references.insert(name.clone());
     }
-    // A call of an overloaded name may call any of its candidates.
-    if let Term::Overloaded { candidates, .. } = term {
-        references.extend(candidates.iter().map(|candidate| candidate.name.as_str()));
+    // A call of an overloaded name calls the overload picked, or, before
+    // one is, any of them.
+    if let Term::Overloaded { id, candidates, .. } = term {
+        match choice(*id) {
+            Some(picked) => {
+                references.insert(picked);
+            }
+            None => references.extend(candidates.iter().map(|candidate| candidate.name.clone())),
+        }
     }
     all_children(term, |child| {
-        collect_references(child, references);
+        collect_references(child, choice, references);
         true
     });
 }
@@ -167,6 +200,7 @@ fn descent(term: &Term, locals: &[Descent]) -> Descent {
 fn decreases(
     term: &Term,
     recursive: &HashMap<&str, usize>,
+    choice: Choice,
     position: usize,
     locals: &mut Vec<Descent>,
 ) -> bool {
@@ -192,21 +226,28 @@ fn decreases(
                         .get(position)
                         .is_some_and(|argument| descent(argument, locals) == Descent::Smaller)
             } else {
-                decreases(function, recursive, position, locals)
+                decreases(function, recursive, choice, position, locals)
             };
             valid_head
                 && arguments
                     .iter()
-                    .all(|argument| decreases(argument, recursive, position, locals))
+                    .all(|argument| decreases(argument, recursive, choice, position, locals))
         }
         Term::Global(_) => recursive_arity(term).is_none(),
         Term::Overloaded {
+            id,
             candidates,
             arguments,
             ..
         } => {
+            let picked = choice(*id);
             let recursive_call = candidates
                 .iter()
+                .filter(|candidate| {
+                    picked
+                        .as_ref()
+                        .is_none_or(|picked| *picked == candidate.name)
+                })
                 .filter_map(|candidate| recursive.get(candidate.name.as_str()))
                 .all(|arity| {
                     arguments.len() >= *arity
@@ -217,36 +258,38 @@ fn decreases(
             recursive_call
                 && arguments
                     .iter()
-                    .all(|argument| decreases(argument, recursive, position, locals))
+                    .all(|argument| decreases(argument, recursive, choice, position, locals))
         }
         Term::FunctionType {
             parameter_type,
             result,
         } => {
-            if !decreases(parameter_type, recursive, position, locals) {
+            if !decreases(parameter_type, recursive, choice, position, locals) {
                 return false;
             }
             locals.push(Descent::Unrelated);
-            let valid = decreases(result, recursive, position, locals);
+            let valid = decreases(result, recursive, choice, position, locals);
             locals.pop();
             valid
         }
         Term::Function { body } => {
             locals.push(Descent::Unrelated);
-            let valid = decreases(body, recursive, position, locals);
+            let valid = decreases(body, recursive, choice, position, locals);
             locals.pop();
             valid
         }
         Term::Match { subject, cases } => {
-            decreases(subject, recursive, position, locals)
+            decreases(subject, recursive, choice, position, locals)
                 && cases.iter().all(|case| {
                     bind_pattern(&case.pattern, descent(subject, locals), locals);
-                    let valid = decreases(&case.result, recursive, position, locals);
+                    let valid = decreases(&case.result, recursive, choice, position, locals);
                     locals.truncate(original_length);
                     valid
                 })
         }
-        _ => all_children(term, |child| decreases(child, recursive, position, locals)),
+        _ => all_children(term, |child| {
+            decreases(child, recursive, choice, position, locals)
+        }),
     }
 }
 

@@ -523,3 +523,24 @@ fn a_call_on_a_record_computes() {
     check(source).unwrap();
     assert_eq!(body(source, "three"), Term::Natural(3));
 }
+
+/// A field's pattern written as a name alone binds it, unless the name is
+/// a constructor's: then it matches that constructor, which the error says.
+#[test]
+fn a_binder_spelled_like_a_constructor_is_reported_as_one() {
+    let source = |binder: &str| {
+        format!(
+            "DATA Part kind WITH [notes, chords],
+             RECORD Style WITH {{ size (size : Natural) }},
+             RECORD Styles WITH {{ notes (notes style : Style), chords (chords style : Style) }},
+             FUNCTION size of notes in (styles : Styles) : Natural
+               = (MATCH styles WITH [WHEN {{ notes ({binder}), ETC }} THEN 0]),"
+        )
+    };
+    assert_eq!(check(&source("notes style")), Ok(()));
+    let error = check_error(&source("notes"));
+    assert!(
+        error.contains("`notes` is a constructor of another type"),
+        "{error}"
+    );
+}

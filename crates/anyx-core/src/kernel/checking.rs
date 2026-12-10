@@ -14,7 +14,7 @@ use super::data_checking::{
     check_data_declarations, parameter_binders, unfold_constructor_results,
 };
 use super::evaluation::{Definitions, fresh_local, reverse_position};
-use super::termination::check_termination;
+use super::termination::{call_groups, check_termination};
 use super::{
     Declaration, Document, Environment, EvaluationError, Global, Index, Signature, Term, Value,
 };
@@ -88,6 +88,9 @@ pub enum CheckingError {
     MatchNeedsData,
     ImpossiblePattern(String),
     WrongPatternConstructor(String),
+    /// A pattern written as a name alone, meant to bind the value, names a
+    /// constructor of another type, so it matches that constructor.
+    ConstructorAsBinder(String),
     WrongPatternArgumentCount {
         constructor: String,
         expected: usize,
@@ -191,6 +194,10 @@ impl fmt::Display for CheckingError {
                     "constructor pattern `{name}` has incompatible indices"
                 )
             }
+            Self::ConstructorAsBinder(name) => write!(
+                formatter,
+                "`{name}` is a constructor of another type, so this pattern matches it instead of binding the value here; bind a name no constructor has, as `{name} value`"
+            ),
             Self::WrongPatternConstructor(name) => write!(
                 formatter,
                 "constructor `{name}` does not belong to the pattern's data type"
@@ -603,9 +610,12 @@ impl TypeChecker {
             }
         }
 
-        for group in check_termination(&functions)? {
+        // Each group of functions that may call each other is checked
+        // together, then, with the overload each call picked known, split
+        // into the groups that do, each proved to terminate.
+        for members in call_groups(&functions) {
             let scope = self.scope();
-            for (signature, body) in &group.functions {
+            for (signature, body) in &members {
                 let mut closed_body = (*body).clone();
                 for _ in &signature.parameter_types {
                     closed_body = Term::Function {
@@ -622,10 +632,13 @@ impl TypeChecker {
                     error,
                 })?;
             }
-            for (signature, body) in &group.functions {
-                self.definitions
-                    .0
-                    .insert(signature.name.clone(), group.definition(signature, body));
+            let groups = check_termination(&members, &|id| self.overload_choice(id))?;
+            for group in &groups {
+                for (signature, body) in &group.functions {
+                    self.definitions
+                        .0
+                        .insert(signature.name.clone(), group.definition(signature, body));
+                }
             }
         }
         // After every alias is defined, so a record type named by one is

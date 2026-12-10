@@ -165,3 +165,21 @@ fn a_constructor_joins_the_overloads_of_its_name() {
         Ok(())
     );
 }
+
+/// A call of an overloaded name calls only the overload picked, so one
+/// overload calling another isn't recursion.
+#[test]
+fn one_overload_calling_another_is_not_recursion() {
+    let source = "
+        RECORD Folder : Type WITH {details (details : Details), link (link : Link)},
+        FUNCTION details in (folder : Folder) : Details
+          = (MATCH folder WITH [WHEN { details (details), ETC } THEN details]),
+        FUNCTION path of (folder : Folder) : Text = path of (details in (folder)),";
+    assert_eq!(check(source), Ok(()));
+    // An overload calling itself still has to descend.
+    let looping = "
+        RECORD Folder : Type WITH {details (details : Details), link (link : Link)},
+        FUNCTION path of (folder : Folder) : Text = path of (folder),";
+    let error = check(looping).unwrap_err();
+    assert!(error.contains("structural termination"), "{error}");
+}
