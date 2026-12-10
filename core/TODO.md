@@ -953,6 +953,17 @@ group.
     shape (its slots and their types) is checked. A caller may also write
     the underscore short form, `(numbers) map (_ + 1)`, each `_` a slot
     in order.
+77. A binder in a pattern that is spelled like a constructor, as `notes
+    ⁽notes` in a record pattern where `notes` is a constructor of `Part
+    kind`, matches that constructor, and the error reads "MATCH and
+    constructor patterns need a fully applied declared data type". Say
+    instead that `notes` is a constructor of `Part kind`, not of the
+    field's type, and suggest another binder.
+78. The termination checker counts a call of an overloaded name as a call
+    of every overload, so `problems in (styles : Styles)` calling
+    `problems in ⁽title` (the `Style` overload) looked like recursion
+    through `problems in (metadata : Metadata)`. Count only the overload
+    the checker chose.
 ## Later
 
 - Goal: model a Poentaro score in the core. The file's structure
