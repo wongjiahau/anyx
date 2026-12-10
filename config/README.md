@@ -79,11 +79,11 @@ What a `.poentaro` file changes to become this config:
 | `.poentaro` | anyx config |
 |---|---|
 | `metadata { … }, parts [ … ], score """…"""` | one record: `{ metadata { … }, parts [ … ], score """…""" }` |
-| `metadata { title "X" }`, `lyrics style { … }` | records: `metadata { title "X" }`, `lyrics style { … }` |
+| `metadata { title "X" }`, `lyrics style { … }` | records: `metadata { title "X" }`, `styles { lyrics { … } }` |
 | `"Soprano 1" [S1]: notes { volume 80 % }` | `"Soprano 1" as "S1" (notes) with { volume (80 percent) }` |
 | `follow [S1]`, `lyrics [S1, S2]` | `follow "S1"`, `lyrics ["S1", "S2"]` |
 | `sound 41`, `sound chimera soprano` | `sound (violin)`, `sound (chimera soprano)` |
-| `title = { font_size: 32, bold: yes, font_family: serif }` | `title style { font size (32 points), (bold), (serif) }` |
+| `title = { font_size: 32, bold: yes, font_family: serif }` | `styles { title { font size (32 points), (bold), (serif) } }` |
 | `row_height = 15`, `part_label_width_pt = 85` | `row height (15 points)`, `part label width (85 points)` |
 | `range C3 to G4` | `range from "C3" to "G4"` |
 | `directive row offset (0, -4)` | `directive row offset (0 by -4)` |

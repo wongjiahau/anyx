@@ -84,36 +84,8 @@ pub struct Metadata {
     pub subtitle: String,
     #[serde(rename = "author")]
     pub author: String,
-    #[serde(rename = "titleStyle")]
-    pub title_style: Style,
-    #[serde(rename = "subtitleStyle")]
-    pub subtitle_style: Style,
-    #[serde(rename = "authorStyle")]
-    pub author_style: Style,
-    #[serde(rename = "sequenceStyle")]
-    pub sequence_style: Style,
-    #[serde(rename = "partLegendStyle")]
-    pub part_legend_style: Style,
-    #[serde(rename = "measureNumberStyle")]
-    pub measure_number_style: Style,
-    #[serde(rename = "sectionLabelStyle")]
-    pub section_label_style: Style,
-    #[serde(rename = "partLabelStyle")]
-    pub part_label_style: Style,
-    #[serde(rename = "pageNumberStyle")]
-    pub page_number_style: Style,
-    #[serde(rename = "runningTitleStyle")]
-    pub running_title_style: Style,
-    #[serde(rename = "lyricsStyle")]
-    pub lyrics_style: Style,
-    #[serde(rename = "notesStyle")]
-    pub notes_style: Style,
-    #[serde(rename = "chordsStyle")]
-    pub chords_style: Style,
-    #[serde(rename = "noteDashStyle")]
-    pub note_dash_style: Style,
-    #[serde(rename = "dynamicsStyle")]
-    pub dynamics_style: Style,
+    #[serde(rename = "styles")]
+    pub styles: Styles,
     #[serde(rename = "height")]
     pub height: Length,
     #[serde(rename = "measures")]
@@ -235,6 +207,41 @@ pub struct Style {
     pub underline: Visibility,
     #[serde(rename = "family")]
     pub family: FontFamily,
+}
+
+/// `Styles`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Styles {
+    #[serde(rename = "title")]
+    pub title: Style,
+    #[serde(rename = "subtitle")]
+    pub subtitle: Style,
+    #[serde(rename = "author")]
+    pub author: Style,
+    #[serde(rename = "sequence")]
+    pub sequence: Style,
+    #[serde(rename = "partLegend")]
+    pub part_legend: Style,
+    #[serde(rename = "measureNumber")]
+    pub measure_number: Style,
+    #[serde(rename = "sectionLabel")]
+    pub section_label: Style,
+    #[serde(rename = "partLabel")]
+    pub part_label: Style,
+    #[serde(rename = "pageNumber")]
+    pub page_number: Style,
+    #[serde(rename = "runningTitle")]
+    pub running_title: Style,
+    #[serde(rename = "lyrics")]
+    pub lyrics: Style,
+    #[serde(rename = "notes")]
+    pub notes: Style,
+    #[serde(rename = "chords")]
+    pub chords: Style,
+    #[serde(rename = "noteDash")]
+    pub note_dash: Style,
+    #[serde(rename = "dynamics")]
+    pub dynamics: Style,
 }
 
 /// `Font weight`.
@@ -894,21 +901,8 @@ RECORD Metadata WITH {
     title (Text = ""),
     subtitle (Text = ""),
     author (Text = ""),
-    title style (Style = {}),
-    subtitle style (Style = {}),
-    author style (Style = {}),
-    sequence style (Style = {}),
-    part legend style (Style = {}),
-    measure number style (Style = {}),
-    section label style (Style = {}),
-    part label style (Style = {}),
-    page number style (Style = {}),
-    running title style (Style = {}),
-    lyrics style (Style = {}),
-    notes style (Style = {}),
-    chords style (Style = {}),
-    note dash style (Style = {}),
-    dynamics style (Style = {}),
+    ## How each kind of text is drawn.
+    styles (Styles = {}),
     ## The height of a row. A font size a style leaves unset is worked out
     ## from it.
     row height (height : Length = unset),
@@ -965,6 +959,26 @@ RECORD Style WITH {
     (slant : Font style = unset),
     (Visibility = unset) underline,
     (family : Font family = unset),
+},
+
+## Each kind of text's style, as in `styles { title { font size (32
+## points) }, lyrics { (sans serif) } }`.
+RECORD Styles WITH {
+    title (Style = {}),
+    subtitle (Style = {}),
+    author (Style = {}),
+    sequence (Style = {}),
+    part legend (Style = {}),
+    measure number (Style = {}),
+    section label (Style = {}),
+    part label (Style = {}),
+    page number (Style = {}),
+    running title (Style = {}),
+    lyrics (Style = {}),
+    notes (Style = {}),
+    chords (Style = {}),
+    note dash (Style = {}),
+    dynamics (Style = {}),
 },
 
 DATA Font weight WITH [unset, regular, bold],
@@ -1342,21 +1356,7 @@ FUNCTION problems in (metadata : Metadata) : List of (Problem) = ⁽LET {
     title ⁽title,
     subtitle ⁽subtitle,
     author ⁽author,
-    title style ⁽title style,
-    subtitle style ⁽subtitle style,
-    author style ⁽author style,
-    sequence style ⁽sequence style,
-    part legend style ⁽part legend style,
-    measure number style ⁽measure number style,
-    section label style ⁽section label style,
-    part label style ⁽part label style,
-    page number style ⁽page number style,
-    running title style ⁽running title style,
-    lyrics style ⁽lyrics style,
-    notes style ⁽notes style,
-    chords style ⁽chords style,
-    note dash style ⁽note dash style,
-    dynamics style ⁽dynamics style,
+    styles ⁽styles,
     row height ⁽height,
     at most (measures) per system,
     note number width ⁽number width,
@@ -1372,21 +1372,7 @@ FUNCTION problems in (metadata : Metadata) : List of (Problem) = ⁽LET {
             problems of "measures per system" at ⁽measures,
             problems of "parts list columns" at ⁽columns,
             problems of "dynamics font size" at ⁽dynamics size,
-            problems in ⁽title style,
-            problems in ⁽subtitle style,
-            problems in ⁽author style,
-            problems in ⁽sequence style,
-            problems in ⁽part legend style,
-            problems in ⁽measure number style,
-            problems in ⁽section label style,
-            problems in ⁽part label style,
-            problems in ⁽page number style,
-            problems in ⁽running title style,
-            problems in ⁽lyrics style,
-            problems in ⁽notes style,
-            problems in ⁽chords style,
-            problems in ⁽note dash style,
-            problems in ⁽dynamics style,
+            problems in each of the styles ⁽styles,
         ] : List of ⁽List of ⁽Problem
     ) joined together,
 
@@ -1402,7 +1388,44 @@ FUNCTION problems in all of the presets (presets : List of ⁽Preset) : List of 
             )
     ) joined together,
 
-FUNCTION problems in (style : Style) : List of (Problem) = ⁽LET { font size ⁽size, ETC } BE style
+FUNCTION problems in each of the styles (styles : Styles) : List of (Problem) = ⁽LET {
+    title ⁽title style,
+    subtitle ⁽subtitle style,
+    author ⁽author style,
+    sequence ⁽sequence style,
+    part legend ⁽part legend style,
+    measure number ⁽measure number style,
+    section label ⁽section label style,
+    part label ⁽part label style,
+    page number ⁽page number style,
+    running title ⁽running title style,
+    lyrics ⁽lyrics style,
+    notes ⁽notes style,
+    chords ⁽chords style,
+    note dash ⁽note dash style,
+    dynamics ⁽dynamics style,
+} BE styles
+    IN (
+        [
+            problems in the style ⁽title style,
+            problems in the style ⁽subtitle style,
+            problems in the style ⁽author style,
+            problems in the style ⁽sequence style,
+            problems in the style ⁽part legend style,
+            problems in the style ⁽measure number style,
+            problems in the style ⁽section label style,
+            problems in the style ⁽part label style,
+            problems in the style ⁽page number style,
+            problems in the style ⁽running title style,
+            problems in the style ⁽lyrics style,
+            problems in the style ⁽notes style,
+            problems in the style ⁽chords style,
+            problems in the style ⁽note dash style,
+            problems in the style ⁽dynamics style,
+        ] : List of ⁽List of ⁽Problem
+    ) joined together,
+
+FUNCTION problems in the style (style : Style) : List of (Problem) = ⁽LET { font size ⁽size, ETC } BE style
     IN problems of "font size" at ⁽size,
 
 FUNCTION problems of (setting : Text) at (length : Length) : List of (Problem)

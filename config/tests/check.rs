@@ -77,8 +77,8 @@ fn mistakes_are_reported() {
             "score.anyx:1:21: unknown name `Demo`",
         ),
         (
-            r#"{ metadata { lyrics style { (comic sans) } } }"#,
-            "score.anyx:1:30: unknown name `comic sans`",
+            r#"{ metadata { styles { lyrics { (comic sans) } } } }"#,
+            "score.anyx:1:33: unknown name `comic sans`",
         ),
         (
             r#"{ parts ["Melody" (notes) with { volume (-5 percent) }] }"#,
@@ -294,15 +294,17 @@ fn a_setting_is_set_once_and_no_size_is_zero() {
     let fine = r#"{
         metadata {
             row height (24 points),
-            title style { font size (32 points), (bold), (serif) },
-            lyrics style { (upright), (show) underline, vertical padding (0 points) },
+            styles {
+                title { font size (32 points), (bold), (serif) },
+                lyrics { (upright), (show) underline, vertical padding (0 points) },
+            },
         },
         presets [preset "Big" with {} overriding { row height (30 points) }],
     }"#;
     assert_eq!(messages(fine), Vec::<String>::new());
     for twice in [
         r#"{ metadata { title "A", title "B" } }"#,
-        r#"{ metadata { title style { (bold), (regular) } } }"#,
+        r#"{ metadata { styles { title { (bold), (regular) } } } }"#,
         r#"{ metadata { (hide) resting parts, (show) resting parts } }"#,
         r#"{ parts ["A" (notes) with { octave 1, octave 2 }] }"#,
         r#"{ presets [preset "P" with { notation (guitar), notation (abc) }] }"#,
@@ -312,7 +314,7 @@ fn a_setting_is_set_once_and_no_size_is_zero() {
     let at = |message: &str| format!("score.anyx:1:1: {message}");
     let wrong = [
         (
-            r#"{ metadata { row height (0 points), lyrics style { font size (0 points) } } }"#,
+            r#"{ metadata { row height (0 points), styles { lyrics { font size (0 points) } } } }"#,
             vec![
                 at(r#""row height" must not be zero"#),
                 at(r#""font size" must not be zero"#),

@@ -5,8 +5,10 @@
     author "Author",
     at most (6 measures) per system,
     (hide) system dividers,
-    title style { font size (32 points), (bold) },
-    lyrics style { font size (18 points), (sans serif) },
+    styles {
+        title { font size (32 points), (bold) },
+        lyrics { font size (18 points), (sans serif) },
+    },
   },
   parts [
     "Soprano" as "S" (notes) with { instrument "choir aahs", volume (80 percent) },
