@@ -333,3 +333,20 @@ fn a_setting_is_set_once_and_no_size_is_zero() {
         assert_eq!(messages(source), expected, "{source}");
     }
 }
+
+/// A file of a record's entries is that record, braces or not; a mistake
+/// in one is reported where it is.
+#[test]
+fn a_file_writes_its_record_without_braces() {
+    let braced = r#"{ metadata { title "Demo" }, score "1 2" }"#;
+    let bare = "metadata { title \"Demo\" },\nscore \"1 2\"";
+    assert_eq!(
+        poentaro().json(bare).unwrap(),
+        poentaro().json(braced).unwrap()
+    );
+    assert_eq!(messages(""), Vec::<String>::new());
+    assert_eq!(
+        messages("metadata { title \"A\" },\nscore 3"),
+        ["score.anyx:2:7: `3` is `Natural`, where `Text` is expected"]
+    );
+}

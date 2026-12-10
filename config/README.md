@@ -25,8 +25,13 @@ DATA Restart policy WITH [always restart, never restart, restart unless stopped]
 ## A config file
 
 ```
-{ listens on 8080, (never restart) }
+listens on 8080,
+(never restart),
 ```
+
+When `ROOT` is a record, the file is its entries, one after another; the
+braces around them, `{ listens on 8080, (never restart) }`, may be written
+too. Otherwise the file is one value of the `ROOT` type.
 
 It holds values only: literals (`"text"`, `8080`, `-1`), lists `[ ]`,
 records `{ }`, and the schema's constructors. It calls no function, not even
@@ -78,7 +83,7 @@ What a `.poentaro` file changes to become this config:
 
 | `.poentaro` | anyx config |
 |---|---|
-| `metadata { … }, parts [ … ], score """…"""` | one record: `{ metadata { … }, parts [ … ], score """…""" }` |
+| `metadata { … }, parts [ … ], score """…"""` | the same entries, of one record: `metadata { … }, parts [ … ], score """…"""` |
 | `metadata { title "X" }`, `lyrics style { … }` | records: `metadata { title "X" }`, `styles { lyrics { … } }` |
 | `"Soprano 1" [S1]: notes { volume 80 % }` | `"Soprano 1" as "S1" (notes) with { volume (80 percent) }` |
 | `follow [S1]`, `lyrics [S1, S2]` | `follow "S1"`, `lyrics ["S1", "S2"]` |

@@ -8,8 +8,9 @@
 //!     "ROOT Server, RECORD Server WITH {listens on (port : Natural)},",
 //! )
 //! .unwrap();
+//! assert!(schema.check("listens on 8080").is_empty());
 //! assert!(schema.check("{ listens on 8080 }").is_empty());
-//! assert_eq!(schema.check("{ listens on -1 }").len(), 1);
+//! assert_eq!(schema.check("listens on -1").len(), 1);
 //! ```
 
 use std::cell::OnceCell;
@@ -50,6 +51,9 @@ pub struct Schema {
     files: Files,
     checked: Checked,
     root: Term,
+    /// Whether `ROOT` is a record type, so a file may write its entries
+    /// without the braces around them.
+    record_root: bool,
     /// The schema as the generator reads it, for the JSON its generated
     /// types read; made when first needed.
     generated: OnceCell<Result<anyx_core_generate::Schema, String>>,
@@ -88,10 +92,12 @@ impl Schema {
             .checker
             .check_type(&root)
             .map_err(|error| format!("{path}: `ROOT`: {error}"))?;
+        let record_root = matches!(checked.checker.normalize(&root), Ok(Term::RecordType(_)));
         Ok(Schema {
             files,
             checked,
             root,
+            record_root,
             generated: OnceCell::new(),
         })
     }
@@ -140,9 +146,20 @@ impl Schema {
     /// every default filled in.
     pub fn value(&self, source: &str) -> Result<Term, Vec<Problem>> {
         let parsed = parser::support::parse(source, |nodes| {
-            let mut expressions = parser::support::document(nodes);
-            let expression = expressions.one(parser::decode_expression, "a value")?;
-            expressions.finish()?;
+            // A record's entries, one after another, are the record, as
+            // `title "Demo", parts [ … ]` is `{ title "Demo", parts [ … ] }`.
+            let braced = matches!(nodes, [node] if matches!(node.kind, anyx::NodeKind::Braces(_)));
+            let mut items = parser::support::document(nodes);
+            if self.record_root && !braced {
+                let entries = items.zero_or_more(parser::decode_entry);
+                items.finish()?;
+                return Ok(parser::Expression::RecordValue(parser::support::Spanned {
+                    value: entries,
+                    span: parser::support::document_span(nodes),
+                }));
+            }
+            let expression = items.one(parser::decode_expression, "a value")?;
+            items.finish()?;
             Ok(expression)
         });
         if !parsed.syntax_errors.is_empty() {

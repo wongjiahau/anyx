@@ -817,7 +817,9 @@ group.
 
 ### The core
 
-62. A config file's top-level record without braces.
+62. (done) A config file's top-level record without braces: when `ROOT`
+    is a record, a file may be its entries alone, `title "Demo", parts [
+    … ]`, or the braced record.
 63. (done) `(names) each turned into (LAMBDA name IS (name) is not a
     part)` works out its result type. An implicit may be a function
     type's result in a parameter's type, `(change AS ((it AS item) TO (|
