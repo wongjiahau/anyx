@@ -7,7 +7,7 @@ mod poentaro {
     include!("generated/poentaro.rs");
 }
 
-use poentaro::{Part, PartKind, PartOption, Score};
+use poentaro::{Drum, Part, PartKind, PartOptions, Percentage, Score, Sound};
 
 const SCHEMA_PATH: &str = "config/examples/poentaro.schema.anyx";
 const SCHEMA: &str = include_str!("../examples/poentaro.schema.anyx");
@@ -37,12 +37,15 @@ fn a_score_reads_as_typed_values() {
             display: "Soprano".to_owned(),
             abbreviation: "S".to_owned(),
             kind: PartKind::Notes,
-            options: vec![
-                PartOption::Instrument {
-                    name: "choir aahs".to_owned()
-                },
-                PartOption::VolumePercent { level: 80 },
-            ],
+            options: PartOptions {
+                instrument: "choir aahs".to_owned(),
+                lowest: String::new(),
+                highest: String::new(),
+                sound: Sound::Unset,
+                drum: Drum::Unset,
+                volume: Percentage::Percent { level: 80 },
+                octave: 0,
+            },
         }
     );
     // Left out, so its default: an empty list.

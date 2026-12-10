@@ -9,8 +9,8 @@
     lyrics style { font size (18 points), (sans serif) },
   },
   parts [
-    "Soprano" as "S" (notes) with [instrument "choir aahs", volume 80 percent],
-    "Alto" as "A" (follow "S") with [octave -1],
+    "Soprano" as "S" (notes) with { instrument "choir aahs", volume (80 percent) },
+    "Alto" as "A" (follow "S") with { octave -1 },
     "Words" as "w" (lyrics ["S", "A"]),
   ],
   sequence [
@@ -19,7 +19,7 @@
     play "Verse" { with lines ["w" line 2], (with only ["S", "w"]) },
   ],
   presets [
-    preset "Alto practice" with [visible parts ["A", "w"], soloed parts ["A"], notation ⁽guitar]
+    preset "Alto practice" with { visible parts ["A", "w"], soloed parts ["A"], notation (guitar) }
       overriding { (show) resting parts },
   ],
   score """

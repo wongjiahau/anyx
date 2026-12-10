@@ -81,8 +81,8 @@ fn mistakes_are_reported() {
             "score.anyx:1:30: unknown name `comic sans`",
         ),
         (
-            r#"{ parts ["Melody" (notes) with [volume -5 percent]] }"#,
-            "score.anyx:1:40: `-5` is `Integer`, where `Natural` is expected",
+            r#"{ parts ["Melody" (notes) with { volume (-5 percent) }] }"#,
+            "score.anyx:1:42: `-5` is `Integer`, where `Natural` is expected",
         ),
     ];
     for (source, expected) in cases {
@@ -137,7 +137,7 @@ fn a_score_names_only_its_own_parts() {
     let fine = [
         format!(r#"{{ {parts}, sequence [play "Verse" {{ (without ["Alto"]) }}] }}"#),
         format!(r#"{{ {parts}, sequence [play "Verse" {{ with lines ["S" line 2] }}] }}"#),
-        format!(r#"{{ {parts}, presets [preset "Sopranos" with [soloed parts ["S"]]] }}"#),
+        format!(r#"{{ {parts}, presets [preset "Sopranos" with {{ soloed parts ["S"] }}] }}"#),
     ];
     for source in fine {
         assert_eq!(messages(&source), Vec::<String>::new(), "{source}");
@@ -157,8 +157,8 @@ fn a_score_names_only_its_own_parts() {
             vec![at(95, r#""X" is not a part"#)],
         ),
         (
-            format!(r#"{{ {parts}, presets [preset "Basses" with [visible parts ["B"]]] }}"#),
-            vec![at(104, r#""B" is not a part"#)],
+            format!(r#"{{ {parts}, presets [preset "Basses" with {{ visible parts ["B"] }}] }}"#),
+            vec![at(105, r#""B" is not a part"#)],
         ),
         (
             r#"{ parts ["Alto" (follow "S")] }"#.to_owned(),
@@ -169,8 +169,8 @@ fn a_score_names_only_its_own_parts() {
             vec![at(27, r#""S" is not a part"#)],
         ),
         (
-            r#"{ parts ["Loud" (notes) with [volume 101 percent]] }"#.to_owned(),
-            vec![at(38, "volume 101 percent is over 100 percent")],
+            r#"{ parts ["Loud" (notes) with { volume (101 percent) }] }"#.to_owned(),
+            vec![at(40, "volume 101 percent is over 100 percent")],
         ),
     ];
     for (source, expected) in wrong {
@@ -219,18 +219,18 @@ fn a_long_list_checks_on_a_small_stack() {
 fn a_wrong_value_is_reported_where_it_is() {
     let source = "{
   metadata { title \"Hymn\", row height \"15\" },
-  parts [\"Tenor\" as \"T\" (notes) with [octave \"low\"]],
+  parts [\"Tenor\" as \"T\" (notes) with { octave \"low\" }],
 }";
     assert_eq!(
         messages(source),
         [r#"score.anyx:2:39: `"15"` is `Text`, where `Length` is expected"#]
     );
     let source = "{
-  parts [\"Tenor\" as \"T\" (notes) with [octave \"low\"]],
+  parts [\"Tenor\" as \"T\" (notes) with { octave \"low\" }],
 }";
     assert_eq!(
         messages(source),
-        [r#"score.anyx:2:46: `"low"` is `Text`, where `Integer` is expected"#]
+        [r#"score.anyx:2:47: `"low"` is `Text`, where `Integer` is expected"#]
     );
 }
 
@@ -239,18 +239,18 @@ fn a_wrong_value_is_reported_where_it_is() {
 #[test]
 fn a_sound_is_named() {
     let fine = r#"{ parts [
-        "Violin" (notes) with [sound (violin)],
-        "Alto" (notes) with [sound (chimera alto), volume 80 percent],
-        "Snare" (percussion) with [drum (acoustic snare)],
+        "Violin" (notes) with { sound (violin) },
+        "Alto" (notes) with { sound (chimera alto), volume (80 percent) },
+        "Snare" (percussion) with { drum (acoustic snare) },
     ] }"#;
     assert_eq!(messages(fine), Vec::<String>::new());
     assert_eq!(
-        messages(r#"{ parts ["Violin" (notes) with [sound 41]] }"#),
-        ["score.anyx:1:39: `41` is `Natural`, where `Sound` is expected"]
+        messages(r#"{ parts ["Violin" (notes) with { sound 41 }] }"#),
+        ["score.anyx:1:40: `41` is `Natural`, where `Sound` is expected"]
     );
     assert_eq!(
-        messages(r#"{ parts ["Alto" (notes) with [sound (chimera alot)]] }"#),
-        ["score.anyx:1:38: unknown name `chimera alot`; did you mean `chimera alto`?"]
+        messages(r#"{ parts ["Alto" (notes) with { sound (chimera alot) }] }"#),
+        ["score.anyx:1:39: unknown name `chimera alot`; did you mean `chimera alto`?"]
     );
 }
 
@@ -287,8 +287,8 @@ fn a_sequence_entry_leaves_out_what_it_does_not_need() {
     );
 }
 
-/// The metadata and each style are records, so a setting is set at most
-/// once, and no size or count is zero.
+/// The metadata, each style, a part's options and a preset's settings are
+/// records, so a setting is set at most once, and no size or count is zero.
 #[test]
 fn a_setting_is_set_once_and_no_size_is_zero() {
     let fine = r#"{
@@ -297,13 +297,15 @@ fn a_setting_is_set_once_and_no_size_is_zero() {
             title style { font size (32 points), (bold), (serif) },
             lyrics style { (upright), (show) underline, vertical padding (0 points) },
         },
-        presets [preset "Big" with [] overriding { row height (30 points) }],
+        presets [preset "Big" with {} overriding { row height (30 points) }],
     }"#;
     assert_eq!(messages(fine), Vec::<String>::new());
     for twice in [
         r#"{ metadata { title "A", title "B" } }"#,
         r#"{ metadata { title style { (bold), (regular) } } }"#,
         r#"{ metadata { (hide) resting parts, (show) resting parts } }"#,
+        r#"{ parts ["A" (notes) with { octave 1, octave 2 }] }"#,
+        r#"{ presets [preset "P" with { notation (guitar), notation (abc) }] }"#,
     ] {
         assert!(!messages(twice).is_empty(), "{twice}");
     }
@@ -321,7 +323,7 @@ fn a_setting_is_set_once_and_no_size_is_zero() {
             vec![at(r#""measures per system" must not be zero"#)],
         ),
         (
-            r#"{ presets [preset "Small" with [] overriding { row height (0 points) }] }"#,
+            r#"{ presets [preset "Small" with {} overriding { row height (0 points) }] }"#,
             vec![at(r#""row height" must not be zero"#)],
         ),
     ];

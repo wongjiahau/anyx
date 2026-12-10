@@ -275,53 +275,12 @@ pub enum FontFamily {
     Monospace,
 }
 
-/// `Preset`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind")]
-pub enum Preset {
-    #[serde(rename = "preset with")]
-    PresetWith {
-        #[serde(rename = "name")]
-        name: String,
-        #[serde(rename = "settings")]
-        settings: Vec<PresetSetting>,
-    },
-    #[serde(rename = "preset with overriding")]
-    PresetWithOverriding {
-        #[serde(rename = "name")]
-        name: String,
-        #[serde(rename = "settings")]
-        settings: Vec<PresetSetting>,
-        #[serde(rename = "metadata")]
-        metadata: Metadata,
-    },
-}
-
-/// `Preset setting`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind")]
-pub enum PresetSetting {
-    #[serde(rename = "visible parts")]
-    VisibleParts {
-        #[serde(rename = "parts")]
-        parts: Vec<String>,
-    },
-    #[serde(rename = "soloed parts")]
-    SoloedParts {
-        #[serde(rename = "parts")]
-        parts: Vec<String>,
-    },
-    #[serde(rename = "notation")]
-    Notation {
-        #[serde(rename = "notation")]
-        notation: Notation,
-    },
-}
-
 /// `Notation`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum Notation {
+    #[serde(rename = "unset")]
+    Unset,
     #[serde(rename = "numbered")]
     Numbered,
     #[serde(rename = "violin")]
@@ -334,6 +293,39 @@ pub enum Notation {
     Guitar,
     #[serde(rename = "harmonica")]
     Harmonica,
+}
+
+/// `Preset settings`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PresetSettings {
+    #[serde(rename = "visibleParts")]
+    pub visible_parts: Vec<String>,
+    #[serde(rename = "soloedParts")]
+    pub soloed_parts: Vec<String>,
+    #[serde(rename = "notation")]
+    pub notation: Notation,
+}
+
+/// `Preset`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum Preset {
+    #[serde(rename = "preset with")]
+    PresetWith {
+        #[serde(rename = "name")]
+        name: String,
+        #[serde(rename = "settings")]
+        settings: PresetSettings,
+    },
+    #[serde(rename = "preset with overriding")]
+    PresetWithOverriding {
+        #[serde(rename = "name")]
+        name: String,
+        #[serde(rename = "settings")]
+        settings: PresetSettings,
+        #[serde(rename = "metadata")]
+        metadata: Metadata,
+    },
 }
 
 /// `Part`.
@@ -354,7 +346,7 @@ pub enum Part {
         #[serde(rename = "kindField")]
         kind: PartKind,
         #[serde(rename = "options")]
-        options: Vec<PartOption>,
+        options: PartOptions,
     },
     #[serde(rename = "as")]
     As {
@@ -374,7 +366,7 @@ pub enum Part {
         #[serde(rename = "kindField")]
         kind: PartKind,
         #[serde(rename = "options")]
-        options: Vec<PartOption>,
+        options: PartOptions,
     },
     #[serde(rename = "could not convert")]
     CouldNotConvert {
@@ -405,48 +397,44 @@ pub enum PartKind {
     },
 }
 
-/// `Part option`.
+/// `Percentage`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
-pub enum PartOption {
-    #[serde(rename = "instrument")]
-    Instrument {
-        #[serde(rename = "name")]
-        name: String,
-    },
-    #[serde(rename = "range from to")]
-    RangeFromTo {
-        #[serde(rename = "lowest")]
-        lowest: String,
-        #[serde(rename = "highest")]
-        highest: String,
-    },
-    #[serde(rename = "sound")]
-    Sound {
-        #[serde(rename = "sound")]
-        sound: Sound,
-    },
-    #[serde(rename = "drum")]
-    Drum {
-        #[serde(rename = "drum")]
-        drum: Drum,
-    },
-    #[serde(rename = "volume percent")]
-    VolumePercent {
+pub enum Percentage {
+    #[serde(rename = "unset")]
+    Unset,
+    #[serde(rename = "percent")]
+    Percent {
         #[serde(rename = "level")]
         level: u64,
     },
+}
+
+/// `Part options`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PartOptions {
+    #[serde(rename = "instrument")]
+    pub instrument: String,
+    #[serde(rename = "lowest")]
+    pub lowest: String,
+    #[serde(rename = "highest")]
+    pub highest: String,
+    #[serde(rename = "sound")]
+    pub sound: Sound,
+    #[serde(rename = "drum")]
+    pub drum: Drum,
+    #[serde(rename = "volume")]
+    pub volume: Percentage,
     #[serde(rename = "octave")]
-    Octave {
-        #[serde(rename = "shift")]
-        shift: i64,
-    },
+    pub octave: i64,
 }
 
 /// `Sound`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum Sound {
+    #[serde(rename = "unset")]
+    Unset,
     #[serde(rename = "chimera soprano")]
     ChimeraSoprano,
     #[serde(rename = "chimera alto")]
@@ -717,6 +705,8 @@ pub enum Sound {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum Drum {
+    #[serde(rename = "unset")]
+    Unset,
     #[serde(rename = "acoustic bass drum")]
     AcousticBassDrum,
     #[serde(rename = "bass drum")]
@@ -985,31 +975,30 @@ DATA Font family WITH [unset, serif, sans serif, monospace],
 
 ## ── presets ──────────────────────────────────────────────────────────────
 
+DATA Notation WITH [unset, numbered, violin, cello, abc, guitar, harmonica],
+
+## What a preset changes, as in `{ visible parts ["A", "w"], notation
+## (guitar) }`. A setting left out, or an empty list, is left as it is.
+RECORD Preset settings WITH {
+    visible parts (List of (Text) = []),
+    soloed parts (List of (Text) = []),
+    notation (Notation = unset),
+},
+
 DATA Preset WITH [
-    preset (name : Text) with (settings : List of ⁽Preset setting),
+    preset (name : Text) with (settings : Preset settings),
     ## A preset that also changes some of the score's metadata.
-    preset (name : Text) with (settings : List of ⁽Preset setting)
-        overriding (metadata : Metadata),
+    preset (name : Text) with (settings : Preset settings) overriding (metadata : Metadata),
 ],
-
-DATA Preset setting WITH [
-    visible parts ⁽parts : List of ⁽Text,
-    soloed parts ⁽parts : List of ⁽Text,
-    notation ⁽notation : Notation,
-],
-
-DATA Notation WITH [numbered, violin, cello, abc, guitar, harmonica],
 
 ## ── parts ────────────────────────────────────────────────────────────────
 
 ## A part's options are only those that differ from Poentaro's.
 DATA Part WITH [
     display : Text₎ (kind : Part kind),
-    display : Text₎ (kind : Part kind) with (options : List of ⁽Part option),
+    display : Text₎ (kind : Part kind) with (options : Part options),
     display : Text₎ as (abbreviation : Text) (kind : Part kind),
-    display : Text₎
-        as (abbreviation : Text) (kind : Part kind)
-        with (options : List of ⁽Part option),
+    display : Text₎ as (abbreviation : Text) (kind : Part kind) with (options : Part options),
     could not convert ⁽text : Text,
 ],
 
@@ -1021,14 +1010,18 @@ DATA Part kind WITH [
     lyrics ⁽targets : List of ⁽Text,
 ],
 
-DATA Part option WITH [
-    instrument ⁽name : Text,
-    range from (lowest : Text) to ⁽highest : Text,
-    sound ⁽sound : Sound,
-    drum ⁽drum : Drum,
-    volume (level : Natural) percent,
-    octave ⁽shift : Integer,
-],
+DATA Percentage WITH [unset, (level : Natural) percent],
+
+## A part's options, as in `{ sound (violin), volume (80 percent) }`. An
+## option left out, `""` or `unset`, is Poentaro's.
+RECORD Part options WITH {
+    instrument (Text = ""),
+    range from (lowest : Text = "") to (highest : Text = ""),
+    sound (Sound = unset),
+    drum (Drum = unset),
+    volume (Percentage = unset),
+    octave (Integer = 0),
+},
 
 ## A part's sound: a sung Chimera voice, which sings the part's lyrics, or
 ## a General MIDI program, by its name in General MIDI's order, from
@@ -1036,6 +1029,7 @@ DATA Part option WITH [
 ## name is spelled out, and what General MIDI puts in parentheses is part
 ## of the name: `acoustic guitar nylon`, `square lead`, `rain effect`.
 DATA Sound WITH [
+    unset,
     chimera soprano,
     chimera alto,
     chimera tenor,
@@ -1173,6 +1167,7 @@ DATA Sound WITH [
 ## A percussion part's drum: a General MIDI percussion key, by its name,
 ## from `acoustic bass drum` (key 35) to `open triangle` (81).
 DATA Drum WITH [
+    unset,
     acoustic bass drum,
     bass drum,
     side stick,
@@ -1294,20 +1289,14 @@ FUNCTION part names in (entry : Sequence entry) : List of (Text) = ⁽MATCH entr
     ],
 ],
 
-FUNCTION settings of (preset : Preset) : List of (Preset setting) = ⁽MATCH preset WITH [
+FUNCTION settings of (preset : Preset) : Preset settings = ⁽MATCH preset WITH [
     WHEN preset (name) with (settings) THEN settings,
     WHEN preset (name) with (settings) overriding (metadata) THEN settings,
 ],
 
-FUNCTION part names in (preset : Preset) : List of (Text) = ⁽(settings of ⁽preset)₎
-    each as (List of ⁽Text) by (
-        LAMBDA setting = ⁽MATCH setting WITH [
-            WHEN visible parts (named) THEN named,
-            WHEN soloed parts (named) THEN named,
-            WHEN notation (notation) THEN [],
-        ]
-    )₎
-    joined together,
+FUNCTION part names in (preset : Preset) : List of (Text)
+    = ⁽LET { visible parts ⁽visible, soloed parts ⁽soloed, ETC } BE (settings of ⁽preset)
+        IN (visible) joined with ⁽soloed,
 
 FUNCTION parts chosen in (lines : List of ⁽Line choice) : List of (Text)
     = (lines) each as (Text) by ⁽LAMBDA line = ⁽MATCH line WITH [
@@ -1339,19 +1328,13 @@ FUNCTION volumes over (limit : Natural) percent in (parts : List of ⁽Part) : L
         )₎
         joined together,
 
-FUNCTION volumes over (limit : Natural) percent among (options : List of ⁽Part option) : List of (
-    Problem
-)
-    = ⁽options₎
-        each as (List of ⁽Problem) by (
-            LAMBDA option = ⁽MATCH option WITH [
-                WHEN volume (level) percent THEN ⁽IF level <= limit THEN [] ELSE [
-                    volume (level) percent is over (limit) percent,
-                ],
-                WHEN other THEN [],
-            ]
-        )₎
-        joined together,
+FUNCTION volumes over (limit : Natural) percent among (options : Part options) : List of (Problem)
+    = ⁽LET { volume ⁽volume, ETC } BE options IN ⁽MATCH volume WITH [
+        WHEN unset THEN [],
+        WHEN (level) percent THEN ⁽IF level <= limit THEN [] ELSE [
+            volume (level) percent is over (limit) percent,
+        ],
+    ],
 
 ## ── sizes that aren't zero ──────────────────────────────────────────────
 

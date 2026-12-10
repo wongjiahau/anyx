@@ -842,7 +842,7 @@ group.
     lyrics { … } } }`, so a style isn't named `… style` fifteen times. It
     stays under `metadata` so a preset's `overriding { … }` still
     overrides styles.
-68. Part options and preset settings become records with `unset` fields,
+68. (done) Part options and preset settings become records with `unset` fields,
     as the metadata is: `"Tenor" as "T" (notes) with { octave -1 }` and
     `preset "P" with { visible parts ["S1"] }`. A list lets an option
     repeat, `[octave -1, octave 2]`; a record can't.
