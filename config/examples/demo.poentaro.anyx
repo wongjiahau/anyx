@@ -1,0 +1,30 @@
+## A small choir score, with each kind of section the schema allows.
+metadata {
+  title "Demo",
+  author "Author",
+  at most (6 measures) per system,
+  (hide) system dividers,
+  styles {
+    title { font size (32 points), (bold) },
+    lyrics { font size (18 points), (sans serif) },
+  },
+},
+parts [
+  "Soprano" as "S" (notes) with { instrument "choir aahs", volume (80 percent) },
+  "Alto" as "A" (follow "S") with { octave -1 },
+  "Words" as "w" (lyrics ["S", "A"]),
+],
+sequence [
+  play "Verse" {},
+  play "Verse" { (without ["A"]) },
+  play "Verse" { with lines ["w" line 2], (with only ["S", "w"]) },
+],
+presets [
+  preset "Alto practice" with { visible parts ["A", "w"], soloed parts ["A"], notation (guitar) }
+    overriding { (show) resting parts },
+],
+score """
+  bpm=120 key=C4 time=4/4 label="Verse"
+  [S] 1 2 4 5
+  [w] do re mi fa
+""",

@@ -26,6 +26,11 @@ pub struct Overlap<'a> {
     /// Each call with groups, by its address, as a `ONE OF` of the ways of
     /// writing it. They are kept, so that their addresses stay the same.
     expanded: HashMap<usize, Rc<Pattern>>,
+    /// Each pair's overlap, once found. A `false` found while a recursive
+    /// pair was cut short isn't kept, since it may hold only on that path.
+    found: HashMap<(usize, usize), bool>,
+    /// How many times a recursive pair has been cut short.
+    cut: usize,
 }
 
 /// One step of a sequence: a name word of a call, or a node.
@@ -87,6 +92,8 @@ impl<'a> Overlap<'a> {
             active: Vec::new(),
             covering: Vec::new(),
             expanded: HashMap::new(),
+            found: HashMap::new(),
+            cut: 0,
         }
     }
 
@@ -218,12 +225,20 @@ impl<'a> Overlap<'a> {
             std::ptr::from_ref(a) as usize,
             std::ptr::from_ref(b) as usize,
         );
+        if let Some(overlap) = self.found.get(&key) {
+            return *overlap;
+        }
         if self.active.contains(&key) {
+            self.cut += 1;
             return false;
         }
+        let cut = self.cut;
         self.active.push(key);
         let overlap = self.compare(a, b);
         self.active.pop();
+        if overlap || self.cut == cut {
+            self.found.insert(key, overlap);
+        }
         overlap
     }
 
@@ -868,34 +883,45 @@ fn conditions_overlap(a: &[StringCondition], b: &[StringCondition]) -> bool {
     if let Some(text) = exact {
         return all.iter().all(|condition| condition.holds(text));
     }
-    let regexes: Vec<String> = all
+    let regexes: Vec<(String, bool)> = all
         .iter()
         .map(|condition| match condition {
-            StringCondition::Is(text) => format!("^(?:{})$", regex::escape(text)),
-            StringCondition::StartsWith(text) => format!("^(?:{})", regex::escape(text)),
-            StringCondition::EndsWith(text) => format!("(?:{})$", regex::escape(text)),
-            StringCondition::Contains(text) => regex::escape(text),
-            StringCondition::MatchingRegex(regex) => regex.clone(),
-            StringCondition::NoSlots => "^(?:(?:[^ _][^ ]*|_[^ ]+)(?: |$))*$".to_string(),
+            StringCondition::Is(text) => (format!("^(?:{})$", regex::escape(text)), true),
+            StringCondition::StartsWith(text) => (format!("^(?:{})", regex::escape(text)), true),
+            StringCondition::EndsWith(text) => (format!("(?:{})$", regex::escape(text)), true),
+            StringCondition::Contains(text) => (regex::escape(text), true),
+            StringCondition::MatchingRegex(regex) => (regex.clone(), true),
+            StringCondition::NotMatchingRegex(regex) => (regex.clone(), false),
+            StringCondition::NoSlots => ("^(?:(?:[^ _][^ ]*|_[^ ]+)(?: |$))*$".to_string(), true),
             // Every word has a lowercase letter, or no uppercase one.
-            StringCondition::NoKeyword => {
-                "^(?:(?:[^ ]*\\p{Ll}[^ ]*|[^ \\p{Lu}]*)(?: |$))*$".to_string()
-            }
+            StringCondition::NoKeyword => (
+                "^(?:(?:[^ ]*\\p{Ll}[^ ]*|[^ \\p{Lu}]*)(?: |$))*$".to_string(),
+                true,
+            ),
         })
         .collect();
-    some_text_matches_all(&regexes)
+    some_text_fits_all(&regexes)
 }
 
 /// Whether some text matches every regex, found by walking their automata
 /// side by side. Says yes when a regex is too large to walk.
+#[cfg(test)]
 fn some_text_matches_all(regexes: &[String]) -> bool {
+    let wanted: Vec<(String, bool)> = regexes.iter().map(|regex| (regex.clone(), true)).collect();
+    some_text_fits_all(&wanted)
+}
+
+/// Whether some text matches each regex paired with `true` and none paired
+/// with `false`, found by walking their automata side by side. Says yes
+/// when a regex is too large to walk.
+fn some_text_fits_all(regexes: &[(String, bool)]) -> bool {
     const MOST_STATES: usize = 20_000;
     let config = dense::Config::new()
         .dfa_size_limit(Some(1 << 22))
         .determinize_size_limit(Some(1 << 22));
     let mut automata = Vec::new();
     let mut starts = Vec::new();
-    for regex in regexes {
+    for (regex, _) in regexes {
         let Ok(automaton) = dense::Builder::new().configure(config.clone()).build(regex) else {
             return true;
         };
@@ -905,15 +931,20 @@ fn some_text_matches_all(regexes: &[String]) -> bool {
         automata.push(automaton);
         starts.push(start);
     }
-    // A state per automaton, and whether each has matched yet. One that has
-    // matched goes back to its start, to keep the states few.
+    // A state per automaton, and whether each has matched yet, or for one
+    // that must not match, whether it never can now. Either goes back to its
+    // start, to keep the states few. A text on which one that must not
+    // match matches goes no further.
+    let wanted: Vec<bool> = regexes.iter().map(|(_, wanted)| *wanted).collect();
     type Product = (Vec<StateID>, Vec<bool>);
     let first: Product = (starts.clone(), vec![false; automata.len()]);
     let mut seen: HashSet<Product> = HashSet::from([first.clone()]);
     let mut pending = vec![first];
     while let Some((states, matched)) = pending.pop() {
         let matches_at_end = automata.iter().enumerate().all(|(index, automaton)| {
-            matched[index] || automaton.is_match_state(automaton.next_eoi_state(states[index]))
+            matched[index]
+                || automaton.is_match_state(automaton.next_eoi_state(states[index]))
+                    == wanted[index]
         });
         if matches_at_end {
             return true;
@@ -933,10 +964,17 @@ fn some_text_matches_all(regexes: &[String]) -> bool {
                     return true;
                 }
                 if automaton.is_match_state(next) {
+                    if !wanted[index] {
+                        continue 'bytes;
+                    }
                     next_matched[index] = true;
                     next_states[index] = starts[index];
                 } else if automaton.is_dead_state(next) {
-                    continue 'bytes;
+                    if wanted[index] {
+                        continue 'bytes;
+                    }
+                    next_matched[index] = true;
+                    next_states[index] = starts[index];
                 } else {
                     next_states[index] = next;
                 }
@@ -957,6 +995,28 @@ mod tests {
 
     fn regexes(a: &str, b: &str) -> bool {
         some_text_matches_all(&[a.to_string(), b.to_string()])
+    }
+
+    #[test]
+    fn a_regex_that_must_not_match_takes_its_texts_away() {
+        let fits = |regexes: &[(&str, bool)]| {
+            some_text_fits_all(
+                &regexes
+                    .iter()
+                    .map(|(regex, wanted)| (regex.to_string(), *wanted))
+                    .collect::<Vec<_>>(),
+            )
+        };
+        assert!(!fits(&[
+            ("^MATCH ", true),
+            ("^(?:MATCH|UNQUOTE)(?: |$)", false)
+        ]));
+        assert!(fits(&[
+            ("^[A-Z]+ ", true),
+            ("^(?:MATCH|UNQUOTE)(?: |$)", false)
+        ]));
+        assert!(fits(&[("^MATCHES ", true), ("^MATCH(?: |$)", false)]));
+        assert!(!fits(&[("^a$", true), ("a", false)]));
     }
 
     #[test]

@@ -1,0 +1,42 @@
+## An SQL-like schema: an operation builds a typed query over the server's
+## tables, and only the server runs queries. Every type the server sees is
+## concrete: it answers each table with its own method.
+
+PUBLIC DATA File WITH [
+  file at (path : Text) owned by (owner : Text) at revision (revision : Natural),
+],
+
+PUBLIC DATA Key WITH [
+  key starting (prefix : Text) owned by (owner : Text),
+],
+
+PUBLIC DATA Table WITH [files, keys],
+
+## What a row of each table is.
+PUBLIC FUNCTION Row of (table : Table) : Type = ⁽MATCH table WITH [
+  WHEN files THEN File,
+  WHEN keys THEN Key,
+],
+
+## A table's columns, by what they hold.
+PUBLIC DATA Text column of (table : Table) WITH [
+  path : Text column of (files),
+  file owner : Text column of (files),
+  key prefix : Text column of (keys),
+  key owner : Text column of (keys),
+],
+PUBLIC DATA Number column of (table : Table) WITH [
+  revision : Number column of (files),
+],
+
+PUBLIC DATA Condition on (table : Table) WITH [
+  on (table : Table) where (column : Text column of (table)) is (value : Text)
+    : Condition on (table),
+  on (table : Table) where (column : Number column of (table)) is at least (value : Natural)
+    : Condition on (table),
+],
+
+## The server runs a query, one method per table. A client can't call
+## this: it calls the operations built on it.
+PUBLIC SERVER FUNCTION rows of (table : Table) where (conditions : List of (Condition on (table)))
+  : List of (Row of (table)),

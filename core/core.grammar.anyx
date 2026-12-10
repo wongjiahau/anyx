@@ -1,0 +1,278 @@
+## The core has Type and Kind, dependent function types with `->`, holes as
+## anonymous functions, calls, FUNCTION, DATA and MATCH.
+
+## Every construct of the core is marked by a keyword, or by one of three
+## symbols: `:` gives a type, `->` makes a function type and `=` gives a
+## definition. `:` and `->` are the core's alone; other symbol words, such
+## as `+` and `=`, are free for names a file declares. A run splits at its
+## keywords first and then at all its symbol words alike, so a head or a
+## body that is itself a symbol call is grouped:
+## `FUNCTION ((m : Natural) <= (n : Natural)) : Boolean = ⁽...`.
+
+## A file is its declarations, separated by commas.
+ENTRY [ZERO OR MORE ⁽declaration],
+
+declaration ⁽ONE OF [
+  use,
+  data,
+  record,
+  function,
+  served function,
+  server data,
+  macro,
+  root,
+],
+
+## `USE "colours.anyx"`: the `PUBLIC` declarations of another file, by a
+## path relative to this one. A file names only what it declares and what
+## the files it uses declare `PUBLIC`.
+use ⁽ANYFIX CALL [WORD "USE", path ⁽STRING],
+
+## `PUBLIC` before a declaration lets a file that uses this one name it.
+
+## A doc is a `#` line string, before a declaration, or first in the head
+## of a constructor or a field: `# Every file this account owns.`. The
+## generators write it into the code. `##` is a comment, which they don't.
+
+## `DATA Natural : Type WITH [zero : Natural, ...]`. Without
+## `:` it is a `Type`: `DATA Shape WITH [circle, square]`.
+data ⁽ANYFIX CALL [
+  doc ⁽OPTIONAL ⁽LINE STRING,
+  public ⁽OPTIONAL ⁽WORD "PUBLIC",
+  WORD "DATA", declared ⁽declared head,
+  WORD "WITH", constructors ⁽SQUARE BRACKET ⁽ZERO OR MORE ⁽constructor,
+] FORMAT [BREAK BEFORE WORD "WITH"],
+
+## `RECORD Range WITH {between (low : Natural) and (high : Natural),
+## (order : Order = newest first)}`: a name for the record type
+## `RECORD { ... }` with these fields, so the same as
+## `FUNCTION Range : Type = ⁽RECORD { ... }`. Without `:` it is a `Type`.
+record ⁽ANYFIX CALL [
+  doc ⁽OPTIONAL ⁽LINE STRING,
+  public ⁽OPTIONAL ⁽WORD "PUBLIC",
+  WORD "RECORD", declared ⁽declared head,
+  WORD "WITH", fields ⁽CURLY BRACE ⁽ZERO OR MORE ⁽field,
+] FORMAT [BREAK BEFORE WORD "WITH"],
+
+## A field is a head whose every slot names its binder; an unnamed field is
+## a single slot, written in parentheses alone, as is its value. A field of
+## one slot may leave its binder out, `title (Text)`, and is bound by its
+## words without the slot, `title`. A slot may
+## have a default, `(order : Order = newest first)`: then every slot of the
+## field has one, and a value may leave the field out.
+## `(case : Case)` is written as its value alone, in parentheses,
+## `(any case)`; any other field is written as its head, `between 1 and 3`.
+field ⁽ONE OF [
+  documented ⁽ANYFIX CALL [doc ⁽LINE STRING, field ⁽PARENTHESIS ⁽parameter],
+  unnamed ⁽PARENTHESIS ⁽parameter,
+  named ⁽head,
+],
+
+## `successor of (n : Natural) : Natural`. Without `:` it returns
+## the type being declared, written as its head: `circle` in
+## `DATA Shape WITH [circle, square]`.
+constructor ⁽ONE OF [
+  returning ⁽ANYFIX CALL [head, WORD ":", type ⁽expression],
+  head,
+],
+
+## `FUNCTION (m : Natural) plus (n : Natural) : Natural = ⁽...`. A
+## `CALLABLE` function is one a client may call. Its body runs on the
+## server, and its type can't mention what is `SERVER`.
+function ⁽ANYFIX CALL [
+  doc ⁽OPTIONAL ⁽LINE STRING,
+  public ⁽OPTIONAL ⁽WORD "PUBLIC",
+  callable ⁽OPTIONAL ⁽WORD "CALLABLE",
+  WORD "FUNCTION", definition,
+],
+
+## `head : result = body`.
+definition ⁽ANYFIX CALL [
+  head, WORD ":", result ⁽signature result,
+  WORD "=", body ⁽expression,
+] FORMAT [BREAK BEFORE WORD "="],
+
+## `Vector of (length : Natural) : Type`, or a head alone, which is a `Type`.
+declared head ⁽ONE OF [
+  typed ⁽typed head,
+  head,
+],
+
+## `read (path : Path) : Document`: a head and the type it has.
+typed head ⁽ANYFIX CALL [head, WORD ":", result ⁽signature result],
+
+## `SERVER FUNCTION read (path : Path) : Document`: no body, so the server
+## implements it.
+served function ⁽ANYFIX CALL [
+  doc ⁽OPTIONAL ⁽LINE STRING,
+  public ⁽OPTIONAL ⁽WORD "PUBLIC",
+  WORD "SERVER", WORD "FUNCTION", typed ⁽typed head,
+],
+
+## `SERVER DATA Account`: no constructors, so the server chooses how to
+## hold its values, and no `MATCH` takes one apart.
+server data ⁽ANYFIX CALL [
+  doc ⁽OPTIONAL ⁽LINE STRING,
+  public ⁽OPTIONAL ⁽WORD "PUBLIC",
+  WORD "SERVER", WORD "DATA", declared ⁽declared head,
+],
+
+## `ROOT Score`: the type of a config file checked against this one. Such a
+## file is one value of it, written with constructors and literals only.
+root ⁽ANYFIX CALL [WORD "ROOT", type ⁽expression],
+
+## `MACRO (IF (condition) THEN (yes) ELSE (no)) = ⁽QUOTE (...)`: a call
+## whose name holds a keyword, rewritten into the quoted expression before it
+## is checked, with each `UNQUOTE (name)` replaced by what the call wrote in
+## that slot. So only the branch a `MATCH` picks is evaluated.
+macro ⁽ANYFIX CALL [
+  doc ⁽OPTIONAL ⁽LINE STRING,
+  public ⁽OPTIONAL ⁽WORD "PUBLIC",
+  WORD "MACRO", definition ⁽macro definition,
+],
+
+macro definition ⁽ANYFIX CALL [
+  head ⁽macro head,
+  WORD "=", template ⁽quote,
+] FORMAT [BREAK BEFORE WORD "="],
+
+## A name with a keyword in it, and a parameter name in each slot.
+macro head ⁽ANYFIX CALL [
+  NAME [MATCHING REGEX "_", MATCHING REGEX "(?:^| )[A-Z][A-Z0-9]*(?: |$)"],
+  ARGUMENTS ⁽ONE OR MORE ⁽binder,
+],
+
+quote ⁽ANYFIX CALL [WORD "QUOTE", expression],
+
+lambda definition ⁽ANYFIX CALL [parameter ⁽binder, WORD "=", body ⁽expression],
+
+signature result ⁽ONE OF [WORD "Kind", expression],
+
+## What is declared: a name, with a typed parameter in each slot.
+head ⁽ONE OF [
+  with parameters ⁽ANYFIX CALL [
+    NAME [NO KEYWORD, MATCHING REGEX "_", NOT MATCHING REGEX "(?:^| )(?::|->)(?: |$)"],
+    ARGUMENTS ⁽ONE OR MORE ⁽head argument,
+  ],
+  plain ⁽ANYFIX CALL [NAME [NO KEYWORD, MATCHING REGEX "^[^_]+$", NOT MATCHING REGEX "(?:^| )(?::|->)(?: |$)"], NO ARGUMENTS],
+],
+
+head argument ⁽ONE OF [
+  ## A constructor's or a field's doc, its head's first slot.
+  doc ⁽LINE STRING,
+  parameter,
+  ## `title (Text = "")`, or `title (Text)`: a field's one slot as its
+  ## type alone, bound by the field's words without the slot, `title`.
+  defaulted type ⁽ANYFIX CALL [type ⁽expression, WORD "=", value ⁽expression],
+  type alone ⁽expression,
+],
+
+## `(n : Natural)` is the call `_ : _` with the binder and its type. Only a
+## field's slot has a default: `(n : Natural = 0)`.
+parameter ⁽ANYFIX CALL [
+  binder, WORD ":", type ⁽expression,
+  default ⁽OPTIONAL [WORD "=", value ⁽expression],
+],
+
+binder ⁽ANYFIX CALL [name ⁽WORDS [NO KEYWORD]],
+
+expression ⁽ONE OF [
+  ## `(n : Natural) -> Vector of (item) length (n)`.
+  function type ⁽ANYFIX CALL [parameter, WORD "->", result ⁽expression],
+  ## `LAMBDA name = ⁽...`. The parameter's type comes from the expected
+  ## function type.
+  lambda ⁽ANYFIX CALL [WORD "LAMBDA", definition ⁽lambda definition],
+  ## `GET` in the body uses the supplied bind function.
+  using ⁽ANYFIX CALL [WORD "USING", bind ⁽expression, WORD "IN", body ⁽expression]
+    FORMAT [BREAK BEFORE WORD "IN"],
+  get ⁽ANYFIX CALL [WORD "GET", action ⁽expression],
+  match ⁽ANYFIX CALL [
+    WORD "MATCH", subject ⁽expression,
+    WORD "WITH", cases ⁽SQUARE BRACKET ⁽ZERO OR MORE ⁽case,
+  ],
+  ## `RECORD { between (low : Natural) and (high : Natural),
+  ## (order : Order = newest first) }`: a record type. Its fields
+  ## are in order, and a field's type may name an earlier field.
+  record type ⁽ANYFIX CALL [WORD "RECORD", fields ⁽CURLY BRACE ⁽ZERO OR MORE ⁽field],
+  ## `LET { for (customer), ETC } BE order IN ...`: the body, with what the
+  ## pattern takes apart of the value. It is a `MATCH` of one case.
+  let ⁽ANYFIX CALL [
+    WORD "LET", pattern,
+    WORD "BE", value ⁽expression,
+    WORD "IN", body ⁽expression,
+  ] FORMAT [BREAK BEFORE WORD "IN"],
+  ## `(red : Colour)`: `red`, checked against `Colour`, where nothing else
+  ## says which overload of `red` is meant.
+  ascription ⁽ANYFIX CALL [value ⁽expression, WORD ":", type ⁽expression],
+  ## `UNQUOTE (condition)`, only in a macro's template: what the use of the
+  ## macro wrote in that slot.
+  unquote ⁽ANYFIX CALL [WORD "UNQUOTE", binder],
+  ## A use of a macro: a call whose name holds a keyword, as
+  ## `IF (n) is (0) THEN 1 ELSE n`, that isn't one of the core's own:
+  ## `MATCH`, `UNQUOTE`, `RECORD`, `LET`, `LAMBDA`, `USING` and `GET`.
+  macro use ⁽ANYFIX CALL [
+    NAME [
+      MATCHING REGEX "_",
+      MATCHING REGEX "(?:^| )[A-Z][A-Z0-9]*(?: |$)",
+      NOT MATCHING REGEX "^(?:MATCH|UNQUOTE|RECORD|LET|LAMBDA|USING|GET)(?: |$)",
+    ],
+    ARGUMENTS ⁽ONE OR MORE ⁽expression,
+  ],
+  ## A call of a function or constructor: `successor of (k)`, `_ plus _`.
+  call ⁽ANYFIX CALL [
+    NAME [NO KEYWORD, MATCHING REGEX "_", NOT MATCHING REGEX "(?:^| )(?::|->)(?: |$)"],
+    ARGUMENTS ⁽ONE OR MORE ⁽expression,
+  ],
+  ## A name alone: a variable, a constant, `Type`.
+  name ⁽ANYFIX CALL [NAME [NO KEYWORD, MATCHING REGEX "^[^_]+$", NOT MATCHING REGEX "(?:^| )(?::|->)(?: |$)"], NO ARGUMENTS],
+  ## `(| access : Access |)`, only inside a parameter's type: a parameter the
+  ## checker works out from that argument's type at each call, so a call
+  ## never writes it.
+  implicit ⁽BRACKET ⁽"(|" ⁽parameter,
+  ## A hole: `(successor of _)` is a function.
+  hole ⁽UNDERSCORE,
+  ## `3`: a `Natural`, the same value as `successor of (2)`, or an
+  ## `Integer` where one is expected. `-3` is only an `Integer`.
+  number ⁽NUMBER [WRITTEN INTEGER],
+  ## `"src"`: a `Text`.
+  text ⁽STRING,
+  list ⁽SQUARE BRACKET ⁽ZERO OR MORE ⁽expression,
+  ## `{ between 1 and 3, (newest first) }`: a record. Checked against a
+  ## record type, its entries fill the fields they name, in any order, and
+  ## each field left out takes its default. Otherwise its type has the
+  ## fields written, in order.
+  record value ⁽CURLY BRACE ⁽ZERO OR MORE ⁽entry,
+],
+
+## A field as written, `between 1 and 3`, or the value of an unnamed field
+## in parentheses alone, `(newest first)`. `(x)` is the same call tree as
+## `x`, but an entry wholly in parentheses is visibly its own construct.
+entry ⁽ONE OF [
+  unnamed ⁽PARENTHESIS ⁽expression,
+  named ⁽expression,
+],
+
+## `WHEN successor of (k) THEN ...`.
+case ⁽ANYFIX CALL [
+  WORD "WHEN", pattern,
+  WORD "THEN", result ⁽expression,
+] FORMAT [BREAK BEFORE WORD "THEN"],
+
+pattern ⁽ONE OF [
+  constructor ⁽ANYFIX CALL [
+    NAME [NO KEYWORD, MATCHING REGEX "_", NOT MATCHING REGEX "(?:^| )(?::|->)(?: |$)"],
+    ARGUMENTS ⁽ONE OR MORE ⁽pattern,
+  ],
+  ## A constructor of no arguments, or a variable.
+  name ⁽ANYFIX CALL [NAME [NO KEYWORD, MATCHING REGEX "^[^_]+$", NOT MATCHING REGEX "(?:^| )(?::|->)(?: |$)"], NO ARGUMENTS],
+  ## `{ for (customer), (tier), ETC }`: a record's fields, in its type's
+  ## order. `ETC`, last, leaves out the rest; without it, every field is
+  ## written, so adding one shows each pattern that didn't expect it.
+  record ⁽CURLY BRACE ⁽ZERO OR MORE ⁽field pattern,
+],
+
+field pattern ⁽ONE OF [
+  rest ⁽WORD "ETC",
+  unnamed ⁽PARENTHESIS ⁽pattern,
+  named ⁽pattern,
+],

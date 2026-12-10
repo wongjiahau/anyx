@@ -604,6 +604,17 @@ impl Builder<'_> {
         }
     }
 
+    /// The number of the `REGEX_` static holding `regex`, declaring it once.
+    fn regex(&mut self, regex: &str) -> usize {
+        match self.regexes.iter().position(|known| known == regex) {
+            Some(index) => index + 1,
+            None => {
+                self.regexes.push(regex.to_owned());
+                self.regexes.len()
+            }
+        }
+    }
+
     /// One Rust condition on `variable` for each of `conditions`.
     fn terms(&mut self, conditions: &[StringCondition], variable: &str) -> Vec<String> {
         conditions
@@ -614,14 +625,10 @@ impl Builder<'_> {
                 StringCondition::EndsWith(text) => format!("{variable}.ends_with({text:?})"),
                 StringCondition::Contains(text) => format!("{variable}.contains({text:?})"),
                 StringCondition::MatchingRegex(regex) => {
-                    let index = match self.regexes.iter().position(|known| known == regex) {
-                        Some(index) => index,
-                        None => {
-                            self.regexes.push(regex.clone());
-                            self.regexes.len() - 1
-                        }
-                    };
-                    format!("REGEX_{}.is_match({variable})", index + 1)
+                    format!("REGEX_{}.is_match({variable})", self.regex(regex))
+                }
+                StringCondition::NotMatchingRegex(regex) => {
+                    format!("!REGEX_{}.is_match({variable})", self.regex(regex))
                 }
                 StringCondition::NoSlots => {
                     format!("!{variable}.split(' ').any(|word| word == \"_\")")
@@ -911,7 +918,7 @@ impl Printer<'_> {
             .collect();
         writeln!(
             body,
-            "/// How [`format`] lays out calls, from the grammar's `FORMAT`s.\npub const LAYOUT: &[support::LayoutRule] = &[\n{layouts}];\n\n/// Formats `source` canonically, laying calls out as the grammar says.\npub fn format(source: &str) -> std::result::Result<std::string::String, std::vec::Vec<anyx::Error>> {{\nsupport::format(source, LAYOUT)\n}}\n"
+            "/// How [`format`] lays out calls, from the grammar's `FORMAT`s.\npub const LAYOUT: &[support::LayoutRule] = &[\n{layouts}];\n\n/// Formats `source` canonically, laying calls out as the grammar says.\npub fn format(source: &str) -> std::result::Result<std::string::String, std::vec::Vec<anyx::Error>> {{\nsupport::format(source, LAYOUT, decode_document)\n}}\n"
         )
         .unwrap();
 

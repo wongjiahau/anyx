@@ -492,10 +492,23 @@ formatting it again changes nothing.
   `f [a]`, `f ((x))` becomes `f (x)` and `a₎ + b₎ + c` becomes `a + b₎ + c`,
   but `x₎ f`, `f ⁽x` and `f (x)` stay, since `x f` and `f x` are other
   calls. `(x,)` keeps its comma and `(_)` its parens.
+- **Parens may become a marker.** `f (x)` becomes `f ⁽x` and `(x) f`
+  becomes `x₎ f`, but parens around a call split at an operator stay:
+  `(n : Natural) points`, not `n : Natural₎ points`, which reads as if `:`
+  reached `points`.
+- **A grammar's groups stay.** A node alone in parentheses has the same
+  tree as without them, but a grammar can read the difference with
+  `PARENTHESIS`. `Layout::keep_group` keeps one as written, and a generated
+  parser's `format` keeps every group its decoder reads that way, such as an
+  unnamed record field `(checked : Proof = obviously)`.
 - **Layout.** Lines aim for 100 columns, indented by 4 spaces. A bracket that
   doesn't fit puts each element on its own line and ends with a comma, and a
   `₎` chain that doesn't fit breaks after each `₎`. Top-level elements get
-  a line each, with commas when there is more than one.
+  a line each, with commas when there is more than one. A run that may break
+  before a word (a grammar's `FORMAT`) and ends in a bracket, or in what `⁽`
+  groups, stays on one line while only that last part breaks, when it must
+  break anyway, wouldn't fit on a line of its own, or the run breaks just
+  once: `RECORD Score WITH {` and `FUNCTION f : T = ⁽MATCH x WITH [`.
 - **Spacing.** One space between items. `₎` attaches to the operand
   before it (`x₎ f`). `⁽` attaches to the operand after it (`a ⁽b`). Braces
   and custom brackets pad their contents
