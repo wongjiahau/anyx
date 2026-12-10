@@ -160,6 +160,8 @@ impl Constructor {
     }
 
     /// The constructor's words as JSON names it under `kind`, without slots.
+    /// A constructor of slots only, `_ _`, is named by its fields' binders,
+    /// as `display kind` for `(display) (kind)`.
     pub fn kind(&self) -> String {
         let mut words = Vec::new();
         let mut slot = 0;
@@ -174,6 +176,13 @@ impl Constructor {
             } else if !skipping {
                 words.push(word);
             }
+        }
+        if words.is_empty() {
+            return self
+                .fields()
+                .map(|(name, _)| name)
+                .collect::<Vec<_>>()
+                .join(" ");
         }
         words.join(" ")
     }

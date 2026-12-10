@@ -165,13 +165,3 @@ fn a_constructor_joins_the_overloads_of_its_name() {
         Ok(())
     );
 }
-
-#[test]
-fn an_overloaded_name_has_no_optional_parts() {
-    let error = check(
-        "FUNCTION find (pattern : Text) [in (paths : List of (Text)) DEFAULT in []] : Text = pattern,
-         FUNCTION find (pattern : Natural) in (paths : List of (Text)) : Text = \"x\",",
-    )
-    .unwrap_err();
-    assert!(error.contains("so it has no optional parts"), "{error}");
-}

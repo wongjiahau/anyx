@@ -846,7 +846,7 @@ group.
     as the metadata is: `"Tenor" as "T" (notes) with { octave -1 }` and
     `preset "P" with { visible parts ["S1"] }`. A list lets an option
     repeat, `[octave -1, octave 2]`; a record can't.
-69. A field's default goes on its holes, as `_ : _ = _`:
+69. (done) A field's default goes on its holes, as `_ : _ = _`:
     `optional field (x : Integer = 2) and (y : Integer = 4)` and
     `(restarts : Restart policy = always restart)`, instead of
     `DEFAULT optional field 2 and 4`, which repeats the field's words.
@@ -860,6 +860,10 @@ group.
     six optional parts, becomes `duration { 1 hours, 30 minutes }`: a
     record of the parts written, each defaulting to 0, turned into the
     one form, milliseconds.
+    Poentaro's parts and presets split each into a constructor with the
+    part and one without; `play` takes a record, `play "Verse" { with
+    lines ["w" line 2], (with only ["S"]) }`, where `without` and `with
+    only` are one field's choices.
 70. Tables in base anyx, drawn with box-drawing characters:
 
     ```

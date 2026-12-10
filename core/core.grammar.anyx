@@ -161,14 +161,6 @@ head argument ⁽ONE OF [
   ## A constructor's or a field's doc, its head's first slot.
   doc ⁽LINE STRING,
   parameter,
-  ## `[in (paths : List of (Text)) DEFAULT in []]`: a part a call may leave
-  ## out, as in `find "x"`, which is `find "x" in []`. Only a function or a
-  ## constructor has one, and `DEFAULT` holds the part as written.
-  optional part ⁽SQUARE BRACKET ⁽ANYFIX CALL [
-    part ⁽head,
-    WORD "DEFAULT",
-    entry ⁽expression,
-  ],
   ## `title (Text = "")`, or `title (Text)`: a field's one slot as its
   ## type alone, bound by the field's words without the slot, `title`.
   defaulted type ⁽ANYFIX CALL [type ⁽expression, WORD "=", value ⁽expression],

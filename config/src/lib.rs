@@ -13,14 +13,13 @@
 //! ```
 
 use std::cell::OnceCell;
-use std::collections::HashSet;
 use std::fmt::Display;
 
 use anyx::Span;
 use anyx_core::{
     files::{self, Checked, Files},
     kernel::{CheckingError, StatedProblem, Term, TypeChecker},
-    lowering::{Declaration, GlobalKind},
+    lowering::GlobalKind,
     parser,
 };
 
@@ -51,9 +50,6 @@ pub struct Schema {
     files: Files,
     checked: Checked,
     root: Term,
-    /// The functions holding the schema's `DEFAULT`s for optional parts,
-    /// which a value that leaves a part out calls.
-    defaults: HashSet<String>,
     /// The schema as the generator reads it, for the JSON its generated
     /// types read; made when first needed.
     generated: OnceCell<Result<anyx_core_generate::Schema, String>>,
@@ -92,20 +88,10 @@ impl Schema {
             .checker
             .check_type(&root)
             .map_err(|error| format!("{path}: `ROOT`: {error}"))?;
-        let defaults = checked
-            .lowered
-            .declarations
-            .iter()
-            .filter_map(|declaration| match declaration {
-                Declaration::Default { signature, .. } => Some(signature.name.clone()),
-                _ => None,
-            })
-            .collect();
         Ok(Schema {
             files,
             checked,
             root,
-            defaults,
             generated: OnceCell::new(),
         })
     }
@@ -192,7 +178,7 @@ impl Schema {
                 error => vec![Problem::new(at, error.to_string())],
             }
         })?;
-        if let Err(what) = values_only(&term, checker, &self.defaults) {
+        if let Err(what) = values_only(&term, checker) {
             return Err(one(format!(
                 "a config file holds values only, constructors and literals, so it can't use {what}"
             )));
@@ -257,21 +243,12 @@ fn literal_places(term: &Term, literal: &str, places: &mut Vec<Span>) {
 
 /// Whether `term`, checked, is built from constructors and literals only;
 /// or else what else it uses.
-fn values_only(
-    term: &Term,
-    checker: &TypeChecker,
-    defaults: &HashSet<String>,
-) -> Result<(), String> {
-    let all = |terms: &[Term]| {
-        terms
-            .iter()
-            .try_for_each(|term| values_only(term, checker, defaults))
-    };
+fn values_only(term: &Term, checker: &TypeChecker) -> Result<(), String> {
+    let all = |terms: &[Term]| terms.iter().try_for_each(|term| values_only(term, checker));
     match term {
         Term::Natural(_) | Term::Integer(_) | Term::Text(_) | Term::Implicit { .. } => Ok(()),
         Term::Global(global) => match global.kind {
             GlobalKind::Constructor => Ok(()),
-            GlobalKind::Function if defaults.contains(&global.name) => Ok(()),
             GlobalKind::Function => Err(format!("the function `{}`", global.name)),
             GlobalKind::Data => Err(format!("the type `{}`", global.name)),
         },
@@ -279,7 +256,7 @@ fn values_only(
             function,
             arguments,
         } => {
-            values_only(function, checker, defaults)?;
+            values_only(function, checker)?;
             all(arguments)
         }
         Term::Overloaded {
@@ -300,7 +277,7 @@ fn values_only(
         }
         Term::List(items) => all(items),
         Term::Record { entries, .. } => entries.iter().try_for_each(|entry| all(&entry.values)),
-        Term::Located { term, .. } => values_only(term, checker, defaults),
+        Term::Located { term, .. } => values_only(term, checker),
         Term::Match { .. } => Err("`MATCH`".to_owned()),
         Term::Function { .. } => Err("a function".to_owned()),
         Term::Annotated { .. } => Err("`:`".to_owned()),

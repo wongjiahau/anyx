@@ -14,9 +14,9 @@
     "Words" as "w" (lyrics ["S", "A"]),
   ],
   sequence [
-    play "Verse",
-    play "Verse" without ["A"],
-    play "Verse" with lines ["w" line 2] with only ["S", "w"],
+    play "Verse" {},
+    play "Verse" { (without ["A"]) },
+    play "Verse" { with lines ["w" line 2], (with only ["S", "w"]) },
   ],
   presets [
     preset "Alto practice" with [visible parts ["A", "w"], soloed parts ["A"], notation ⁽guitar]

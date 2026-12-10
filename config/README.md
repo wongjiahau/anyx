@@ -89,7 +89,7 @@ What a `.poentaro` file changes to become this config:
 | `directive row offset (0, -4)` | `directive row offset (0 by -4)` |
 | `preset "P" { visible parts [A], hide resting parts no }` | `presets [preset "P" with [visible parts ["A"]] overriding { (show) resting parts }]` |
 | `hide system dividers yes`, `merge duplicate measures across parts no` | `(hide) system dividers`, `(separate) duplicate measures across parts` |
-| `Verse WITH [w] 2 ONLY [S]` | `play "Verse" with lines ["w" line 2] with only ["S"]` |
+| `Verse WITH [w] 2 ONLY [S]` | `play "Verse" { with lines ["w" line 2], (with only ["S"]) }` |
 
 Abbreviations, labels and instruments become text, as open sets of values.
 Metadata and each style are records. Every setting's type has an `unset`

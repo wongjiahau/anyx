@@ -135,8 +135,8 @@ fn a_schema_has_one_root() {
 fn a_score_names_only_its_own_parts() {
     let parts = r#"parts ["Soprano" as "S" (notes), "Alto" (follow "S")]"#;
     let fine = [
-        format!(r#"{{ {parts}, sequence [play "Verse" without ["Alto"]] }}"#),
-        format!(r#"{{ {parts}, sequence [play "Verse" with lines ["S" line 2]] }}"#),
+        format!(r#"{{ {parts}, sequence [play "Verse" {{ (without ["Alto"]) }}] }}"#),
+        format!(r#"{{ {parts}, sequence [play "Verse" {{ with lines ["S" line 2] }}] }}"#),
         format!(r#"{{ {parts}, presets [preset "Sopranos" with [soloed parts ["S"]]] }}"#),
     ];
     for source in fine {
@@ -146,15 +146,15 @@ fn a_score_names_only_its_own_parts() {
     let at = |column: usize, message: &str| format!("score.anyx:1:{column}: {message}");
     let wrong = [
         (
-            format!(r#"{{ {parts}, sequence [play "Verse" without ["X", "Y"]] }}"#),
+            format!(r#"{{ {parts}, sequence [play "Verse" {{ (without ["X", "Y"]) }}] }}"#),
             vec![
-                at(90, r#""X" is not a part"#),
-                at(95, r#""Y" is not a part"#),
+                at(93, r#""X" is not a part"#),
+                at(98, r#""Y" is not a part"#),
             ],
         ),
         (
-            format!(r#"{{ {parts}, sequence [play "Verse" with lines ["X" line 2]] }}"#),
-            vec![at(93, r#""X" is not a part"#)],
+            format!(r#"{{ {parts}, sequence [play "Verse" {{ with lines ["X" line 2] }}] }}"#),
+            vec![at(95, r#""X" is not a part"#)],
         ),
         (
             format!(r#"{{ {parts}, presets [preset "Basses" with [visible parts ["B"]]] }}"#),
@@ -254,10 +254,10 @@ fn a_sound_is_named() {
     );
 }
 
-/// A sequence entry leaves out what it doesn't need: `with lines` and
-/// `without` default to `[]`. `with only` is a constructor of its own,
-/// since leaving it out means every part, not none, and it can't be given
-/// with `without`.
+/// A sequence entry leaves out what it doesn't need: `with lines` defaults
+/// to `[]`, and the parts to every part. `without` and `with only` are one
+/// field's choices, since leaving it out means every part, not none, and
+/// they can't both be given.
 #[test]
 fn a_sequence_entry_leaves_out_what_it_does_not_need() {
     let parts = r#"parts ["Soprano" as "S" (notes), "Alto" as "A" (notes)]"#;
@@ -268,20 +268,20 @@ fn a_sequence_entry_leaves_out_what_it_does_not_need() {
             .clone()
     };
     assert_eq!(
-        json(r#"play "Verse""#),
-        json(r#"play "Verse" with lines [] without []"#)
+        json(r#"play "Verse" {}"#),
+        json(r#"play "Verse" { with lines [], (every part) }"#)
     );
     assert_eq!(
-        json(r#"play "Verse" with only ["S"]"#),
-        json(r#"play "Verse" with lines [] with only ["S"]"#)
+        json(r#"play "Verse" { (with only ["S"]) }"#),
+        json(r#"play "Verse" { with lines [], (with only ["S"]) }"#)
     );
     assert_ne!(
-        json(r#"play "Verse""#),
-        json(r#"play "Verse" with only []"#)
+        json(r#"play "Verse" {}"#),
+        json(r#"play "Verse" { (with only []) }"#)
     );
     assert!(
         !messages(&format!(
-            r#"{{ {parts}, sequence [play "Verse" without ["A"] with only ["S"]] }}"#
+            r#"{{ {parts}, sequence [play "Verse" {{ (without ["A"]), (with only ["S"]) }}] }}"#
         ))
         .is_empty()
     );

@@ -50,12 +50,6 @@ pub enum Declaration {
     ServerData {
         signature: Signature,
     },
-    /// The default of one slot of a record field, checked as a function without
-    /// parameters and called where a `{ }` value leaves the field out.
-    Default {
-        signature: Signature,
-        body: Term,
-    },
     /// Functions sharing the name `name`, such as `path of _`, each declared
     /// under its own name, `path of (Details)`. They must differ in a named
     /// type, so a call's arguments pick one.
@@ -450,7 +444,6 @@ impl<'source> Resolver<'source> {
                         .declaration_signature(data.declared.head(), data.declared.result())?;
                     resolver.locals.clear();
                     let mut constructors = Vec::new();
-                    let mut defaults = Vec::new();
                     for constructor in &data.constructors.value {
                         let mut signature =
                             resolver.constructor(data.declared.head(), constructor)?;
@@ -460,14 +453,12 @@ impl<'source> Resolver<'source> {
                         );
                         constructors.push(signature);
                         resolver.locals.clear();
-                        defaults.extend(resolver.optional_defaults(constructor_head(constructor))?);
                     }
                     declarations.push(Declaration::Data {
                         signature,
                         constructors,
                         record: false,
                     });
-                    declarations.extend(defaults);
                 }
                 // A name for a record type: a function returning it.
                 parser::Declaration::Record(record) => {
@@ -492,7 +483,6 @@ impl<'source> Resolver<'source> {
                         resolver.callable.push(signature.name.clone());
                     }
                     declarations.push(Declaration::Function { signature, body });
-                    declarations.extend(resolver.optional_defaults(&function.definition.head)?);
                 }
                 parser::Declaration::ServedFunction(function) => {
                     let mut signature = resolver.declaration_signature(
@@ -505,7 +495,6 @@ impl<'source> Resolver<'source> {
                     );
                     resolver.locals.clear();
                     declarations.push(Declaration::Served { signature });
-                    declarations.extend(resolver.optional_defaults(&function.typed.head)?);
                 }
                 parser::Declaration::ServerData(data) => {
                     let signature = resolver
@@ -569,15 +558,15 @@ fn lower_in(
     })
 }
 
-/// A declared name, with every optional part written: `find _ in _ with _`.
+/// A declared name, `find _ in _`.
 pub(crate) struct HeadName<'a> {
     pub text: std::borrow::Cow<'a, str>,
     pub span: Span,
 }
 
 impl<'a> HeadName<'a> {
-    /// The name for as long as the source lives. A name with optional parts
-    /// is built from the source, so it is kept for good.
+    /// The name for as long as the source lives. A name without its doc is
+    /// built from the source, so it is kept for good.
     pub fn interned(&self) -> &'a str {
         match &self.text {
             std::borrow::Cow::Borrowed(text) => text,
@@ -586,20 +575,6 @@ impl<'a> HeadName<'a> {
     }
 }
 
-/// `[in (paths : List of (Text)) DEFAULT in []]`: a part of a head that a
-/// call may leave out.
-pub(crate) struct OptionalPart<'a> {
-    /// The part's words with its slots, `in _`.
-    pub name: &'a parser::CallName,
-    pub parameters: Vec<&'a parser::Parameter>,
-    /// The part as written with its default values, `in []`.
-    pub entry: &'a parser::Expression,
-    pub span: Span,
-    /// Whether the part holds an optional part of its own.
-    pub nested: bool,
-}
-
-/// A head's whole name and its parameters, optional parts' included.
 /// The head a constructor declares, whether or not it says what it returns.
 pub(crate) fn constructor_head(constructor: &parser::Constructor) -> &parser::Head {
     match constructor {
@@ -652,11 +627,6 @@ pub(crate) fn head_parts(head: &parser::Head) -> (HeadName<'_>, Vec<&parser::Par
                         parameters.push(parameter);
                         words.push("_".to_owned());
                     }
-                    Some(parser::HeadArgument::OptionalPart(part)) => {
-                        let (part_name, part_parameters) = head_parts(&part.value.part);
-                        parameters.extend(part_parameters);
-                        words.push(part_name.text.into_owned());
-                    }
                     // Only a field's one slot is written so; `field_parts`
                     // binds it.
                     Some(
@@ -666,7 +636,7 @@ pub(crate) fn head_parts(head: &parser::Head) -> (HeadName<'_>, Vec<&parser::Par
                     | None => words.push("_".to_owned()),
                 }
             }
-            let text = if optional_parts(head).is_empty() && head_doc(head).is_none() {
+            let text = if head_doc(head).is_none() {
                 std::borrow::Cow::Borrowed(name.text.as_str())
             } else {
                 std::borrow::Cow::Owned(words.join(" "))
@@ -680,37 +650,6 @@ pub(crate) fn head_parts(head: &parser::Head) -> (HeadName<'_>, Vec<&parser::Par
             )
         }
     }
-}
-
-/// The optional parts of a head, in order.
-pub(crate) fn optional_parts(head: &parser::Head) -> Vec<OptionalPart<'_>> {
-    let parser::Head::WithParameters { arguments, .. } = head else {
-        return Vec::new();
-    };
-    arguments
-        .iter()
-        .filter_map(|argument| match argument {
-            parser::HeadArgument::OptionalPart(part) => {
-                let (name, parameters) = match &part.value.part {
-                    parser::Head::WithParameters { name, .. } => {
-                        (name, head_parts(&part.value.part).1)
-                    }
-                    parser::Head::Plain { name, .. } => (name, Vec::new()),
-                };
-                Some(OptionalPart {
-                    name,
-                    parameters,
-                    entry: &part.value.entry,
-                    span: part.span,
-                    nested: !optional_parts(&part.value.part).is_empty(),
-                })
-            }
-            parser::HeadArgument::Parameter(_)
-            | parser::HeadArgument::Doc(_)
-            | parser::HeadArgument::DefaultedType { .. }
-            | parser::HeadArgument::TypeAlone(_) => None,
-        })
-        .collect()
 }
 
 /// The doc a constructor's or a field's head starts with.
@@ -736,7 +675,6 @@ fn slot_without_binder(head: &parser::Head) -> Option<Span> {
     arguments.iter().find_map(|argument| match argument {
         parser::HeadArgument::DefaultedType { span, .. } => Some(*span),
         parser::HeadArgument::TypeAlone(r#type) => Some(r#type.span()),
-        parser::HeadArgument::OptionalPart(part) => slot_without_binder(&part.value.part),
         parser::HeadArgument::Doc(_) | parser::HeadArgument::Parameter(_) => None,
     })
 }
@@ -759,20 +697,8 @@ fn misplaced_doc(head: &parser::Head, allowed: bool) -> Option<Span> {
         .enumerate()
         .find_map(|(index, argument)| match argument {
             parser::HeadArgument::Doc(doc) if !(allowed && index == 0) => Some(doc.span),
-            parser::HeadArgument::OptionalPart(part) => misplaced_doc(&part.value.part, false),
             _ => None,
         })
-}
-
-/// How a call that leaves out some optional parts is written, and which
-/// parts it writes.
-#[derive(Clone)]
-struct OptionalForm {
-    /// The whole name, every part written.
-    full: String,
-    /// For each slot of the whole name: `Some(default)` when the call leaves
-    /// it out, `None` when the call writes it.
-    slots: Vec<Option<String>>,
 }
 
 #[derive(Default)]
@@ -782,10 +708,6 @@ struct Resolver<'source> {
     next_binding: usize,
     /// The data type of each constructor.
     constructor_data: HashMap<&'source str, &'source str>,
-    /// Each way to call a function or constructor that leaves out some of
-    /// its optional parts, by how it is written: `find _` for
-    /// `find _ in _ with _`.
-    optional_forms: HashMap<String, OptionalForm>,
     /// The functions sharing each overloaded name, by their own names.
     overloads: HashMap<&'source str, Vec<&'source str>>,
     /// The file being registered or lowered, by index.
@@ -827,18 +749,6 @@ struct Expansion<'source> {
     locals: Vec<(&'source str, BindingIdentifier)>,
     /// The use being expanded where this use is written.
     outer: Option<Box<Expansion<'source>>>,
-}
-
-/// The function that holds one slot of an optional part's `DEFAULT`.
-pub fn default_name(declaration: &str, binder: &str) -> String {
-    format!(
-        "default {binder} of {}",
-        declaration
-            .replace('_', "")
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-    )
 }
 
 /// A field's slot, or a parameter: its binder, its type and its default.
@@ -894,11 +804,6 @@ pub(crate) fn field_parts(field: &parser::Field) -> (Option<HeadName<'_>>, Vec<S
                             span,
                         } => (r#type, Some(value), *span),
                         parser::HeadArgument::TypeAlone(r#type) => (r#type, None, r#type.span()),
-                        // `record_type` refuses an optional part.
-                        parser::HeadArgument::OptionalPart(part) => {
-                            slots.extend(head_parts(&part.value.part).1.into_iter().map(Slot::of));
-                            continue;
-                        }
                         parser::HeadArgument::Doc(_) => continue,
                     };
                     slots.push(Slot {
@@ -1115,12 +1020,6 @@ impl<'source> Resolver<'source> {
     ) -> Result<&'source str, LoweringError> {
         let (name, _) = head_parts(head);
         check_binder_name(&name.text, name.span)?;
-        if let Some(part) = optional_parts(head).first() {
-            return Err(LoweringError {
-                span: part.span,
-                message: format!("`{}` is overloaded, so it has no optional parts", name.text),
-            });
-        }
         let own = overload_name(head, result);
         if own == name.text {
             return Err(LoweringError {
@@ -1173,171 +1072,11 @@ impl<'source> Resolver<'source> {
         }
         self.origins
             .insert(name.interned(), (self.file, self.public));
-        if let Some(form) = self.optional_forms.get(name.text.as_ref()) {
-            return Err(LoweringError {
-                span: name.span,
-                message: format!(
-                    "`{}` is already `{}` with some of its optional parts left out",
-                    name.text, form.full
-                ),
-            });
-        }
-        let parts = optional_parts(head);
-        if parts.is_empty() {
-            return Ok(());
-        }
-        if kind == GlobalKind::Data {
-            return Err(LoweringError {
-                span: parts[0].span,
-                message: "only a function or a constructor has optional parts".to_owned(),
-            });
-        }
-        for part in &parts {
-            if part.parameters.is_empty() {
-                return Err(LoweringError {
-                    span: part.span,
-                    message: format!(
-                        "the optional part `{}` has no slot, so leaving it out says nothing",
-                        part.name.text
-                    ),
-                });
-            }
-            if part.nested {
-                return Err(LoweringError {
-                    span: part.span,
-                    message: "an optional part can't hold another".to_owned(),
-                });
-            }
-            for parameter in &part.parameters {
-                self.register_generated(
-                    &default_name(&name.text, &parameter.binder.name.value),
-                    part.span,
-                    GlobalKind::Function,
-                )?;
-            }
-        }
-        // Every way to leave out some of the parts, the whole name aside.
-        let parser::Head::WithParameters {
-            name: written_name,
-            arguments,
-            ..
-        } = head
-        else {
-            unreachable!("a head with optional parts has parameters")
-        };
-        for present in 0..(1usize << parts.len()) - 1 {
-            let mut words = Vec::new();
-            let mut slots = Vec::new();
-            let mut arguments = arguments.iter();
-            let mut part_index = 0;
-            for word in written_name.text.split_whitespace() {
-                if word != "_" {
-                    words.push(word.to_owned());
-                    continue;
-                }
-                match arguments.next() {
-                    Some(parser::HeadArgument::Doc(_)) => {}
-                    Some(parser::HeadArgument::OptionalPart(_)) => {
-                        let part = &parts[part_index];
-                        if present & (1 << part_index) != 0 {
-                            words.push(part.name.text.clone());
-                            slots.extend(part.parameters.iter().map(|_| None));
-                        } else {
-                            slots.extend(part.parameters.iter().map(|parameter| {
-                                Some(default_name(&name.text, &parameter.binder.name.value))
-                            }));
-                        }
-                        part_index += 1;
-                    }
-                    _ => {
-                        words.push("_".to_owned());
-                        slots.push(None);
-                    }
-                }
-            }
-            let written = words.join(" ");
-            if self.globals.contains_key(written.as_str())
-                || self.optional_forms.contains_key(&written)
-            {
-                return Err(LoweringError {
-                    span: name.span,
-                    message: format!(
-                        "`{written}` leaves out parts of `{}`, but it already names something else",
-                        name.text
-                    ),
-                });
-            }
-            self.optional_forms.insert(
-                written,
-                OptionalForm {
-                    full: name.text.to_string(),
-                    slots,
-                },
-            );
-        }
         Ok(())
     }
 
-    /// A function for each slot of each optional part's `DEFAULT`, checked
-    /// on its own, so it can name no parameter.
-    fn optional_defaults(
-        &mut self,
-        head: &'source parser::Head,
-    ) -> Result<Vec<Declaration>, LoweringError> {
-        let (name, parameters) = head_parts(head);
-        let mut defaults = Vec::new();
-        for part in optional_parts(head) {
-            let values: Vec<&parser::Expression> = match part.entry {
-                parser::Expression::Call {
-                    name: entry_name,
-                    arguments,
-                    ..
-                } if entry_name.text == part.name.text => arguments.iter().collect(),
-                _ => {
-                    return Err(LoweringError {
-                        span: part.entry.span(),
-                        message: format!(
-                            "a `DEFAULT` is the part as written: `{}` with a value in each slot",
-                            part.name.text
-                        ),
-                    });
-                }
-            };
-            for (slot, value) in part.parameters.iter().zip(values) {
-                self.locals.clear();
-                let result = self.term(&slot.r#type).map_err(|error| {
-                    match parameters.iter().find(|parameter| {
-                        error
-                            .message
-                            .starts_with(&format!("unknown name `{}`", parameter.binder.name.value))
-                    }) {
-                        Some(parameter) => LoweringError {
-                            span: part.entry.span(),
-                            message: format!(
-                                "`{}` depends on the parameter `{}`, so it has no `DEFAULT`",
-                                slot.binder.name.value, parameter.binder.name.value
-                            ),
-                        },
-                        None => error,
-                    }
-                })?;
-                let body = self.term(value)?;
-                defaults.push(Declaration::Default {
-                    signature: Signature {
-                        name: default_name(&name.text, &slot.binder.name.value),
-                        parameters: Vec::new(),
-                        result,
-                    },
-                    body,
-                });
-            }
-        }
-        self.locals.clear();
-        Ok(defaults)
-    }
-
     /// A global the source names only through what declares it, such as an
-    /// optional part's `DEFAULT`.
+    /// overload's own name.
     fn register_generated(
         &mut self,
         name: &str,
@@ -1522,14 +1261,6 @@ impl<'source> Resolver<'source> {
                 arguments: Vec::new(),
             });
         }
-        // A call that leaves out every slot, such as `list files` for
-        // `list files with _`.
-        if let Some((function, slots)) = self.optional_form(name) {
-            return Ok(Term::Apply {
-                function: Box::new(function),
-                arguments: fill_optional_slots(&slots, Vec::new()),
-            });
-        }
         let mut message = format!("unknown name `{}`", name.text);
         if let Some(near) = self.nearest_name(&name.text) {
             message.push_str(&format!("; did you mean `{near}`?"));
@@ -1642,25 +1373,6 @@ impl<'source> Resolver<'source> {
             });
         }
         Ok(Some(visible))
-    }
-
-    /// The whole function or constructor a call that leaves out optional
-    /// parts names, and which of its slots the call leaves out.
-    fn optional_form(&self, name: &parser::CallName) -> Option<(Term, Vec<Option<String>>)> {
-        if self.globals.contains_key(name.text.as_str()) {
-            return None;
-        }
-        let form = self.optional_forms.get(&name.text)?;
-        if self.hidden(&form.full, &form.full).is_some() {
-            return None;
-        }
-        Some((
-            Term::Global {
-                name: form.full.clone(),
-                kind: self.globals[form.full.as_str()],
-            },
-            form.slots.clone(),
-        ))
     }
 
     fn term(&mut self, expression: &'source parser::Expression) -> Result<Term, LoweringError> {
@@ -1934,13 +1646,6 @@ impl<'source> Resolver<'source> {
                 });
             }
             if let parser::Field::Named(head) = field {
-                if let Some(part) = optional_parts(head).first() {
-                    return Err(LoweringError {
-                        span: part.span,
-                        message: "a field has no optional parts: give its slots defaults"
-                            .to_owned(),
-                    });
-                }
                 if slots.len() > 1
                     && let Some(span) = slot_without_binder(head)
                 {
@@ -2023,10 +1728,9 @@ impl<'source> Resolver<'source> {
         supplied: Option<[Term; 2]>,
     ) -> Result<Term, LoweringError> {
         let overloaded = self.visible_overloads(name)?;
-        let (function, form) = match (&overloaded, self.optional_form(name)) {
-            (Some(_), _) => (Term::Type, None),
-            (None, Some((function, slots))) => (function, Some(slots)),
-            (None, None) => (self.call_reference(name, arguments.len())?, None),
+        let function = match &overloaded {
+            Some(_) => Term::Type,
+            None => self.call_reference(name, arguments.len())?,
         };
         let function = Box::new(function);
         let mut parameters = Vec::new();
@@ -2057,9 +1761,6 @@ impl<'source> Resolver<'source> {
                 }),
                 _ => self.term(argument)?,
             });
-        }
-        if let Some(slots) = form {
-            lowered_arguments = fill_optional_slots(&slots, lowered_arguments);
         }
         // The callee's implicit parameters, which the checker works out. An
         // overloaded name may have them when every overload has them in the
@@ -2444,8 +2145,6 @@ fn check_binder_name(name: &str, span: Span) -> Result<(), LoweringError> {
     Ok(())
 }
 
-/// The arguments a call writes, with a call of its `DEFAULT` in each slot it
-/// leaves out.
 /// For each parameter a call of `parameters` takes, implicit ones first,
 /// whether it is implicit; `None` when none is.
 fn implicit_positions(parameters: &[&parser::Parameter]) -> Option<Vec<bool>> {
@@ -2491,22 +2190,6 @@ fn count_implicits(expression: &parser::Expression) -> usize {
         parser::Expression::List(items) => items.value.iter().map(count_implicits).sum(),
         _ => 0,
     }
-}
-
-fn fill_optional_slots(slots: &[Option<String>], written: Vec<Term>) -> Vec<Term> {
-    let mut written = written.into_iter();
-    slots
-        .iter()
-        .map(|slot| match slot {
-            Some(default) => Term::Global {
-                name: default.clone(),
-                kind: GlobalKind::Function,
-            },
-            None => written
-                .next()
-                .expect("the form has a slot for each argument"),
-        })
-        .collect()
 }
 
 /// How many letters to insert, delete or change to turn `left` into

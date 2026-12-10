@@ -277,14 +277,24 @@ pub enum FontFamily {
 
 /// `Preset`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename = "preset with overriding")]
-pub struct Preset {
-    #[serde(rename = "name")]
-    pub name: String,
-    #[serde(rename = "settings")]
-    pub settings: Vec<PresetSetting>,
-    #[serde(rename = "metadata")]
-    pub metadata: Metadata,
+#[serde(tag = "kind")]
+pub enum Preset {
+    #[serde(rename = "preset with")]
+    PresetWith {
+        #[serde(rename = "name")]
+        name: String,
+        #[serde(rename = "settings")]
+        settings: Vec<PresetSetting>,
+    },
+    #[serde(rename = "preset with overriding")]
+    PresetWithOverriding {
+        #[serde(rename = "name")]
+        name: String,
+        #[serde(rename = "settings")]
+        settings: Vec<PresetSetting>,
+        #[serde(rename = "metadata")]
+        metadata: Metadata,
+    },
 }
 
 /// `Preset setting`.
@@ -330,6 +340,13 @@ pub enum Notation {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum Part {
+    #[serde(rename = "display kind")]
+    DisplayKind {
+        #[serde(rename = "display")]
+        display: String,
+        #[serde(rename = "kindField")]
+        kind: PartKind,
+    },
     #[serde(rename = "with")]
     With {
         #[serde(rename = "display")]
@@ -338,6 +355,15 @@ pub enum Part {
         kind: PartKind,
         #[serde(rename = "options")]
         options: Vec<PartOption>,
+    },
+    #[serde(rename = "as")]
+    As {
+        #[serde(rename = "display")]
+        display: String,
+        #[serde(rename = "abbreviation")]
+        abbreviation: String,
+        #[serde(rename = "kindField")]
+        kind: PartKind,
     },
     #[serde(rename = "as with")]
     AsWith {
@@ -787,30 +813,6 @@ pub enum Drum {
     OpenTriangle,
 }
 
-/// `Sequence entry`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind")]
-pub enum SequenceEntry {
-    #[serde(rename = "play with lines without")]
-    PlayWithLinesWithout {
-        #[serde(rename = "label")]
-        label: String,
-        #[serde(rename = "lines")]
-        lines: Vec<LineChoice>,
-        #[serde(rename = "parts")]
-        parts: Vec<String>,
-    },
-    #[serde(rename = "play with lines with only")]
-    PlayWithLinesWithOnly {
-        #[serde(rename = "label")]
-        label: String,
-        #[serde(rename = "lines")]
-        lines: Vec<LineChoice>,
-        #[serde(rename = "parts")]
-        parts: Vec<String>,
-    },
-}
-
 /// `Line choice`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename = "line")]
@@ -819,6 +821,43 @@ pub struct LineChoice {
     pub part: String,
     #[serde(rename = "line")]
     pub line: u64,
+}
+
+/// `Parts played`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum PartsPlayed {
+    #[serde(rename = "every part")]
+    EveryPart,
+    #[serde(rename = "without")]
+    Without {
+        #[serde(rename = "parts")]
+        parts: Vec<String>,
+    },
+    #[serde(rename = "with only")]
+    WithOnly {
+        #[serde(rename = "parts")]
+        parts: Vec<String>,
+    },
+}
+
+/// `Playing`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Playing {
+    #[serde(rename = "lines")]
+    pub lines: Vec<LineChoice>,
+    #[serde(rename = "parts")]
+    pub parts: PartsPlayed,
+}
+
+/// `Sequence entry`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename = "play")]
+pub struct SequenceEntry {
+    #[serde(rename = "label")]
+    pub label: String,
+    #[serde(rename = "playing")]
+    pub playing: Playing,
 }
 
 /// The schema's files, each its path and text.
@@ -947,9 +986,10 @@ DATA Font family WITH [unset, serif, sans serif, monospace],
 ## ── presets ──────────────────────────────────────────────────────────────
 
 DATA Preset WITH [
-    preset (name : Text) with (settings : List of ⁽Preset setting) [
-        overriding (metadata : Metadata) DEFAULT overriding {},
-    ],
+    preset (name : Text) with (settings : List of ⁽Preset setting),
+    ## A preset that also changes some of the score's metadata.
+    preset (name : Text) with (settings : List of ⁽Preset setting)
+        overriding (metadata : Metadata),
 ],
 
 DATA Preset setting WITH [
@@ -964,11 +1004,12 @@ DATA Notation WITH [numbered, violin, cello, abc, guitar, harmonica],
 
 ## A part's options are only those that differ from Poentaro's.
 DATA Part WITH [
-    display : Text₎ (kind : Part kind) [with (options : List of ⁽Part option) DEFAULT with []],
+    display : Text₎ (kind : Part kind),
+    display : Text₎ (kind : Part kind) with (options : List of ⁽Part option),
+    display : Text₎ as (abbreviation : Text) (kind : Part kind),
     display : Text₎
-        as (abbreviation : Text) (kind : Part kind) [
-            with (options : List of ⁽Part option) DEFAULT with [],
-        ],
+        as (abbreviation : Text) (kind : Part kind)
+        with (options : List of ⁽Part option),
     could not convert ⁽text : Text,
 ],
 
@@ -1183,16 +1224,25 @@ DATA Drum WITH [
 
 ## ── sequence ─────────────────────────────────────────────────────────────
 
-DATA Sequence entry WITH [
-    play (label : Text) [with lines (lines : List of ⁽Line choice) DEFAULT with lines []] [
-        without (parts : List of ⁽Text) DEFAULT without [],
-    ],
-    play (label : Text) [
-        with lines (lines : List of ⁽Line choice) DEFAULT with lines [],
-    ] with only ⁽parts : List of ⁽Text,
+DATA Line choice WITH [(part : Text) line (line : Natural)],
+
+## Which parts a section is played with.
+DATA Parts played WITH [
+    every part,
+    without ⁽parts : List of ⁽Text,
+    with only ⁽parts : List of ⁽Text,
 ],
 
-DATA Line choice WITH [(part : Text) line (line : Natural)],
+## How a section is played; each field left out plays it as written.
+RECORD Playing WITH {
+    ## Which line of each named part to sing, as in `["w" line 2]`.
+    with lines (lines : List of (Line choice) = []),
+    (parts : Parts played = every part),
+},
+
+## A section played, as in `play "Verse" { with lines ["w" line 2],
+## (with only ["S", "w"]) }`, or `play "Verse" {}` to play it as written.
+DATA Sequence entry WITH [play (label : Text) (playing : Playing)],
 
 ## ── constraints ──────────────────────────────────────────────────────────
 
@@ -1215,13 +1265,17 @@ FUNCTION wrong part names in (names : List of ⁽Text) among (parts : List of �
         each turned into ⁽LAMBDA name = (name) is not a part,
 
 FUNCTION names of (part : Part) : List of (Text) = ⁽MATCH part WITH [
+    WHEN (display) (kind) THEN [display],
     WHEN (display) (kind) with (options) THEN [display],
+    WHEN (display) as (abbreviation) (kind) THEN [display, abbreviation],
     WHEN (display) as (abbreviation) (kind) with (options) THEN [display, abbreviation],
     WHEN could not convert (text) THEN [],
 ],
 
 FUNCTION part names in (part : Part) : List of (Text) = ⁽MATCH part WITH [
+    WHEN (display) (kind) THEN parts named by ⁽kind,
     WHEN (display) (kind) with (options) THEN parts named by ⁽kind,
+    WHEN (display) as (abbreviation) (kind) THEN parts named by ⁽kind,
     WHEN (display) as (abbreviation) (kind) with (options) THEN parts named by ⁽kind,
     WHEN could not convert (text) THEN [],
 ],
@@ -1233,23 +1287,27 @@ FUNCTION parts named by (kind : Part kind) : List of (Text) = ⁽MATCH kind WITH
 ],
 
 FUNCTION part names in (entry : Sequence entry) : List of (Text) = ⁽MATCH entry WITH [
-    WHEN play (label) with lines (lines) without (named)
-        THEN (parts chosen in ⁽lines) joined with ⁽named,
-    WHEN play (label) with lines (lines) with only (named)
-        THEN (parts chosen in ⁽lines) joined with ⁽named,
+    WHEN play (label) { with lines (lines), (parts) } THEN (parts chosen in ⁽lines) joined with ⁽MATCH parts WITH [
+        WHEN every part THEN [],
+        WHEN without (named) THEN named,
+        WHEN with only (named) THEN named,
+    ],
 ],
 
-FUNCTION part names in (preset : Preset) : List of (Text) = ⁽MATCH preset WITH [
-    WHEN preset (name) with (settings) overriding (metadata) THEN ⁽settings₎
-        each as (List of ⁽Text) by (
-            LAMBDA setting = ⁽MATCH setting WITH [
-                WHEN visible parts (named) THEN named,
-                WHEN soloed parts (named) THEN named,
-                WHEN notation (notation) THEN [],
-            ]
-        )₎
-        joined together,
+FUNCTION settings of (preset : Preset) : List of (Preset setting) = ⁽MATCH preset WITH [
+    WHEN preset (name) with (settings) THEN settings,
+    WHEN preset (name) with (settings) overriding (metadata) THEN settings,
 ],
+
+FUNCTION part names in (preset : Preset) : List of (Text) = ⁽(settings of ⁽preset)₎
+    each as (List of ⁽Text) by (
+        LAMBDA setting = ⁽MATCH setting WITH [
+            WHEN visible parts (named) THEN named,
+            WHEN soloed parts (named) THEN named,
+            WHEN notation (notation) THEN [],
+        ]
+    )₎
+    joined together,
 
 FUNCTION parts chosen in (lines : List of ⁽Line choice) : List of (Text)
     = (lines) each as (Text) by ⁽LAMBDA line = ⁽MATCH line WITH [
@@ -1276,7 +1334,7 @@ FUNCTION volumes over (limit : Natural) percent in (parts : List of ⁽Part) : L
                     THEN volumes over (limit) percent among ⁽options,
                 WHEN (display) as (abbreviation) (kind) with (options)
                     THEN volumes over (limit) percent among ⁽options,
-                WHEN could not convert (text) THEN [],
+                WHEN other THEN [],
             ]
         )₎
         joined together,
@@ -1356,6 +1414,7 @@ FUNCTION problems in all of the presets (presets : List of ⁽Preset) : List of 
                 LAMBDA preset = ⁽MATCH preset WITH [
                     WHEN preset (name) with (settings) overriding (metadata)
                         THEN problems in ⁽metadata,
+                    WHEN other THEN [],
                 ]
             )
     ) joined together,
