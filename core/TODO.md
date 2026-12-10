@@ -939,6 +939,16 @@ group.
     checking ahead of the kernel what `record_checking.rs` checks now,
     and the kernel may need eta, so a record rebuilt from its fields is
     the record.
+76. Idea: a function parameter is declared by its head, as any function
+    is, and called by it in the body: `FUNCTION (list : List of
+    (Integer)) map (f (x : Integer) : Integer) : List of (Integer) = …`
+    calls `f (item)`. A caller passes a function by writing a head and
+    `= body`: `(numbers) map (f (x) = x + 1)`. Heads are anyfix, so
+    `(numbers) folded from 0 by ((total) plus (item) = total + item)`.
+    The caller's head needn't match the parameter's words; only the
+    shape (its slots and their types) is checked. A caller may also write
+    the underscore short form, `(numbers) map (_ + 1)`, each `_` a slot
+    in order.
 ## Later
 
 - Goal: model a Poentaro score in the core. The file's structure
