@@ -352,7 +352,7 @@ pub const LAYOUT: &[support::LayoutRule] = &[support::LayoutRule {
 pub fn format(
     source: &str,
 ) -> std::result::Result<std::string::String, std::vec::Vec<anyx::Error>> {
-    support::format(source, LAYOUT)
+    support::format(source, LAYOUT, decode_document)
 }
 
 pub mod support {
@@ -707,10 +707,23 @@ pub mod support {
         }
     }
 
-    /// The elements of `(...)`.
+    /// The elements of `(...)`. A node written as a group of its own, `(x)`,
+    /// `x₎` or `⁽x`, is one element: itself.
     pub fn parenthesis(node: &Node) -> Result<Sequence<'_>, DecodeError> {
         match &node.kind {
             NodeKind::Parens(nodes) => Ok(Sequence::bracket(node, nodes, "the closing `)`")),
+            _ if node.grouped => {
+                READ_GROUPS.with(|groups| {
+                    if let Some(groups) = groups.borrow_mut().as_mut() {
+                        groups.push(node.span.start);
+                    }
+                });
+                Ok(Sequence::bracket(
+                    node,
+                    std::slice::from_ref(node),
+                    "the closing `)`",
+                ))
+            }
             _ => Err(mismatch(node, "`(...)`")),
         }
     }
@@ -1414,13 +1427,34 @@ pub mod support {
     /// Formats `source` with anyx, laying out each call by the rule of `rules`
     /// that names most of its words. A call that only looks like one of the
     /// grammar's gets its layout too, which changes nothing but whitespace.
-    pub fn format(source: &str, rules: &[LayoutRule]) -> Result<String, Vec<anyx::Error>> {
+    /// Each group `decode` reads with `PARENTHESIS` stays as written, since
+    /// dropping it would change what the document means.
+    pub fn format<T>(
+        source: &str,
+        rules: &[LayoutRule],
+        decode: impl FnOnce(&[Node]) -> Result<T, DecodeError>,
+    ) -> Result<String, Vec<anyx::Error>> {
         let parsed = anyx::parse(source);
         let mut layout = anyx::Layout::new();
         if parsed.errors.is_empty() {
-            mark_breaks(&parsed.syntax.nodes(), rules, &mut layout);
+            let nodes = parsed.syntax.nodes();
+            mark_breaks(&nodes, rules, &mut layout);
+            READ_GROUPS.with(|groups| *groups.borrow_mut() = Some(Vec::new()));
+            let _ = decode(&nodes);
+            let read = READ_GROUPS.with(|groups| groups.borrow_mut().take());
+            read.into_iter()
+                .flatten()
+                .for_each(|offset| layout.keep_group(offset));
         }
         anyx::format_with(source, &layout)
+    }
+
+    thread_local! {
+        /// While [`format`] decodes, where each node [`parenthesis`] read as a
+        /// group of its own starts. A choice's alternative that failed may have
+        /// read some too; keeping those as written is only more cautious.
+        static READ_GROUPS: std::cell::RefCell<Option<Vec<usize>>> =
+            const { std::cell::RefCell::new(None) };
     }
 
     fn mark_breaks(nodes: &[Node], rules: &[LayoutRule], layout: &mut anyx::Layout) {

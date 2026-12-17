@@ -239,7 +239,7 @@ fn bad_grammars_say_what_was_found_and_what_was_expected() {
         ),
         (
             "ENTRY ⁽value, value ⁽ANY WORD [KEYWORDS]",
-            "grammar:1:32: found the word `KEYWORDS`; expected the word `KEYWORD`, `NAME`, `SYMBOL`, `STARTS`, `ENDS`, `CONTAINS` or `MATCHING`
+            "grammar:1:32: found the word `KEYWORDS`; expected the word `KEYWORD`, `NAME`, `SYMBOL`, `STARTS`, `ENDS`, `CONTAINS`, `MATCHING` or `NOT`
   ENTRY ⁽value, value ⁽ANY WORD [KEYWORDS]
                                  ^^^^^^^^",
         ),

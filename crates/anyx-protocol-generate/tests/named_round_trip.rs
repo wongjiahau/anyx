@@ -159,7 +159,7 @@ fn a_named_type_may_have_several_slots_or_none() {
     assert_eq!(
         client.transport.exchanged.borrow()[0],
         (
-            "show (Span from 1 to 3) to (Everyone)\n".to_string(),
+            "show (Span from 1 to 3) to ⁽Everyone\n".to_string(),
             "RETURNS Span from 1 to 4\n".to_string()
         )
     );
@@ -206,7 +206,7 @@ fn generic_named_types_cross_the_wire_with_contextual_type_arguments() {
     assert_eq!(
         client.transport.exchanged.borrow()[0],
         (
-            "echo (Id of \"a\" AS Id of (File Id))\n".to_string(),
+            "echo (Id of \"a\" AS Id of ⁽File Id)\n".to_string(),
             "RETURNS Id of \"a\"\n".to_string(),
         )
     );

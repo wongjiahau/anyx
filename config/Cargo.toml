@@ -1,0 +1,19 @@
+[package]
+name = "anyx-config"
+version.workspace = true
+edition.workspace = true
+description = "Config files in anyx, checked by the anyx core against a schema's ROOT type"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[[bin]]
+name = "anyx-config"
+path = "src/main.rs"
+
+[dependencies]
+anyx = { path = "../crates/anyx", version = "0.1.0" }
+anyx-core = { path = "../crates/anyx-core", version = "0.1.0" }
+anyx-core-generate = { path = "../crates/anyx-core-generate", version = "0.1.0" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

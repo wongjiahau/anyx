@@ -168,6 +168,8 @@ string condition ⁽ONE OF [
   ends with ⁽ANYFIX CALL [WORD "ENDS", WORD "WITH", text ⁽STRING],
   contains ⁽ANYFIX CALL [WORD "CONTAINS", text ⁽STRING],
   matching regex ⁽ANYFIX CALL [WORD "MATCHING", WORD "REGEX", regex ⁽STRING],
+  ## Holds when the regex finds nothing: `NOT MATCHING REGEX "^MATCH "`.
+  not matching regex ⁽ANYFIX CALL [WORD "NOT", WORD "MATCHING", WORD "REGEX", regex ⁽STRING],
 ],
 
 number ⁽ONE OF [

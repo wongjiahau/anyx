@@ -1,5 +1,5 @@
-//! The formatter removes only redundant `₎`, `⁽` and `( )`, lays the rest out
-//! canonically, keeps every comment, and never changes the tree.
+//! The formatter simplifies grouping, lays the rest out canonically,
+//! keeps every comment, and never changes the call tree.
 
 mod common;
 
@@ -80,8 +80,7 @@ fn redundant_sugar_and_parens_are_removed() {
         ("f ⁽1", "f 1\n"),
         ("f ⁽[a]", "f [a]\n"),
         ("f ((1))", "f 1\n"),
-        ("f ((x))", "f (x)\n"),
-        ("(x)", "x\n"),
+        ("f ((x))", "f ⁽x\n"),
         ("(a₎ b)₎ c", "a₎ b₎ c\n"),
         ("1₎ + 2", "1 + 2\n"),
         ("a₎ + b₎ + c", "a + b₎ + c\n"),
@@ -96,17 +95,34 @@ fn redundant_sugar_and_parens_are_removed() {
     }
 }
 
+/// An element alone in parentheses is a value, not a name: a record reads
+/// `{ (any case) }` as a field without a name, and `{ any case }` as the field
+/// `any case`. Parentheses nested in it still go.
+#[test]
+fn an_element_alone_in_parentheses_keeps_them() {
+    let cases = [
+        ("(x)", "(x)\n"),
+        (
+            "{ (any case), max depth (zero) }",
+            "{ (any case), max depth ⁽zero }\n",
+        ),
+        ("[(text), x]", "[(text), x]\n"),
+        ("(((x)))", "(x)\n"),
+    ];
+    for (source, expected) in cases {
+        assert_eq!(fmt(source), expected, "{source:?}");
+    }
+}
+
 #[test]
 fn needed_sugar_and_parens_stay() {
     let cases = [
         "x₎ f\n",
         "f ⁽x\n",
-        "f (x)\n",
         "f (_)\n",
         "(x,)\n",
         "x₎ y _\n",
         "a₎ (b₎ c)\n",
-        "x < (+)\n",
         "IF (T) THEN y\n",
         "LET s BE ⁽IF a THEN b ELSE c\n",
         "a ⁽b ⁽c\n",
@@ -114,6 +130,15 @@ fn needed_sugar_and_parens_stay() {
     for source in cases {
         assert_eq!(fmt(source), source, "{source:?}");
     }
+}
+
+#[test]
+fn grouping_parens_become_markers_when_the_call_tree_allows_it() {
+    assert_eq!(fmt("f (x)"), "f ⁽x\n");
+    assert_eq!(fmt("(x) f"), "x₎ f\n");
+    assert_eq!(fmt("f (x) g"), "f (x) g\n");
+    assert_eq!(fmt("f (x,)"), "f (x,)\n");
+    assert_eq!(fmt("x < (+)"), "x < ⁽+\n");
 }
 
 #[test]
@@ -127,7 +152,7 @@ fn operators_are_spaced_canonically() {
         fmt("{ @ by name, @ \"src\", @ (x), @ 3}"),
         "{ @by name, @\"src\", @x, @ 3 }\n"
     );
-    assert_eq!(fmt("f(x)"), "f (x)\n");
+    assert_eq!(fmt("f(x)"), "f ⁽x\n");
     assert_eq!(fmt("{a ⁽b}"), "{ a ⁽b }\n");
     assert_eq!(fmt("[ a , b , ]"), "[a, b]\n");
     assert_eq!(fmt("( a , b )"), "(a, b)\n");
@@ -161,10 +186,10 @@ fn long_sequences_break_with_a_trailing_comma() {
 }
 
 #[test]
-fn a_lone_element_in_parens_keeps_its_comma_or_its_absence() {
+fn a_trailing_comma_keeps_a_single_element_in_parens() {
     let long = "x ".repeat(60);
     let grouped = fmt(&format!("f ({long})"));
-    assert!(grouped.trim_end().ends_with("x\n)"), "{grouped}");
+    assert!(grouped.starts_with("f ⁽x"), "{grouped}");
     let parens = fmt(&format!("f ({long},)"));
     assert!(parens.trim_end().ends_with("x,\n)"), "{parens}");
 }
@@ -443,4 +468,77 @@ fn formats_dot_and_colon_symbol_runs() {
     assert_eq!(fmt("1..3").trim_end(), "1 .. 3");
     fmt("left₎ .. right");
     fmt("left ⁽:: right");
+}
+
+/// A group a grammar reads with `PARENTHESIS` stays as written, though
+/// dropping it leaves the same call tree; nested parentheses still go.
+#[test]
+fn a_kept_group_stays_as_written() {
+    let kept = |source: &str, group: &str| {
+        let mut layout = Layout::new();
+        layout.keep_group(source.find(group).unwrap());
+        format_with(source, &layout).unwrap()
+    };
+    assert_eq!(fmt("(a : b) DEFAULT c"), "a : b DEFAULT c\n");
+    assert_eq!(kept("(a : b) DEFAULT c", "a :"), "(a : b) DEFAULT c\n");
+    assert_eq!(kept("a : b₎ DEFAULT c", "a :"), "a : b₎ DEFAULT c\n");
+    assert_eq!(kept("(m : M) x", "m :"), "(m : M) x\n");
+    assert_eq!(kept("f (((x)))", "x"), "f (x)\n");
+}
+
+/// Parens around a call split at an operator stay parens: `n : Natural₎
+/// points` would read as if `:` reached `points`.
+#[test]
+fn parens_around_an_operator_call_stay() {
+    assert_eq!(fmt("(n : Natural) points"), "(n : Natural) points\n");
+    assert_eq!(fmt("f (a + b)"), "f (a + b)\n");
+    assert_eq!(fmt("f ((a + b))"), "f (a + b)\n");
+    assert_eq!(fmt("f (g x)"), "f ⁽g x\n");
+}
+
+/// A run that breaks once, before the word that leads to its last bracket
+/// or `⁽`, stays on one line, and only that last part breaks.
+#[test]
+fn a_last_bracket_breaks_before_its_run() {
+    let fields: Vec<String> = (1..=12).map(|n| format!("field number {n}")).collect();
+    let record = format!("RECORD Score WITH {{ {} }}", fields.join(", "));
+    let expected = format!(
+        "RECORD Score WITH {{\n{}}}\n",
+        fields
+            .iter()
+            .map(|field| format!("    {field},\n"))
+            .collect::<String>()
+    );
+    assert_eq!(fmt_breaking_before(&record, &["WITH"]), expected);
+    // A comment in the bracket breaks it, not the run.
+    assert_eq!(
+        fmt_breaking_before("RECORD Score WITH {\n ## c\n a, b }", &["WITH"]),
+        "RECORD Score WITH {\n    ## c\n    a,\n    b,\n}\n"
+    );
+    let function = "FUNCTION size of (shape : Shape) : Natural = ⁽MATCH shape WITH [\
+        WHEN circle of (radius) THEN radius, WHEN square of (side) THEN side]";
+    assert_eq!(
+        fmt_breaking_before(function, &["="]),
+        "FUNCTION size of (shape : Shape) : Natural = ⁽MATCH shape WITH [\n    \
+         WHEN circle of (radius) THEN radius,\n    WHEN square of (side) THEN side,\n]\n"
+    );
+    // When the run's line is too long, it breaks, and the last part fits.
+    let long = function.replace("size of", &"very ".repeat(12));
+    assert_eq!(
+        fmt_breaking_before(&long, &["="]),
+        format!(
+            "FUNCTION {}(shape : Shape) : Natural\n    \
+             = ⁽MATCH shape WITH [WHEN circle of (radius) THEN radius, WHEN square of (side) THEN side]\n",
+            "very ".repeat(12)
+        )
+    );
+}
+
+/// A comment above an element doesn't break the element's first bracket.
+#[test]
+fn a_comment_above_an_element_leaves_its_brackets_alone() {
+    assert_eq!(
+        fmt("[\n  a,\n  ## c\n  (s : T) z,\n]"),
+        "[\n    a,\n    ## c\n    (s : T) z,\n]\n"
+    );
 }

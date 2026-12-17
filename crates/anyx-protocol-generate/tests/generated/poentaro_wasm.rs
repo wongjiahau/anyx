@@ -18,20 +18,20 @@ PROTOCOL poentaro VERSION 1,
 # A file in the account's tree.
 TYPE ALIAS File Summary {
     # A slash path, such as `Hymns/hymn.poentaro`.
-    path (path ⁽Text),
-    revision (revision ⁽Integer),
+    path ⁽path ⁽Text,
+    revision ⁽revision ⁽Integer,
 },
 
-TYPE ALIAS File { path (path ⁽Text), revision (revision ⁽Integer), content (content ⁽Text) },
+TYPE ALIAS File { path ⁽path ⁽Text, revision ⁽revision ⁽Integer, content ⁽content ⁽Text },
 
 # One problem in a score.
 TYPE ALIAS Diagnostic {
     # Counted from 1, in the content you sent.
-    line (line ⁽Integer),
+    line ⁽line ⁽Integer,
     # Counted from 1, in characters.
-    column (column ⁽Integer),
-    code (code ⁽Text),
-    message (message ⁽Text),
+    column ⁽column ⁽Integer,
+    code ⁽code ⁽Text,
+    message ⁽message ⁽Text,
 },
 
 TYPE ALIAS File Errors [|
@@ -60,7 +60,7 @@ METHOD write (path ⁽Text) at revision (revision ⁽Integer) content (content �
     ERRORS [|
         # Someone saved first. Apply your change to `content`, then write at
         # `revision`.
-        `conflict at revision (revision ⁽Integer) content (content ⁽Text),
+        `conflict at revision (revision ⁽Integer) content ⁽content ⁽Text,
         Score Errors,
         File Errors,
     |]
@@ -76,9 +76,9 @@ METHOD create (path ⁽Text) content (content ⁽Text)
     RETURNS (revision ⁽Integer)
     ERRORS [|
         # A file already has this path. Read it, or create under another path.
-        `already exists at revision (revision ⁽Integer),
+        `already exists at revision ⁽revision ⁽Integer,
         # The path isn't valid, such as an empty folder name or a `..`.
-        `invalid path (message ⁽Text),
+        `invalid path ⁽message ⁽Text,
         Score Errors,
     |],
 

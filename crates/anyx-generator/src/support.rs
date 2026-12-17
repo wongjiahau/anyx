@@ -91,8 +91,22 @@ macro_rules! no_errors {
 }
 
 no_errors!(
-    Span, Node, StringLiteral, String, CallName, u8, u16, u32, u64, u128, i8, i16, i32, i64,
-    i128, f64
+    Span,
+    Node,
+    StringLiteral,
+    String,
+    CallName,
+    u8,
+    u16,
+    u32,
+    u64,
+    u128,
+    i8,
+    i16,
+    i32,
+    i64,
+    i128,
+    f64
 );
 
 /// The name of a call matched by `ANYFIX CALL`: its text, such as
@@ -331,10 +345,23 @@ pub fn square_bracket(node: &Node) -> Result<Sequence<'_>, DecodeError> {
     }
 }
 
-/// The elements of `(...)`.
+/// The elements of `(...)`. A node written as a group of its own, `(x)`,
+/// `x₎` or `⁽x`, is one element: itself.
 pub fn parenthesis(node: &Node) -> Result<Sequence<'_>, DecodeError> {
     match &node.kind {
         NodeKind::Parens(nodes) => Ok(Sequence::bracket(node, nodes, "the closing `)`")),
+        _ if node.grouped => {
+            READ_GROUPS.with(|groups| {
+                if let Some(groups) = groups.borrow_mut().as_mut() {
+                    groups.push(node.span.start);
+                }
+            });
+            Ok(Sequence::bracket(
+                node,
+                std::slice::from_ref(node),
+                "the closing `)`",
+            ))
+        }
         _ => Err(mismatch(node, "`(...)`")),
     }
 }
@@ -350,11 +377,15 @@ pub fn custom_bracket<'a>(
             let end = node.span.end;
             Ok(Sequence::new(
                 nodes.iter().map(Item::Node).collect(),
-                (closing, Span::new(end.saturating_sub(opener.len()).max(node.span.start), end)),
+                (
+                    closing,
+                    Span::new(end.saturating_sub(opener.len()).max(node.span.start), end),
+                ),
             ))
         }
         _ => {
-            let expected = anyx::CustomBracket::from_opener(opener).expect("a checked bracket opener");
+            let expected =
+                anyx::CustomBracket::from_opener(opener).expect("a checked bracket opener");
             Err(mismatch(node, &expected.picture()))
         }
     }
@@ -374,10 +405,7 @@ pub fn call<'a>(node: &'a Node, expected: &str) -> Result<Sequence<'a>, DecodeEr
             NamePart::Slot => arguments.next().map(Item::Node),
         })
         .collect();
-    let mut sequence = Sequence::new(
-        items,
-        ("the end of the call", Span::empty(node.span.end)),
-    );
+    let mut sequence = Sequence::new(items, ("the end of the call", Span::empty(node.span.end)));
     sequence.other_call = Some(mismatch(node, expected));
     Ok(sequence)
 }
@@ -504,7 +532,12 @@ impl<'a> Sequence<'a> {
             Item::Word(_, span) => *span,
             Item::Node(node) => node.span,
         };
-        match (self.items.get(start), self.index.checked_sub(1).and_then(|last| self.items.get(last))) {
+        match (
+            self.items.get(start),
+            self.index
+                .checked_sub(1)
+                .and_then(|last| self.items.get(last)),
+        ) {
             (Some(first), Some(last)) if start < self.index => span(first).to(span(last)),
             _ => Span::empty(self.end.1.start),
         }
@@ -600,12 +633,17 @@ impl<'a> Sequence<'a> {
             return Err(self.unexpected(expected));
         };
         let span = first.to(*last);
-        let text = words.iter().map(|(text, _)| *text).collect::<Vec<_>>().join(" ");
+        let text = words
+            .iter()
+            .map(|(text, _)| *text)
+            .collect::<Vec<_>>()
+            .join(" ");
         if !condition(&text) {
             let error = match self.other_call.is_some() {
                 true => self.is_other_call(),
                 false => {
-                    let error = DecodeError::new(span, format!("the words {}", code(&text)), expected);
+                    let error =
+                        DecodeError::new(span, format!("the words {}", code(&text)), expected);
                     self.fail(error)
                 }
             };
@@ -1017,13 +1055,34 @@ pub struct LayoutRule {
 /// Formats `source` with anyx, laying out each call by the rule of `rules`
 /// that names most of its words. A call that only looks like one of the
 /// grammar's gets its layout too, which changes nothing but whitespace.
-pub fn format(source: &str, rules: &[LayoutRule]) -> Result<String, Vec<anyx::Error>> {
+/// Each group `decode` reads with `PARENTHESIS` stays as written, since
+/// dropping it would change what the document means.
+pub fn format<T>(
+    source: &str,
+    rules: &[LayoutRule],
+    decode: impl FnOnce(&[Node]) -> Result<T, DecodeError>,
+) -> Result<String, Vec<anyx::Error>> {
     let parsed = anyx::parse(source);
     let mut layout = anyx::Layout::new();
     if parsed.errors.is_empty() {
-        mark_breaks(&parsed.syntax.nodes(), rules, &mut layout);
+        let nodes = parsed.syntax.nodes();
+        mark_breaks(&nodes, rules, &mut layout);
+        READ_GROUPS.with(|groups| *groups.borrow_mut() = Some(Vec::new()));
+        let _ = decode(&nodes);
+        let read = READ_GROUPS.with(|groups| groups.borrow_mut().take());
+        read.into_iter()
+            .flatten()
+            .for_each(|offset| layout.keep_group(offset));
     }
     anyx::format_with(source, &layout)
+}
+
+thread_local! {
+    /// While [`format`] decodes, where each node [`parenthesis`] read as a
+    /// group of its own starts. A choice's alternative that failed may have
+    /// read some too; keeping those as written is only more cautious.
+    static READ_GROUPS: std::cell::RefCell<Option<Vec<usize>>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 fn mark_breaks(nodes: &[Node], rules: &[LayoutRule], layout: &mut anyx::Layout) {

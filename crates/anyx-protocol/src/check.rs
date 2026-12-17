@@ -1287,6 +1287,7 @@ impl<'a> Checker<'a> {
             Node {
                 kind: NodeKind::Call(call),
                 span: Span::new(start, node.span.end),
+                grouped: false,
             },
         )
     }

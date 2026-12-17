@@ -1062,7 +1062,8 @@ impl Lowerer<'_> {
             ast::StringCondition::Contains { text, .. } => {
                 StringCondition::Contains(text.value.value.clone())
             }
-            ast::StringCondition::MatchingRegex { regex, .. } => {
+            ast::StringCondition::MatchingRegex { regex, .. }
+            | ast::StringCondition::NotMatchingRegex { regex, .. } => {
                 if let Err(error) = regex::Regex::new(&regex.value.value) {
                     let reason = error.to_string();
                     let reason = reason.lines().last().unwrap_or("").trim();
@@ -1074,7 +1075,13 @@ impl Lowerer<'_> {
                     );
                     return None;
                 }
-                StringCondition::MatchingRegex(regex.value.value.clone())
+                let regex = regex.value.value.clone();
+                match condition {
+                    ast::StringCondition::NotMatchingRegex { .. } => {
+                        StringCondition::NotMatchingRegex(regex)
+                    }
+                    _ => StringCondition::MatchingRegex(regex),
+                }
             }
         })
     }

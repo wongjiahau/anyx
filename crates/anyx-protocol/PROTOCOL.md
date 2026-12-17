@@ -13,17 +13,17 @@ PROTOCOL poentaro VERSION 1,
 # A file in the account's tree.
 TYPE ALIAS File Summary {
     # A slash path, such as `Hymns/hymn.poentaro`.
-    path (path ⁽Text),
-    revision (revision ⁽Integer),
+    path ⁽path ⁽Text,
+    revision ⁽revision ⁽Integer,
     note (note ⁽Text ? ) DEFAULT note (`null),
 },
 
 TYPE ALIAS Shade [| `dark, `light |],
 
-TYPE ALIAS Colour [| `dark, `light, `custom hue (hue ⁽Float), `(base ⁽Shade) dimmed |],
+TYPE ALIAS Colour [| `dark, `light, `custom hue ⁽hue ⁽Float, `(base ⁽Shade) dimmed |],
 
 # Which file, among every account's.
-NAMED TYPE File Id (value ⁽Text),
+NAMED TYPE File Id ⁽value ⁽Text,
 
 TYPE ALIAS File Errors [|
     # The owner moved this file to the trash.
@@ -37,7 +37,7 @@ METHOD write (path ⁽Text) at revision (revision ⁽Integer) content (content �
     RETURNS (new revision ⁽Integer)
     ERRORS [|
         # Someone saved first. Apply your change to `content`, then write at `revision`.
-        `conflict at revision (revision ⁽Integer) content (content ⁽Text),
+        `conflict at revision (revision ⁽Integer) content ⁽content ⁽Text,
         File Errors,
     |]
     EXAMPLES [

@@ -116,7 +116,7 @@ METHOD paint (range ⁽Range from to) with (color ⁽Color) and (unit ⁽Unit) R
     let request = encode_request(&schema, std::slice::from_ref(&call)).unwrap();
     assert_eq!(
         request,
-        "paint (Range from 1 to 3) with ((`red) Color) and (Unit)\n"
+        "paint (Range from 1 to 3) with ((`red) Color) and ⁽Unit\n"
     );
     assert_eq!(decode_request(&schema, &request).unwrap(), vec![call]);
 }
@@ -194,7 +194,7 @@ METHOD mark (range ⁽Range from to) and (unit ⁽Unit) for (id ⁽[| File Id, S
     );
     let method = "mark _ and _ for _";
     let arguments = r#"[{"RangeFromTo":{"end":3,"start":1}},{"Unit":[]},{"ShareId":"b"}]"#;
-    let wire = "mark (Range from 1 to 3) and (Unit) for (Share Id \"b\")\n";
+    let wire = "mark (Range from 1 to 3) and (Unit) for ⁽Share Id \"b\"\n";
     assert_eq!(
         encode_request_json(&shapes, method, arguments).unwrap(),
         wire
