@@ -14,18 +14,30 @@ enough to prefer it over the current grammar.
 79. (done) Make PR #99 pass its checks: the Clippy error in
     `crates/anyx/src/format.rs`, and the tests that expect `(x)` where the
     formatter now writes `⁽x`. Review each difference before updating it.
-80. Try it in Poentaro on two or three real scores: read them through the
+80. (done) Try it in Poentaro on real scores: read them through the
     generated module beside the current grammar, and compare the results.
-    It decides whether steps 81 and 82 are needed.
+    Poentaro's `feat/config-trial` does so: 29 of its 30 tracked scores, and
+    one with every setting, read the same. The other has a mistake, which
+    led to step 84.
 81. (done) Source positions in the values `read` returns. Each field and
     each list's item is `anyx_config::Written<T>`: the value, which it
     reads as, and its `place`, `None` for a default. Poentaro needs it: its
     score reader takes the notes' offset in the file, so a click on a note
     finds its text. A text's place also says what is inside its quotes.
-82. Measure checking a real score in WebAssembly, where the editor may
-    check on every edit.
-83. A converter from today's `.poentaro` files to the config form, and a
-    plan for the scores users have saved.
+82. (done) Measure checking a real score in WebAssembly, where the editor
+    may check on every edit. Under Node: about 90 to 130 ms the first time,
+    with the schema, then 7 ms, or 17 ms for a 10 KB score; 666 KB gzipped,
+    against 88 KB for Poentaro's grammar. Measuring found that each read
+    slowed the next without limit, now fixed.
+83. (done) A converter from today's `.poentaro` files to the config form,
+    and a plan for the scores users have saved. Both are in Poentaro's
+    `crates/poentaro-config`.
+84. Read what can be read of a file with a mistake. `read` gives a value or
+    its problems, never both, so a typo would blank Poentaro's preview,
+    where today's reader skips the part it can't read. Needed before
+    Poentaro can adopt config.
+85. Change one field of a config file and leave the rest as written, for an
+    editor's forms. Only a reader is generated today.
 
 Then, as the trial asks for them: variant names written in the schema
 (step 55), completion and hover from a schema in the language server, and
