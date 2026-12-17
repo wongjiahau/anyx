@@ -5,6 +5,39 @@ The first version is the smallest core: `Type`, dependent function types
 and `MATCH`. Every argument is written out: no `GIVEN`, no type classes, no
 inference. Macros and effects come later.
 
+## Now: config first
+
+The core aims at anyx config before anything else. It is finished when
+Poentaro reads its real scores through an anyx schema, with errors good
+enough to prefer it over the current grammar.
+
+79. Make PR #99 pass its checks: the Clippy error in
+    `crates/anyx/src/format.rs`, and the tests that expect `(x)` where the
+    formatter now writes `⁽x`. Review each difference before updating it.
+80. Try it in Poentaro on two or three real scores: read them through the
+    generated module beside the current grammar, and compare the results.
+    It decides whether steps 81 and 82 are needed.
+81. Source positions in the values `read` returns. They go through JSON, so
+    a typed score doesn't say where its parts or its notes were written.
+82. Measure checking a real score in WebAssembly, where the editor may
+    check on every edit.
+83. A converter from today's `.poentaro` files to the config form, and a
+    plan for the scores users have saved.
+
+Then, as the trial asks for them: variant names written in the schema
+(step 55), completion and hover from a schema in the language server, and
+TypeScript types for a config.
+
+Parked until config is in real use:
+
+- The protocol: `SERVER` and `CALLABLE` stay as they are, step 61 waits,
+  and so does compatibility between versions of a schema.
+- Compiling `LAMBDA` (step 56): a config's functions run in the checker.
+- The parser generator in the core (step 50) and parser termination (64).
+- Tables (70), `LET` keeping its definition (71), dropping `FUNCTION` (72),
+  notes read by a schema's reader (73), records out of the kernel (75) and
+  function parameters declared by their heads (76).
+
 ## Syntax
 
 1. Remove `MACRO`, `QUOTE`, `UNQUOTE`, the macro-use catch-all and `GIVEN` (done)
@@ -354,9 +387,9 @@ inference. Macros and effects come later.
 
 ## Generator problems found
 
-The generator was shaped by Poentaro's schema. These are open, worst first.
+The generator was shaped by Poentaro's schema. All are settled.
 
-33. An empty `DATA` is read two ways. The checker sees no values, as for
+33. (replaced by step 38) An empty `DATA` is read two ways. The checker sees no values, as for
     `Never`; the generator makes it opaque, a type the server chooses, as
     for Poentaro's `DATA Account WITH []`. Together they're unsound: a body
     holding an `Account` can `MATCH account WITH []` and so have any type,
@@ -365,14 +398,14 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
     - Fix, to approve: a declared opaque type, `OPAQUE DATA Account` (or the
       protocol's word, `INTRINSIC`). The checker treats it as abstract:
       values exist, but there are no constructors to `MATCH` on.
-34. `Instant` and `Duration` are mapped to Rust's time types by name
+34. (replaced by step 40) `Instant` and `Duration` are mapped to Rust's time types by name
     (`anyx-core-generate/src/model.rs`, `primitive`). Any type called
     `Duration` loses its constructors: the jobs config in `README.md`
     declares `DATA Duration WITH [(n: Natural) seconds, ...]`.
     - Fix: declare them `OPAQUE` in a library file that ships with anyx, and
       map a type by the file declaring it, not by its name. The prelude's
       `Boolean`, `Nothing`, `Never` and `Optional` likewise.
-35. Entry points are guessed by shape (`model.rs`, `split`): any bodied
+35. (replaced by step 38) Entry points are guessed by shape (`model.rs`, `split`): any bodied
     function whose first non-erased parameter is an indexed family, with
     indices naming earlier parameters, becomes client-callable, one method
     per constructor. A bodied helper of that shape would be exposed by
@@ -381,7 +414,7 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
       function without that shape is an error. Splitting stays, for how a
       marked function becomes methods and how a served one becomes server
       methods.
-36. The generated Rust erases what dispatch learns. `call_handle_...`
+36. (done in step 41) The generated Rust erases what dispatch learns. `call_handle_...`
     returns `Reply<Erased, Erased>` through `erase`, a JSON round trip that
     `expect`s, and narrows with `unreachable!("the checker proved ...")`.
     Sound only if the checker and generator are right; `rustc` doesn't check
@@ -390,7 +423,7 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
       constructor, from its body normalized with that constructor, so
       every type is concrete and `rustc` checks it. Checking a credential
       from the network stays at run time.
-37. Nothing generated names the endpoints for code that matches requests by
+37. (done) Nothing generated names the endpoints for code that matches requests by
     hand. Poentaro's e2e helpers (`web/e2e/appCalls.ts`) take an endpoint as
     `type AppMethod = string`, `'list files'`, and read arguments with
     `Object.values`, by the wire's key order; a renamed endpoint makes such
@@ -737,6 +770,10 @@ The generator was shaped by Poentaro's schema. These are open, worst first.
     - Both forms lower to the existing function and application terms.
       The kernel checks the resulting types and termination as usual.
 
+50. Build a parser generator framework in Anyx core that takes grammar
+    definitions and generates parsers. Use it to replace the current
+    Rust-based Anyx parser generator.
+
 ## anyx config, found porting Poentaro
 
 Porting Poentaro's scores, such as `choir/和聲緣.poentaro`, to
@@ -813,7 +850,8 @@ group.
     out (`electric piano one`). A percussion part's General MIDI key is
     `drum (acoustic snare)`. Poentaro's converter maps its numbers to
     these names.
-61. Update Poentaro PR #201 to this schema.
+61. Update Poentaro PR #201 to the current core. It serves the web app's
+    API, not scores, so it is protocol work, not config.
 
 ### The core
 
