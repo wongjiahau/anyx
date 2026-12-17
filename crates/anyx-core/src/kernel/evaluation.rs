@@ -53,23 +53,96 @@ pub(super) struct Definition {
     pub parameter_count: usize,
 }
 
+/// What checking records about pieces of syntax, by their ids. What is
+/// recorded between a `start` and its `stop` can be undone, at the cost of
+/// what was recorded in between, not of everything recorded.
+#[derive(Clone)]
+pub(super) struct Recorded<T>(std::cell::RefCell<Records<T>>);
+
+#[derive(Clone)]
+struct Records<T> {
+    values: HashMap<OverloadIdentifier, T>,
+    /// What each change since the first open `start` replaced, oldest first.
+    replaced: Vec<(OverloadIdentifier, Option<T>)>,
+    /// How many changes there were at each `start` not yet stopped.
+    starts: Vec<usize>,
+}
+
+impl<T> Default for Recorded<T> {
+    fn default() -> Self {
+        Recorded(std::cell::RefCell::new(Records {
+            values: HashMap::new(),
+            replaced: Vec::new(),
+            starts: Vec::new(),
+        }))
+    }
+}
+
+impl<T: Clone> Recorded<T> {
+    pub fn get(&self, id: &OverloadIdentifier) -> Option<T> {
+        self.read(id, T::clone)
+    }
+
+    /// What `part` takes of the value, without copying the rest.
+    pub fn read<U>(&self, id: &OverloadIdentifier, part: impl FnOnce(&T) -> U) -> Option<U> {
+        self.0.borrow().values.get(id).map(part)
+    }
+
+    pub fn contains(&self, id: &OverloadIdentifier) -> bool {
+        self.0.borrow().values.contains_key(id)
+    }
+
+    /// Records `value`, and gives what was recorded before.
+    pub fn insert(&self, id: OverloadIdentifier, value: T) -> Option<T> {
+        let mut records = self.0.borrow_mut();
+        let previous = records.values.insert(id, value);
+        if !records.starts.is_empty() {
+            records.replaced.push((id, previous.clone()));
+        }
+        previous
+    }
+
+    fn start(&self) {
+        let mut records = self.0.borrow_mut();
+        let changes = records.replaced.len();
+        records.starts.push(changes);
+    }
+
+    /// Ends the last `start`, undoing what was recorded since unless `keep`.
+    fn stop(&self, keep: bool) {
+        let mut records = self.0.borrow_mut();
+        let start = records.starts.pop().unwrap_or(0);
+        if !keep {
+            for (id, previous) in records.replaced.split_off(start).into_iter().rev() {
+                match previous {
+                    Some(previous) => records.values.insert(id, previous),
+                    None => records.values.remove(&id),
+                };
+            }
+        }
+        if records.starts.is_empty() {
+            records.replaced.clear();
+        }
+    }
+}
+
 /// Each function's definition, and the overload each checked call of an
 /// overloaded name picked.
 #[derive(Clone, Default)]
 pub(super) struct Definitions(
     pub HashMap<String, Definition>,
-    pub std::cell::RefCell<HashMap<OverloadIdentifier, Global>>,
+    pub Recorded<Global>,
     /// When set, each complete call of a `SERVER` function is bound once,
     /// as it is evaluated.
     pub std::cell::RefCell<Option<Effects>>,
     /// The value checking worked out for each implicit argument, in the
     /// scope of its call.
-    pub std::cell::RefCell<HashMap<OverloadIdentifier, Term>>,
+    pub Recorded<Term>,
     /// How each `{ }` value fills its record type's slots, by its id.
-    pub std::cell::RefCell<HashMap<OverloadIdentifier, RecordLayout>>,
+    pub Recorded<RecordLayout>,
     /// The slot each written pattern of a record pattern takes apart, by
     /// the pattern's id.
-    pub std::cell::RefCell<HashMap<OverloadIdentifier, RecordPatternLayout>>,
+    pub Recorded<RecordPatternLayout>,
 );
 
 /// How a checked `{ }` value fills its record type: where each slot's
@@ -125,20 +198,36 @@ impl Definitions {
     /// A rejected candidate must leave no choices or layouts for later
     /// attempts at checking the same syntax.
     pub(super) fn try_candidate<T, E>(&self, check: impl FnOnce() -> Result<T, E>) -> Result<T, E> {
-        let overloads = self.1.borrow().clone();
         let effects = self.2.borrow().clone();
-        let implicits = self.3.borrow().clone();
-        let records = self.4.borrow().clone();
-        let patterns = self.5.borrow().clone();
+        self.start_recording();
         let result = check();
+        self.stop_recording(result.is_ok());
         if result.is_err() {
-            *self.1.borrow_mut() = overloads;
             *self.2.borrow_mut() = effects;
-            *self.3.borrow_mut() = implicits;
-            *self.4.borrow_mut() = records;
-            *self.5.borrow_mut() = patterns;
         }
         result
+    }
+
+    /// What `work` gives, with nothing it records kept.
+    pub(super) fn without_recording<T>(&self, work: impl FnOnce() -> T) -> T {
+        self.start_recording();
+        let result = work();
+        self.stop_recording(false);
+        result
+    }
+
+    fn start_recording(&self) {
+        self.1.start();
+        self.3.start();
+        self.4.start();
+        self.5.start();
+    }
+
+    fn stop_recording(&self, keep: bool) {
+        self.1.stop(keep);
+        self.3.stop(keep);
+        self.4.stop(keep);
+        self.5.stop(keep);
     }
 
     pub fn evaluate(&self, term: &Term, environment: &[Value]) -> Result<Value, EvaluationError> {
@@ -195,12 +284,7 @@ impl Definitions {
                 self.evaluate_match(self.evaluate(subject, environment)?, cases, environment)?
             }
             Term::Overloaded { id, arguments, .. } => {
-                let chosen = self
-                    .1
-                    .borrow()
-                    .get(id)
-                    .cloned()
-                    .ok_or(EvaluationError::UnresolvedOverload)?;
+                let chosen = self.1.get(id).ok_or(EvaluationError::UnresolvedOverload)?;
                 let mut function = self.evaluate(&Term::Global(chosen), environment)?;
                 for argument in arguments {
                     function = self.apply(function, self.evaluate(argument, environment)?)?;
@@ -224,9 +308,7 @@ impl Definitions {
             Term::Record { id, entries } => {
                 let layout = self
                     .4
-                    .borrow()
-                    .get(id)
-                    .map(|layout| layout.slots.clone())
+                    .read(id, |layout| layout.slots.clone())
                     .ok_or(EvaluationError::UnresolvedOverload)?;
                 let mut values = Vec::new();
                 for slot in layout {
@@ -247,12 +329,7 @@ impl Definitions {
                     .collect::<Result<_, _>>()?,
             ),
             Term::Implicit { id } => {
-                let solved = self
-                    .3
-                    .borrow()
-                    .get(id)
-                    .cloned()
-                    .ok_or(EvaluationError::UnresolvedOverload)?;
+                let solved = self.3.get(id).ok_or(EvaluationError::UnresolvedOverload)?;
                 self.evaluate(&solved, environment)?
             }
         })
@@ -562,8 +639,7 @@ impl Definitions {
             },
             Pattern::Record { id, entries, .. } => match subject {
                 Value::Record(values) => {
-                    let Some(slots) = self.5.borrow().get(id).map(|layout| layout.taken.clone())
-                    else {
+                    let Some(slots) = self.5.read(id, |layout| layout.taken.clone()) else {
                         return PatternMatch::Blocked;
                     };
                     let Some(arguments) = slots

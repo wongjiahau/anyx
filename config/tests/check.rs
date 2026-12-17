@@ -374,3 +374,19 @@ fn an_entry_changes_its_section_for_one_time_through() {
         ["score.anyx:1:1: \"beats per minute\" must not be zero"]
     );
 }
+
+/// An editor reads a file again after each change, so what the checker
+/// records about one reading isn't kept for the next.
+#[test]
+fn reading_again_is_no_slower() {
+    let schema = poentaro();
+    let time = |times: usize| {
+        let start = std::time::Instant::now();
+        (0..times).for_each(|_| assert!(schema.check(DEMO).is_empty()));
+        start.elapsed()
+    };
+    let first = time(10);
+    time(60);
+    let later = time(10);
+    assert!(later < first * 3, "{first:?}, then {later:?}");
+}

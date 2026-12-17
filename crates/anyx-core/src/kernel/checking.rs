@@ -670,12 +670,19 @@ impl TypeChecker {
             .read_back(&self.scope().synthesize_value(term)?, 0)?)
     }
 
+    /// What `work` gives, such as checking one config file. What checking
+    /// records about that file, as its records' layouts, is then dropped, so
+    /// `work` must ask for all it needs of it.
+    pub fn for_one_value<T>(&self, work: impl FnOnce() -> T) -> T {
+        self.definitions.without_recording(work)
+    }
+
     /// How a checked `{ }` value fills its record type.
     pub fn record_layout(
         &self,
         id: crate::lowering::OverloadIdentifier,
     ) -> Option<super::RecordLayout> {
-        self.definitions.4.borrow().get(&id).cloned()
+        self.definitions.4.get(&id)
     }
 
     /// Which slots a checked record pattern takes apart.
@@ -683,16 +690,12 @@ impl TypeChecker {
         &self,
         id: crate::lowering::OverloadIdentifier,
     ) -> Option<super::RecordPatternLayout> {
-        self.definitions.5.borrow().get(&id).cloned()
+        self.definitions.5.get(&id)
     }
 
     /// The function a checked call of an overloaded name picked.
     pub fn overload_choice(&self, id: crate::lowering::OverloadIdentifier) -> Option<String> {
-        self.definitions
-            .1
-            .borrow()
-            .get(&id)
-            .map(|global| global.name.clone())
+        self.definitions.1.get(&id).map(|global| global.name)
     }
 
     /// Normalize a closed, checked term using the checked document's definitions.
@@ -1043,7 +1046,7 @@ impl Scope<'_> {
         expected: Option<&Value>,
     ) -> Result<Term, CheckingError> {
         let chosen = self.resolve_overload(name, candidates, arguments, expected)?;
-        let previous = self.definitions.1.borrow_mut().insert(id, chosen.clone());
+        let previous = self.definitions.1.insert(id, chosen.clone());
         if previous.is_some_and(|previous| previous != chosen) {
             return Err(CheckingError::OverloadPickedTwice(name.to_owned()));
         }
@@ -1093,7 +1096,7 @@ impl Scope<'_> {
         // declared type holds. So it isn't checked again: it may be stuck,
         // as a `MATCH` on a parameter, which can't be checked on its own.
         if let Term::Implicit { id } = term {
-            return match self.definitions.3.borrow().contains_key(id) {
+            return match self.definitions.3.contains(id) {
                 true => Ok(()),
                 false => Err(CheckingError::ImplicitNotFound),
             };
@@ -1241,7 +1244,7 @@ impl Scope<'_> {
                     )
                 })
                 .ok_or(CheckingError::ImplicitNotFound)?;
-            self.definitions.3.borrow_mut().insert(*id, value);
+            self.definitions.3.insert(*id, value);
         }
         Ok(())
     }
@@ -1381,9 +1384,7 @@ impl Scope<'_> {
                 let solved = self
                     .definitions
                     .3
-                    .borrow()
                     .get(id)
-                    .cloned()
                     .ok_or(CheckingError::ImplicitNotFound)?;
                 self.synthesize_value(&solved)
             }

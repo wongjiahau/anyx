@@ -36,7 +36,7 @@ Score : Type = ⁽RECORD {
 
 ## ── metadata ─────────────────────────────────────────────────────────────
 
-## An empty text, `""`, leaves the title, subtitle or author unset.
+## A title, subtitle or author left out is unset; `""` is an empty one.
 Metadata : Type = ⁽RECORD {
     title (Text = ""),
     subtitle (Text = ""),
@@ -169,7 +169,8 @@ DATA Part kind WITH [
 DATA Percentage WITH [unset, (level : Natural) percent],
 
 ## A part's options, as in `{ sound (violin), volume (80 percent) }`. An
-## option left out, `""` or `unset`, is Poentaro's.
+## option left out, `""` or `unset`, is Poentaro's, or, on a `follow`
+## part, its target's: so `octave 0` is not the same as no octave.
 Part options : Type = ⁽RECORD {
     instrument (Text = ""),
     range from (lowest : Text = "") to (highest : Text = ""),

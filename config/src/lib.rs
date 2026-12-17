@@ -119,6 +119,14 @@ impl Schema {
     /// `anyx-core-generate SCHEMA --rust-config` generates declares it: each
     /// field and each list's item is [`Written`], so it says where it is.
     pub fn read<T: serde::de::DeserializeOwned>(&self, source: &str) -> Result<T, Vec<Problem>> {
+        let checker = &self.checked.checker;
+        checker.for_one_value(|| self.read_checked(source))
+    }
+
+    fn read_checked<T: serde::de::DeserializeOwned>(
+        &self,
+        source: &str,
+    ) -> Result<T, Vec<Problem>> {
         let whole = |message: String| vec![Problem::new(Span::new(0, source.len()), message)];
         let checked = self.checked_value(source)?;
         let generated = self.generated().map_err(whole)?;
@@ -169,7 +177,8 @@ impl Schema {
     /// `source` as a checked value of the `ROOT` type, normalized, so with
     /// every default filled in.
     pub fn value(&self, source: &str) -> Result<Term, Vec<Problem>> {
-        self.checked_value(source).map(|checked| checked.normal)
+        let checker = &self.checked.checker;
+        checker.for_one_value(|| self.checked_value(source).map(|checked| checked.normal))
     }
 
     fn checked_value(&self, source: &str) -> Result<CheckedValue, Vec<Problem>> {

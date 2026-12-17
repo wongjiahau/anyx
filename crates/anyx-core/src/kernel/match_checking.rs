@@ -151,7 +151,7 @@ impl Scope<'_> {
                 let record_type = self
                     .definitions
                     .read_back(&value_type, self.refinements.len())?;
-                self.definitions.5.borrow_mut().insert(
+                self.definitions.5.insert(
                     *id,
                     super::super::RecordPatternLayout {
                         taken: taken.clone(),
@@ -188,7 +188,7 @@ impl Scope<'_> {
             .find(|constructor| candidates.contains(&constructor.name))
             .ok_or_else(|| CheckingError::WrongPatternConstructor(name.clone()))?;
         if let Some(id) = id {
-            self.definitions.1.borrow_mut().insert(
+            self.definitions.1.insert(
                 *id,
                 super::super::Global {
                     name: constructor.name.clone(),
@@ -430,7 +430,7 @@ impl Scope<'_> {
     ) -> Vec<&'pattern Pattern> {
         let mut arguments = vec![&Pattern::Binding; count];
         if let Pattern::Record { id, entries, .. } = pattern
-            && let Some(layout) = self.definitions.5.borrow().get(id)
+            && let Some(layout) = self.definitions.5.get(id)
         {
             for (pattern, slot) in Pattern::record_patterns(entries).zip(&layout.taken) {
                 arguments[*slot] = pattern;

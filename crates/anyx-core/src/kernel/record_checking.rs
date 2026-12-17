@@ -223,7 +223,7 @@ impl Scope<'_> {
             },
             depth,
         )?;
-        self.definitions.4.borrow_mut().insert(
+        self.definitions.4.insert(
             id,
             RecordLayout {
                 slots: layout,
@@ -270,7 +270,7 @@ impl Scope<'_> {
             environment: (0..depth).map(super::fresh_local).collect(),
             fields,
         };
-        self.definitions.4.borrow_mut().insert(
+        self.definitions.4.insert(
             id,
             RecordLayout {
                 slots: layout,
