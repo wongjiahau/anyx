@@ -1645,12 +1645,11 @@ impl<'source> Resolver<'source> {
                     ),
                 });
             }
-            if let parser::Field::Named(head) = field {
-                if slots.len() > 1
-                    && let Some(span) = slot_without_binder(head)
-                {
-                    return Err(binder_needed(span));
-                }
+            if let parser::Field::Named(head) = field
+                && slots.len() > 1
+                && let Some(span) = slot_without_binder(head)
+            {
+                return Err(binder_needed(span));
             }
             // Every slot has a default, or none does: a value writes the
             // whole field or leaves it out. A default sees the fields

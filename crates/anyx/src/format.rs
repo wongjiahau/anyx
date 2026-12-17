@@ -1161,9 +1161,10 @@ fn print(doc: &Doc) -> String {
                 let alone = segment.is_some_and(|segment| level + INDENT + segment <= WIDTH);
                 let mode = if *force {
                     Mode::Break
-                } else if mode == Mode::Flat || fits(doc, width, &stack, false) {
-                    Mode::Flat
-                } else if !alone && fits(doc, width, &stack, true) {
+                } else if mode == Mode::Flat
+                    || fits(doc, width, &stack, false)
+                    || (!alone && fits(doc, width, &stack, true))
+                {
                     Mode::Flat
                 } else {
                     Mode::Break

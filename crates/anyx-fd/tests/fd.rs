@@ -250,7 +250,7 @@ fn the_shell_brings_in_the_program_and_calls_it() {
     assert_eq!(
         execution.output,
         format!(
-            "answered [{:?}],\nanswered (true),\n",
+            "answered [{:?}],\nanswered ⁽true,\n",
             format!("{root}/src/lib.rs")
         )
     );
@@ -266,11 +266,11 @@ fn the_shell_brings_in_the_program_and_calls_it() {
         problem.message
     );
     // The program's failures come back as values.
-    let execution = shell.execute("find \"(\"").unwrap();
+    let execution = shell.execute("find { matching \"(\" }").unwrap();
     assert_eq!(execution.error, None);
     assert_eq!(
         execution.output,
-        "failed (invalid pattern \"unclosed group\")\n"
+        "failed ⁽invalid pattern \"unclosed group\"\n"
     );
 }
 

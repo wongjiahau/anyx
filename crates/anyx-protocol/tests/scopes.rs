@@ -318,7 +318,7 @@ fn overloads_across_files_use_plain_annotations_and_json_names() {
     );
     assert_eq!(
         anyx_protocol::encode_request(&schema, &file).unwrap(),
-        "open (File Id \"abc\")\n"
+        "open ⁽File Id \"abc\"\n"
     );
     assert!(anyx_protocol::decode_request(&schema, "open (\"abc\" AS files/File Id)").is_err());
     #[cfg(feature = "json")]
@@ -329,7 +329,7 @@ fn overloads_across_files_use_plain_annotations_and_json_names() {
             r#"[{"FileId": "abc"}]"#
         )
         .unwrap(),
-        "open (File Id \"abc\")\n"
+        "open ⁽File Id \"abc\"\n"
     );
 }
 

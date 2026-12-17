@@ -183,7 +183,7 @@ METHOD sum (numbers ⁽page of (Integer)) RETURNS (sum ⁽Integer) ERRORS [| |],
         )],
     };
     let request = encode_request(&schema, std::slice::from_ref(&call)).unwrap();
-    assert_eq!(request, "sum ({ items [1, 2] } AS page of (Integer))\n");
+    assert_eq!(request, "sum ({ items [1, 2] } AS page of ⁽Integer)\n");
     assert_eq!(decode_request(&schema, &request).unwrap(), vec![call]);
     assert_eq!(
         decode_request(&schema, "sum { items [\"1\"] }")
@@ -219,7 +219,7 @@ fn a_value_of_a_generic_type_is_the_type_with_its_arguments_in_json() {
     let schema = super_schema();
     assert_eq!(
         encode_request_json(&schema, "sum _", r#"[{"items": [1, 2]}]"#).unwrap(),
-        "sum ({ items [1, 2] } AS page of (Integer))\n"
+        "sum ({ items [1, 2] } AS page of ⁽Integer)\n"
     );
     assert_eq!(
         encode_request_json(&schema, "sum _", r#"[{"items": ["1"]}]"#).unwrap_err(),
@@ -610,15 +610,15 @@ fn a_generic_declaration_is_formatted_with_its_slots_in_place() {
         "{formatted}"
     );
     assert!(
-        formatted.contains("TYPE ALIAS (Value ⁽TYPE) or (Problem ⁽TYPE) [| `done (value ⁽Value), `failed (problem ⁽Problem) |],"),
+        formatted.contains("TYPE ALIAS (Value ⁽TYPE) or (Problem ⁽TYPE) [| `done ⁽value ⁽Value, `failed ⁽problem ⁽Problem |],"),
         "{formatted}"
     );
     assert!(
-        formatted.contains("METHOD list orders RETURNS (orders ⁽page of (Order)) ERRORS [| |],"),
+        formatted.contains("METHOD list orders RETURNS (orders ⁽page of ⁽Order) ERRORS [| |],"),
         "{formatted}"
     );
     assert!(
-        formatted.contains("RETURNS (outcomes ⁽page of ((Text) or (Decline)))\n    ERRORS [| |],"),
+        formatted.contains("RETURNS (outcomes ⁽page of ⁽Text₎ or ⁽Decline) ERRORS [| |],"),
         "{formatted}"
     );
     // Formatting changes nothing a schema means.

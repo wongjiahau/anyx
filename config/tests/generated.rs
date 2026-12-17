@@ -2,7 +2,8 @@
 //! Poentaro's schema reads a score as typed values, checked by the schema,
 //! constraints and all.
 
-#[allow(dead_code)]
+// Its names and sizes are the schema's.
+#[allow(dead_code, clippy::enum_variant_names, clippy::large_enum_variant)]
 mod poentaro {
     include!("generated/poentaro.rs");
 }

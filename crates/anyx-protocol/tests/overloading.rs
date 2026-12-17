@@ -210,7 +210,7 @@ fn a_request_states_the_types_it_depends_on() {
         request,
         "tag ([] AS ⁽LIST Text),
 tag ids [1],
-open (File Id \"a\"),
+open ⁽File Id \"a\",
 scale 3.0,
 paint (`dark),
 feel (`calm),
@@ -279,7 +279,7 @@ fn json_names_an_overload_with_its_parameters_types() {
     );
     assert_eq!(
         encode_request_json(&schema, "open (File Id)", r#"[{"FileId": "a"}]"#).unwrap(),
-        "open (File Id \"a\")\n"
+        "open ⁽File Id \"a\"\n"
     );
     assert_eq!(
         encode_request_json(&schema, "scale _", "[3]").unwrap_err(),
@@ -288,11 +288,11 @@ fn json_names_an_overload_with_its_parameters_types() {
     // A method with no overloads goes by its full name, or its typed one.
     assert_eq!(
         encode_request_json(&schema, "read _", r#"[{"FileId": "a"}]"#).unwrap(),
-        "read (File Id \"a\")\n"
+        "read ⁽File Id \"a\"\n"
     );
     assert_eq!(
         encode_request_json(&schema, "read (File Id)", r#"[{"FileId": "a"}]"#).unwrap(),
-        "read (File Id \"a\")\n"
+        "read ⁽File Id \"a\"\n"
     );
     assert_eq!(
         decode_request_json(

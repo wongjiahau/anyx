@@ -154,7 +154,7 @@ fn grouped<'document>(
     Ok(groups)
 }
 
-fn collect_references<'term>(term: &'term Term, choice: Choice, references: &mut HashSet<String>) {
+fn collect_references(term: &Term, choice: Choice, references: &mut HashSet<String>) {
     if let Term::Global(Global {
         name,
         kind: GlobalKind::Function,
