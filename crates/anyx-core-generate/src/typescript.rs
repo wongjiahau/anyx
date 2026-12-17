@@ -174,6 +174,8 @@ fn declare_descriptors(schema: &Schema, out: &mut String) {
 fn declare_client(schema: &Schema, out: &mut String) -> Result<(), Error> {
     let mut methods = String::new();
     let mut parameter_names = String::new();
+    // The types an entry point is split on, each to name its kinds.
+    let mut split_datas: Vec<&str> = Vec::new();
     for function in schema.entries() {
         if let Some(operation) = &function.operation {
             let name = camel_case(&function.name);
@@ -210,6 +212,10 @@ fn declare_client(schema: &Schema, out: &mut String) -> Result<(), Error> {
         }
         let split = function.split.as_ref().expect("entries are split");
         for case in &split.cases {
+            let data = schema.constructor(&case.constructor).data.as_str();
+            if !split_datas.contains(&data) {
+                split_datas.push(data);
+            }
             let mut parameters: Vec<(String, Ty)> = Vec::new();
             let mut arguments = Vec::new();
             let fresh = |name: &str, parameters: &mut Vec<(String, Ty)>, field_ty: &Ty| {
@@ -300,6 +306,31 @@ fn declare_client(schema: &Schema, out: &mut String) -> Result<(), Error> {
                 ty(&case.result)
             );
         }
+    }
+    // `type EndpointKind = "list files" | ...`, for code that matches calls
+    // by hand, as a test's mock server does, so a renamed one fails to build.
+    for data in split_datas {
+        let name = format!("{}Kind", type_name(data));
+        let data = schema.data(data);
+        if data.record
+            || schema
+                .datas
+                .iter()
+                .any(|other| type_name(&other.name) == name)
+        {
+            continue;
+        }
+        let kinds: Vec<String> = data
+            .constructors
+            .iter()
+            .map(|constructor| quoted(&constructor.kind()))
+            .collect();
+        let _ = writeln!(
+            out,
+            "/** The kind of each `{}`. */\nexport type {name} = {};\n",
+            data.name,
+            kinds.join(" | ")
+        );
     }
     let _ = write!(
         out,

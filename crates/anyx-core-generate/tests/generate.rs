@@ -67,6 +67,18 @@ fn a_client_method_takes_the_credential_its_endpoint_fits() {
 }
 
 #[test]
+fn a_client_names_the_kinds_of_its_endpoints() {
+    let schema = anyx_core_generate::load(SCHEMA, "endpoints.anyx").unwrap();
+    let typescript = anyx_core_generate::typescript(&schema).unwrap();
+    let kinds = typescript
+        .lines()
+        .find(|line| line.starts_with("export type EndpointKind = "))
+        .unwrap();
+    assert!(kinds.contains("\"list files\" | "), "{kinds}");
+    assert!(kinds.contains("\"sign in password\""), "{kinds}");
+}
+
+#[test]
 fn a_record_is_sent_as_its_fields_alone() {
     let schema = anyx_core_generate::load(SCHEMA, "endpoints.anyx").unwrap();
     let rust = anyx_core_generate::rust(&schema).unwrap();
