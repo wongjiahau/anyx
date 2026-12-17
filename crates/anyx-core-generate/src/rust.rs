@@ -10,10 +10,12 @@ use anyx_core::lowering::{self, BindingIdentifier, GlobalKind};
 use std::collections::HashMap;
 use std::fmt::Write;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 enum Context {
     /// Inside a type declaration: an opaque type is a generic parameter.
     Definition,
+    /// Inside a config's type declaration: each part says where it is written.
+    Config,
     /// In the `Server` trait: an opaque type is an associated type.
     Trait,
     /// In generated functions, generic over `S: Server`.
@@ -87,6 +89,7 @@ pub fn rust_config(
     reach(schema, &root, &mut reached);
     let mut out = String::new();
     out.push_str(PRELUDE);
+    out.push_str(CONFIG_PRELUDE);
     for data in &schema.datas {
         if reached.contains(&data.name.as_str())
             && !crate::model::is_prelude(&data.name)
@@ -95,7 +98,7 @@ pub fn rust_config(
             declare_type(schema, &mut out, data, true)?;
         }
     }
-    let root = ty(schema, &root, Context::Definition);
+    let root = ty(schema, &root, Context::Config);
     out.push_str(
         "/// The schema's files, each its path and text.\nconst FILES: &[(&str, &str)] = &[\n",
     );
@@ -122,8 +125,8 @@ pub fn rust_config(
 }}
 
 /// `source`, a config file, as a `{root}`: checked against the schema, its
-/// constraints included, with every default filled in. Each problem
-/// renders as `path:line:column: message`.
+/// constraints included, with every default filled in, and each part saying
+/// where it is written. Each problem renders as `path:line:column: message`.
 pub fn read(source: &str) -> Result<{root}, Vec<anyx_config::Problem>> {{
     SCHEMA.with(|schema| schema.read(source))
 }}
@@ -169,7 +172,7 @@ pub mod wire {
     use serde::{Deserialize, Deserializer, Serializer};
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-    fn millis(instant: &SystemTime) -> i64 {
+    pub fn millis(instant: &SystemTime) -> i64 {
         match instant.duration_since(UNIX_EPOCH) {
             Ok(after) => after.as_millis() as i64,
             Err(before) => -(before.duration().as_millis() as i64),
@@ -220,6 +223,49 @@ pub mod wire {
 
 "#;
 
+/// What a config's module needs besides the types.
+const CONFIG_PRELUDE: &str = r#"use anyx_config::Written;
+
+/// The `wire` modules for a time that says where it is written.
+mod written_wire {
+    use super::wire::{from_millis, millis};
+    use anyx_config::Written;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::time::{Duration, SystemTime};
+
+    pub mod instant {
+        use super::*;
+        pub fn serialize<S: Serializer>(instant: &Written<SystemTime>, serializer: S) -> Result<S::Ok, S::Error> {
+            instant.as_ref().map(millis).serialize(serializer)
+        }
+        pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Written<SystemTime>, D::Error> {
+            Ok(Written::<i64>::deserialize(deserializer)?.map(from_millis))
+        }
+    }
+
+    pub mod optional_instant {
+        use super::*;
+        pub fn serialize<S: Serializer>(instant: &Written<Option<SystemTime>>, serializer: S) -> Result<S::Ok, S::Error> {
+            instant.as_ref().map(|instant| instant.as_ref().map(millis)).serialize(serializer)
+        }
+        pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Written<Option<SystemTime>>, D::Error> {
+            Ok(Written::<Option<i64>>::deserialize(deserializer)?.map(|instant| instant.map(from_millis)))
+        }
+    }
+
+    pub mod duration {
+        use super::*;
+        pub fn serialize<S: Serializer>(duration: &Written<Duration>, serializer: S) -> Result<S::Ok, S::Error> {
+            duration.as_ref().map(|duration| duration.as_millis() as u64).serialize(serializer)
+        }
+        pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Written<Duration>, D::Error> {
+            Ok(Written::<u64>::deserialize(deserializer)?.map(Duration::from_millis))
+        }
+    }
+}
+
+"#;
+
 /// What a server's module needs besides the types.
 const SERVER_PRELUDE: &str = r#"use serde::de::DeserializeOwned;
 
@@ -245,6 +291,9 @@ fn ty(schema: &Schema, ty: &Ty, context: Context) -> String {
             Primitive::Nothing => "()".into(),
             Primitive::Never => "Never".into(),
         },
+        Ty::List(item) if context == Context::Config => {
+            format!("Vec<Written<{}>>", self::ty(schema, item, context))
+        }
         Ty::List(item) => format!("Vec<{}>", self::ty(schema, item, context)),
         Ty::Optional(item) => format!("Option<{}>", self::ty(schema, item, context)),
         Ty::Data { name, arguments } => {
@@ -272,7 +321,7 @@ fn ty(schema: &Schema, ty: &Ty, context: Context) -> String {
 
 fn opaque_ty(name: &str, context: Context) -> String {
     match context {
-        Context::Definition => pascal_case(name),
+        Context::Definition | Context::Config => pascal_case(name),
         Context::Trait => format!("Self::{}", pascal_case(name)),
         Context::Compiled => format!("S::{}", pascal_case(name)),
     }
@@ -324,21 +373,32 @@ fn declare_type(
         if serializable {
             let _ = write!(out, "    #[serde(rename = {}", quoted(&field_name(field)));
             if let Some(module) = wire(field_ty) {
-                let _ = write!(out, ", with = {}", quoted(module));
+                let module = if config {
+                    format!("written_{module}")
+                } else {
+                    module.to_owned()
+                };
+                let _ = write!(out, ", with = {}", quoted(&module));
             }
             out.push_str(")]\n");
         }
-        let spelled = ty(schema, field_ty, Context::Definition);
+        let context = if config {
+            Context::Config
+        } else {
+            Context::Definition
+        };
+        let mut spelled = ty(schema, field_ty, context);
+        if recursive(&data.name, field_ty) {
+            spelled = format!("Box<{spelled}>");
+        }
+        if config {
+            spelled = format!("Written<{spelled}>");
+        }
         let _ = writeln!(
             out,
-            "    {}{}: {},",
+            "    {}{}: {spelled},",
             if public { "pub " } else { "" },
             snake_case(field),
-            if recursive(&data.name, field_ty) {
-                format!("Box<{spelled}>")
-            } else {
-                spelled
-            }
         );
     };
     match schema.doc(&data.name) {

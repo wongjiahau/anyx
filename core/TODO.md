@@ -11,14 +11,17 @@ The core aims at anyx config before anything else. It is finished when
 Poentaro reads its real scores through an anyx schema, with errors good
 enough to prefer it over the current grammar.
 
-79. Make PR #99 pass its checks: the Clippy error in
+79. (done) Make PR #99 pass its checks: the Clippy error in
     `crates/anyx/src/format.rs`, and the tests that expect `(x)` where the
     formatter now writes `⁽x`. Review each difference before updating it.
 80. Try it in Poentaro on two or three real scores: read them through the
     generated module beside the current grammar, and compare the results.
     It decides whether steps 81 and 82 are needed.
-81. Source positions in the values `read` returns. They go through JSON, so
-    a typed score doesn't say where its parts or its notes were written.
+81. (done) Source positions in the values `read` returns. Each field and
+    each list's item is `anyx_config::Written<T>`: the value, which it
+    reads as, and its `place`, `None` for a default. Poentaro needs it: its
+    score reader takes the notes' offset in the file, so a click on a note
+    finds its text. A text's place also says what is inside its quotes.
 82. Measure checking a real score in WebAssembly, where the editor may
     check on every edit.
 83. A converter from today's `.poentaro` files to the config form, and a

@@ -13,10 +13,15 @@
 //! assert_eq!(schema.check("listens on -1").len(), 1);
 //! ```
 
+mod written;
+
+pub use written::{Place, Written};
+
 use std::cell::OnceCell;
+use std::collections::HashMap;
 use std::fmt::Display;
 
-use anyx::Span;
+use anyx::{NodeKind, Span};
 use anyx_core::{
     files::{self, Checked, Files},
     kernel::{CheckingError, StatedProblem, Term, TypeChecker},
@@ -111,44 +116,67 @@ impl Schema {
     }
 
     /// `source` as a value of the `ROOT` type in Rust, as the module
-    /// `anyx-core-generate SCHEMA --rust-config` generates declares it.
+    /// `anyx-core-generate SCHEMA --rust-config` generates declares it: each
+    /// field and each list's item is [`Written`], so it says where it is.
     pub fn read<T: serde::de::DeserializeOwned>(&self, source: &str) -> Result<T, Vec<Problem>> {
-        let json = self.json(source)?;
+        let whole = |message: String| vec![Problem::new(Span::new(0, source.len()), message)];
+        let checked = self.checked_value(source)?;
+        let generated = self.generated().map_err(whole)?;
+        let contents = text_contents(source);
+        let json = generated
+            .json_with_places(
+                &checked.normal,
+                &checked.written,
+                generated.root.as_ref(),
+                &self.checked.checker,
+                &|span| {
+                    let content = contents.get(&span).copied().unwrap_or(span);
+                    serde_json::json!(Place {
+                        whole: span,
+                        content
+                    })
+                },
+            )
+            .map_err(whole)?;
         serde_json::from_value(json).map_err(|error| {
-            vec![Problem::new(
-                Span::new(0, source.len()),
-                format!(
-                    "the file fits the schema, but not the Rust types: generate them again ({error})"
-                ),
-            )]
+            whole(format!(
+                "the file fits the schema, but not the Rust types: generate them again ({error})"
+            ))
         })
     }
 
-    /// `source` as the JSON the generated Rust types read: a constructor is
-    /// an object with its name under `kind`, a record its fields alone, and
-    /// a field that is only checked, such as a constraint, is left out.
+    /// `source` as plain JSON: a constructor is an object with its name under
+    /// `kind`, a record its fields alone, and a field that is only checked,
+    /// such as a constraint, is left out.
     pub fn json(&self, source: &str) -> Result<serde_json::Value, Vec<Problem>> {
         let value = self.value(source)?;
         let whole = |message: String| vec![Problem::new(Span::new(0, source.len()), message)];
-        let generated = self
-            .generated
-            .get_or_init(|| {
-                anyx_core_generate::from_files(&self.files).map_err(|error| error.message)
-            })
-            .as_ref()
-            .map_err(|message| whole(message.clone()))?;
+        let generated = self.generated().map_err(whole)?;
         generated
             .json(&value, generated.root.as_ref())
             .map_err(whole)
     }
 
+    fn generated(&self) -> Result<&anyx_core_generate::Schema, String> {
+        self.generated
+            .get_or_init(|| {
+                anyx_core_generate::from_files(&self.files).map_err(|error| error.message)
+            })
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+
     /// `source` as a checked value of the `ROOT` type, normalized, so with
     /// every default filled in.
     pub fn value(&self, source: &str) -> Result<Term, Vec<Problem>> {
+        self.checked_value(source).map(|checked| checked.normal)
+    }
+
+    fn checked_value(&self, source: &str) -> Result<CheckedValue, Vec<Problem>> {
         let parsed = parser::support::parse(source, |nodes| {
             // A record's entries, one after another, are the record, as
             // `title "Demo", parts [ … ]` is `{ title "Demo", parts [ … ] }`.
-            let braced = matches!(nodes, [node] if matches!(node.kind, anyx::NodeKind::Braces(_)));
+            let braced = matches!(nodes, [node] if matches!(node.kind, NodeKind::Braces(_)));
             let mut items = parser::support::document(nodes);
             if self.record_root && !braced {
                 let entries = items.zero_or_more(parser::decode_entry);
@@ -200,10 +228,44 @@ impl Schema {
                 "a config file holds values only, constructors and literals, so it can't use {what}"
             )));
         }
-        checker
+        let normal = checker
             .normalize(&term)
-            .map_err(|error| one(error.to_string()))
+            .map_err(|error| one(error.to_string()))?;
+        Ok(CheckedValue {
+            written: term,
+            normal,
+        })
     }
+}
+
+/// A config file's value, checked.
+struct CheckedValue {
+    /// As written, each part [`Term::Located`].
+    written: Term,
+    /// Normalized, so with every default filled in.
+    normal: Term,
+}
+
+/// What is inside the quotes of each text `source` writes, by where the
+/// whole text is.
+fn text_contents(source: &str) -> HashMap<Span, Span> {
+    fn collect(nodes: &[anyx::Node], contents: &mut HashMap<Span, Span>) {
+        for node in nodes {
+            match &node.kind {
+                NodeKind::String(literal) => {
+                    contents.insert(node.span, literal.content);
+                }
+                NodeKind::Call(call) => collect(&call.arguments, contents),
+                NodeKind::Parens(nodes) | NodeKind::Brackets(nodes) | NodeKind::Braces(nodes) => {
+                    collect(nodes, contents);
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut contents = HashMap::new();
+    collect(&anyx::parse(source).syntax.nodes(), &mut contents);
+    contents
 }
 
 /// Where `value` writes a literal `problem` names, when that is one place:

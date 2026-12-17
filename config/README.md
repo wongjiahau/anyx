@@ -144,13 +144,13 @@ let score: Score = poentaro::read(&source)?; // Err(Vec<anyx_config::Problem>)
 `read` embeds the schema and checks the file with the anyx core, as
 `anyx-config` does, so a constraint only a dependent type states still
 holds, and the problems are the same. Then it turns the checked value into
-the generated types. A field that is only checked, such as `checked`
+the generated types, in which each field and each list's item is a
+`Written<T>`: it reads as the value, and its `place` says where the file
+writes it, or is `None` for a default. A field that is only checked, such as `checked`
 above, is left out of them, and so are the schema's functions: the checker
 runs them. The crate using the module depends on `anyx-config`, `serde`
 and `serde_json`. `config/tests/generated/poentaro.rs` is Poentaro's.
 
 ## Not yet
 
-- Where in a file a constraint's problem is: it is reported at the whole
-  value. A type error is reported where the value is written.
 - Optional fields with no default: `title` defaults to `""`.

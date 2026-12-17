@@ -9,7 +9,7 @@ pub mod wire {
     use serde::{Deserialize, Deserializer, Serializer};
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-    fn millis(instant: &SystemTime) -> i64 {
+    pub fn millis(instant: &SystemTime) -> i64 {
         match instant.duration_since(UNIX_EPOCH) {
             Ok(after) => after.as_millis() as i64,
             Err(before) => -(before.duration().as_millis() as i64),
@@ -58,58 +58,98 @@ pub mod wire {
     }
 }
 
+use anyx_config::Written;
+
+/// The `wire` modules for a time that says where it is written.
+mod written_wire {
+    use super::wire::{from_millis, millis};
+    use anyx_config::Written;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::time::{Duration, SystemTime};
+
+    pub mod instant {
+        use super::*;
+        pub fn serialize<S: Serializer>(instant: &Written<SystemTime>, serializer: S) -> Result<S::Ok, S::Error> {
+            instant.as_ref().map(millis).serialize(serializer)
+        }
+        pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Written<SystemTime>, D::Error> {
+            Ok(Written::<i64>::deserialize(deserializer)?.map(from_millis))
+        }
+    }
+
+    pub mod optional_instant {
+        use super::*;
+        pub fn serialize<S: Serializer>(instant: &Written<Option<SystemTime>>, serializer: S) -> Result<S::Ok, S::Error> {
+            instant.as_ref().map(|instant| instant.as_ref().map(millis)).serialize(serializer)
+        }
+        pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Written<Option<SystemTime>>, D::Error> {
+            Ok(Written::<Option<i64>>::deserialize(deserializer)?.map(|instant| instant.map(from_millis)))
+        }
+    }
+
+    pub mod duration {
+        use super::*;
+        pub fn serialize<S: Serializer>(duration: &Written<Duration>, serializer: S) -> Result<S::Ok, S::Error> {
+            duration.as_ref().map(|duration| duration.as_millis() as u64).serialize(serializer)
+        }
+        pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Written<Duration>, D::Error> {
+            Ok(Written::<u64>::deserialize(deserializer)?.map(Duration::from_millis))
+        }
+    }
+}
+
 /// `Score`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Score {
     #[serde(rename = "metadata")]
-    pub metadata: Metadata,
+    pub metadata: Written<Metadata>,
     #[serde(rename = "parts")]
-    pub parts: Vec<Part>,
+    pub parts: Written<Vec<Written<Part>>>,
     #[serde(rename = "sequence")]
-    pub sequence: Vec<SequenceEntry>,
+    pub sequence: Written<Vec<Written<SequenceEntry>>>,
     #[serde(rename = "presets")]
-    pub presets: Vec<Preset>,
+    pub presets: Written<Vec<Written<Preset>>>,
     #[serde(rename = "score")]
-    pub score: String,
+    pub score: Written<String>,
     #[serde(rename = "unconverted")]
-    pub unconverted: Vec<String>,
+    pub unconverted: Written<Vec<Written<String>>>,
 }
 
 /// `Metadata`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Metadata {
     #[serde(rename = "title")]
-    pub title: String,
+    pub title: Written<String>,
     #[serde(rename = "subtitle")]
-    pub subtitle: String,
+    pub subtitle: Written<String>,
     #[serde(rename = "author")]
-    pub author: String,
+    pub author: Written<String>,
     #[serde(rename = "styles")]
-    pub styles: Styles,
+    pub styles: Written<Styles>,
     #[serde(rename = "height")]
-    pub height: Length,
+    pub height: Written<Length>,
     #[serde(rename = "measures")]
-    pub measures: Measures,
+    pub measures: Written<Measures>,
     #[serde(rename = "numberWidth")]
-    pub number_width: Length,
+    pub number_width: Written<Length>,
     #[serde(rename = "columns")]
-    pub columns: Columns,
+    pub columns: Written<Columns>,
     #[serde(rename = "labelWidth")]
-    pub label_width: Length,
+    pub label_width: Written<Length>,
     #[serde(rename = "margin")]
-    pub margin: Length,
+    pub margin: Written<Length>,
     #[serde(rename = "size")]
-    pub size: Length,
+    pub size: Written<Length>,
     #[serde(rename = "merging")]
-    pub merging: Merging,
+    pub merging: Written<Merging>,
     #[serde(rename = "resting")]
-    pub resting: Visibility,
+    pub resting: Written<Visibility>,
     #[serde(rename = "dividers")]
-    pub dividers: Visibility,
+    pub dividers: Written<Visibility>,
     #[serde(rename = "offset")]
-    pub offset: Offset,
+    pub offset: Written<Offset>,
     #[serde(rename = "texts")]
-    pub texts: Vec<String>,
+    pub texts: Written<Vec<Written<String>>>,
 }
 
 /// `Length`.
@@ -121,7 +161,7 @@ pub enum Length {
     #[serde(rename = "points")]
     Points {
         #[serde(rename = "count")]
-        count: u64,
+        count: Written<u64>,
     },
 }
 
@@ -134,7 +174,7 @@ pub enum Measures {
     #[serde(rename = "measures")]
     Measures {
         #[serde(rename = "count")]
-        count: u64,
+        count: Written<u64>,
     },
 }
 
@@ -147,7 +187,7 @@ pub enum Columns {
     #[serde(rename = "columns")]
     Columns {
         #[serde(rename = "count")]
-        count: u64,
+        count: Written<u64>,
     },
 }
 
@@ -184,9 +224,9 @@ pub enum Offset {
     #[serde(rename = "by")]
     By {
         #[serde(rename = "x")]
-        x: i64,
+        x: Written<i64>,
         #[serde(rename = "y")]
-        y: i64,
+        y: Written<i64>,
     },
 }
 
@@ -194,54 +234,54 @@ pub enum Offset {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Style {
     #[serde(rename = "size")]
-    pub size: Length,
+    pub size: Written<Length>,
     #[serde(rename = "horizontal")]
-    pub horizontal: Length,
+    pub horizontal: Written<Length>,
     #[serde(rename = "vertical")]
-    pub vertical: Length,
+    pub vertical: Written<Length>,
     #[serde(rename = "weight")]
-    pub weight: FontWeight,
+    pub weight: Written<FontWeight>,
     #[serde(rename = "slant")]
-    pub slant: FontStyle,
+    pub slant: Written<FontStyle>,
     #[serde(rename = "underline")]
-    pub underline: Visibility,
+    pub underline: Written<Visibility>,
     #[serde(rename = "family")]
-    pub family: FontFamily,
+    pub family: Written<FontFamily>,
 }
 
 /// `Styles`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Styles {
     #[serde(rename = "title")]
-    pub title: Style,
+    pub title: Written<Style>,
     #[serde(rename = "subtitle")]
-    pub subtitle: Style,
+    pub subtitle: Written<Style>,
     #[serde(rename = "author")]
-    pub author: Style,
+    pub author: Written<Style>,
     #[serde(rename = "sequence")]
-    pub sequence: Style,
+    pub sequence: Written<Style>,
     #[serde(rename = "partLegend")]
-    pub part_legend: Style,
+    pub part_legend: Written<Style>,
     #[serde(rename = "measureNumber")]
-    pub measure_number: Style,
+    pub measure_number: Written<Style>,
     #[serde(rename = "sectionLabel")]
-    pub section_label: Style,
+    pub section_label: Written<Style>,
     #[serde(rename = "partLabel")]
-    pub part_label: Style,
+    pub part_label: Written<Style>,
     #[serde(rename = "pageNumber")]
-    pub page_number: Style,
+    pub page_number: Written<Style>,
     #[serde(rename = "runningTitle")]
-    pub running_title: Style,
+    pub running_title: Written<Style>,
     #[serde(rename = "lyrics")]
-    pub lyrics: Style,
+    pub lyrics: Written<Style>,
     #[serde(rename = "notes")]
-    pub notes: Style,
+    pub notes: Written<Style>,
     #[serde(rename = "chords")]
-    pub chords: Style,
+    pub chords: Written<Style>,
     #[serde(rename = "noteDash")]
-    pub note_dash: Style,
+    pub note_dash: Written<Style>,
     #[serde(rename = "dynamics")]
-    pub dynamics: Style,
+    pub dynamics: Written<Style>,
 }
 
 /// `Font weight`.
@@ -306,11 +346,11 @@ pub enum Notation {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PresetSettings {
     #[serde(rename = "visibleParts")]
-    pub visible_parts: Vec<String>,
+    pub visible_parts: Written<Vec<Written<String>>>,
     #[serde(rename = "soloedParts")]
-    pub soloed_parts: Vec<String>,
+    pub soloed_parts: Written<Vec<Written<String>>>,
     #[serde(rename = "notation")]
-    pub notation: Notation,
+    pub notation: Written<Notation>,
 }
 
 /// `Preset`.
@@ -320,18 +360,18 @@ pub enum Preset {
     #[serde(rename = "preset with")]
     PresetWith {
         #[serde(rename = "name")]
-        name: String,
+        name: Written<String>,
         #[serde(rename = "settings")]
-        settings: PresetSettings,
+        settings: Written<PresetSettings>,
     },
     #[serde(rename = "preset with overriding")]
     PresetWithOverriding {
         #[serde(rename = "name")]
-        name: String,
+        name: Written<String>,
         #[serde(rename = "settings")]
-        settings: PresetSettings,
+        settings: Written<PresetSettings>,
         #[serde(rename = "metadata")]
-        metadata: Metadata,
+        metadata: Written<Metadata>,
     },
 }
 
@@ -342,43 +382,43 @@ pub enum Part {
     #[serde(rename = "display kind")]
     DisplayKind {
         #[serde(rename = "display")]
-        display: String,
+        display: Written<String>,
         #[serde(rename = "kindField")]
-        kind: PartKind,
+        kind: Written<PartKind>,
     },
     #[serde(rename = "with")]
     With {
         #[serde(rename = "display")]
-        display: String,
+        display: Written<String>,
         #[serde(rename = "kindField")]
-        kind: PartKind,
+        kind: Written<PartKind>,
         #[serde(rename = "options")]
-        options: PartOptions,
+        options: Written<PartOptions>,
     },
     #[serde(rename = "as")]
     As {
         #[serde(rename = "display")]
-        display: String,
+        display: Written<String>,
         #[serde(rename = "abbreviation")]
-        abbreviation: String,
+        abbreviation: Written<String>,
         #[serde(rename = "kindField")]
-        kind: PartKind,
+        kind: Written<PartKind>,
     },
     #[serde(rename = "as with")]
     AsWith {
         #[serde(rename = "display")]
-        display: String,
+        display: Written<String>,
         #[serde(rename = "abbreviation")]
-        abbreviation: String,
+        abbreviation: Written<String>,
         #[serde(rename = "kindField")]
-        kind: PartKind,
+        kind: Written<PartKind>,
         #[serde(rename = "options")]
-        options: PartOptions,
+        options: Written<PartOptions>,
     },
     #[serde(rename = "could not convert")]
     CouldNotConvert {
         #[serde(rename = "text")]
-        text: String,
+        text: Written<String>,
     },
 }
 
@@ -395,12 +435,12 @@ pub enum PartKind {
     #[serde(rename = "follow")]
     Follow {
         #[serde(rename = "target")]
-        target: String,
+        target: Written<String>,
     },
     #[serde(rename = "lyrics")]
     Lyrics {
         #[serde(rename = "targets")]
-        targets: Vec<String>,
+        targets: Written<Vec<Written<String>>>,
     },
 }
 
@@ -413,7 +453,7 @@ pub enum Percentage {
     #[serde(rename = "percent")]
     Percent {
         #[serde(rename = "level")]
-        level: u64,
+        level: Written<u64>,
     },
 }
 
@@ -421,19 +461,19 @@ pub enum Percentage {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PartOptions {
     #[serde(rename = "instrument")]
-    pub instrument: String,
+    pub instrument: Written<String>,
     #[serde(rename = "lowest")]
-    pub lowest: String,
+    pub lowest: Written<String>,
     #[serde(rename = "highest")]
-    pub highest: String,
+    pub highest: Written<String>,
     #[serde(rename = "sound")]
-    pub sound: Sound,
+    pub sound: Written<Sound>,
     #[serde(rename = "drum")]
-    pub drum: Drum,
+    pub drum: Written<Drum>,
     #[serde(rename = "volume")]
-    pub volume: Percentage,
+    pub volume: Written<Percentage>,
     #[serde(rename = "octave")]
-    pub octave: i64,
+    pub octave: Written<i64>,
 }
 
 /// `Sound`.
@@ -815,9 +855,9 @@ pub enum Drum {
 #[serde(tag = "kind", rename = "line")]
 pub struct LineChoice {
     #[serde(rename = "part")]
-    pub part: String,
+    pub part: Written<String>,
     #[serde(rename = "line")]
-    pub line: u64,
+    pub line: Written<u64>,
 }
 
 /// `Parts played`.
@@ -829,12 +869,12 @@ pub enum PartsPlayed {
     #[serde(rename = "without")]
     Without {
         #[serde(rename = "parts")]
-        parts: Vec<String>,
+        parts: Written<Vec<Written<String>>>,
     },
     #[serde(rename = "with only")]
     WithOnly {
         #[serde(rename = "parts")]
-        parts: Vec<String>,
+        parts: Written<Vec<Written<String>>>,
     },
 }
 
@@ -842,9 +882,9 @@ pub enum PartsPlayed {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Playing {
     #[serde(rename = "lines")]
-    pub lines: Vec<LineChoice>,
+    pub lines: Written<Vec<Written<LineChoice>>>,
     #[serde(rename = "parts")]
-    pub parts: PartsPlayed,
+    pub parts: Written<PartsPlayed>,
 }
 
 /// `Sequence entry`.
@@ -852,9 +892,9 @@ pub struct Playing {
 #[serde(tag = "kind", rename = "play")]
 pub struct SequenceEntry {
     #[serde(rename = "label")]
-    pub label: String,
+    pub label: Written<String>,
     #[serde(rename = "playing")]
-    pub playing: Playing,
+    pub playing: Written<Playing>,
 }
 
 /// The schema's files, each its path and text.
@@ -1461,8 +1501,8 @@ thread_local! {
 }
 
 /// `source`, a config file, as a `Score`: checked against the schema, its
-/// constraints included, with every default filled in. Each problem
-/// renders as `path:line:column: message`.
+/// constraints included, with every default filled in, and each part saying
+/// where it is written. Each problem renders as `path:line:column: message`.
 pub fn read(source: &str) -> Result<Score, Vec<anyx_config::Problem>> {
     SCHEMA.with(|schema| schema.read(source))
 }
