@@ -697,8 +697,18 @@ impl TypeChecker {
 
     /// Normalize a closed, checked term using the checked document's definitions.
     pub fn normalize(&self, term: &Term) -> Result<Term, EvaluationError> {
-        let value = self.definitions.evaluate(term, &[])?;
+        let value = self.evaluate_in(term, &[])?;
         self.definitions.read_back(&value, 0)
+    }
+
+    /// Evaluate a checked term with one value per enclosing binder,
+    /// outermost first.
+    pub fn evaluate_in(
+        &self,
+        term: &Term,
+        environment: &[Value],
+    ) -> Result<Value, EvaluationError> {
+        self.definitions.evaluate(term, environment)
     }
 
     /// Normalize a term in scope of `environment`, outermost first. A

@@ -965,9 +965,11 @@ FUNCTION length of (tokens : List of (Token)) : Natural = ⁽MATCH tokens WITH [
 ## A document: its top-level sequence. Every call reads a token or opens a
 ## part that will, so four calls a token, and a few more, is fuel enough.
 
+FUNCTION parsing tokens (tokens : List of (Token)) : Parsed expressions from (tokens) =
+  sequence (4 * (length of (tokens))₎ + 4) of (tokens) inside (empty list of (Group kind)),
+
 FUNCTION parsing (characters : List of (Character)) : Parsed expressions from (tokens of (characters)) =
-  sequence (4 * (length of (tokens of (characters)))₎ + 4) of (tokens of (characters))
-    inside (empty list of (Group kind)),
+  parsing tokens (tokens of (characters)),
 
 FUNCTION parse (characters : List of (Character)) : Expressions = ⁽MATCH parsing (characters) WITH [
   WHEN (expressions) leaving (left over) because (kept) THEN expressions,

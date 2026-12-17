@@ -3,7 +3,13 @@
 //! the tree `anyx::parse` builds, written as the core's values.
 
 use anyx::{Expression, GroupKind, Item, Sequence, Token, TokenKind};
-use anyx_core::{files, kernel::Term, parser, parser::support};
+use anyx_core::{
+    files,
+    kernel::{Index, Term, read_back},
+    parser,
+    parser::support,
+};
+use std::time::{Duration, Instant};
 
 const PARSER: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -19,6 +25,70 @@ fn the_core_parser_builds_the_tree_crates_anyx_builds() {
         .unwrap()
         .join()
         .unwrap();
+}
+
+// cargo test --release -p anyx-core --test self_hosted_parser parser_timings -- --ignored --nocapture
+#[test]
+#[ignore = "release benchmark"]
+fn parser_timings() {
+    std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(measure_parser)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn measure_parser() {
+    let started = Instant::now();
+    let files = files::load(PARSER, |path: &str| std::fs::read_to_string(path)).unwrap();
+    let loaded = started.elapsed();
+    let started = Instant::now();
+    let checker = files.check().unwrap().checker;
+    println!("load {loaded:?}, check {:?}", started.elapsed());
+    println!("bytes | lex | parse supplied tokens | parse from text | tree readback (median of 5)");
+
+    let mut parse_tokens = term(&files, "parsing tokens (empty list of (Token))");
+    checker.synthesize(&parse_tokens).unwrap();
+    let Term::Apply { arguments, .. } = &mut parse_tokens else {
+        panic!("expected a call of parsing tokens");
+    };
+    arguments[0] = Term::Local(Index(0));
+
+    for count in [2, 4, 8, 16] {
+        let input = "f (x),".repeat(count);
+        let characters = characters(&input);
+        let lex = term(&files, &format!("tokens of ({characters})"));
+        let parse = term(&files, &format!("parse ({characters})"));
+        checker.synthesize(&lex).unwrap();
+        checker.synthesize(&parse).unwrap();
+        let tokens = checker.evaluate_in(&lex, &[]).unwrap();
+        let tree = checker.evaluate_in(&parse, &[]).unwrap();
+        let lex_time = median_time(|| checker.evaluate_in(&lex, &[]).unwrap());
+        let parse_tokens_time = median_time(|| {
+            checker
+                .evaluate_in(&parse_tokens, std::slice::from_ref(&tokens))
+                .unwrap()
+        });
+        let parse_time = median_time(|| checker.evaluate_in(&parse, &[]).unwrap());
+        let read_back_time = median_time(|| read_back(&tree, 0).unwrap());
+        println!(
+            "{} | {lex_time:?} | {parse_tokens_time:?} | {parse_time:?} | {read_back_time:?}",
+            input.len(),
+        );
+    }
+}
+
+fn median_time<T>(mut operation: impl FnMut() -> T) -> Duration {
+    let mut samples: [Duration; 5] = std::array::from_fn(|_| {
+        let started = Instant::now();
+        let result = std::hint::black_box(operation());
+        let elapsed = started.elapsed();
+        drop(result);
+        elapsed
+    });
+    samples.sort_unstable();
+    samples[2]
 }
 
 fn compare() {
