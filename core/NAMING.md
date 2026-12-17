@@ -50,7 +50,7 @@ constructor is whichever the value reads as.
 ```
 write (content) to file (id) at revision (revision)   ## not: write file (id) ... content (content)
 create file (id) at (path) containing (content)
-RECORD Shared file WITH {named (name), containing (content)}
+Shared file : Type = ⁽RECORD {named (name), containing (content)}
 DATA Shared WITH [ended, file (file : Shared file), folder (folder : Shared folder)]
 ```
 

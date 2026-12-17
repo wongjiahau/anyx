@@ -53,7 +53,7 @@ fn literals_are_compared_in_one_step() {
     ] {
         assert_eq!(
             body(
-                &format!("FUNCTION answer : Boolean = ⁽({left}) <= ({right}),"),
+                &format!("answer : Boolean = ⁽({left}) <= ({right}),"),
                 "answer"
             ),
             boolean(answer),
@@ -69,14 +69,14 @@ fn literals_are_compared_in_one_step() {
 fn the_definition_computes_on_unknown_numbers() {
     assert_eq!(
         body(
-            "FUNCTION least (number : Natural) : Boolean = ⁽(0) <= (number),",
+            "least (number : Natural) : Boolean = ⁽(0) <= (number),",
             "least _"
         ),
         boolean(true)
     );
     assert_eq!(
         body(
-            "FUNCTION never (number : Natural) : Boolean = ⁽(successor of (number)) <= (0),",
+            "never (number : Natural) : Boolean = ⁽(successor of (number)) <= (0),",
             "never _"
         ),
         boolean(false)
@@ -89,7 +89,7 @@ fn the_definition_computes_on_unknown_numbers() {
 fn a_file_cannot_redeclare_it() {
     let error = files::single(
         "main.anyx",
-        "FUNCTION ((left : Natural) <= (right : Natural)) : Boolean = false,",
+        "((left : Natural) <= (right : Natural)) : Boolean = false,",
     )
     .and_then(|files| files.check())
     .map(|_| ())

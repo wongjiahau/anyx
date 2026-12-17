@@ -1,9 +1,9 @@
-FUNCTION (left : Natural) plus (right : Natural) : Natural =
+(left : Natural) plus (right : Natural) : Natural =
   ⁽MATCH left WITH [
     WHEN zero THEN right,
     WHEN successor of (previous) THEN successor of ((previous) plus (right)),
   ],
-FUNCTION successor function : ((number : Natural) -> Natural) =
+successor function : ((number : Natural) -> Natural) =
   ⁽successor of _,
 DATA Vector of (item : Type) length (length : Natural) : Kind WITH [
   empty of (item : Type) : Vector of (item) length (zero),

@@ -5,7 +5,7 @@
 //! ```
 //! let schema = anyx_config::Schema::single(
 //!     "server.anyx",
-//!     "ROOT Server, RECORD Server WITH {listens on (port : Natural)},",
+//!     "ROOT Server, Server : Type = ⁽RECORD {listens on (port : Natural)},",
 //! )
 //! .unwrap();
 //! assert!(schema.check("listens on 8080").is_empty());

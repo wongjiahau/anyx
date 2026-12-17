@@ -17,7 +17,7 @@ const DATA: &str = "
         prepend length (length : Natural) value (first : Natural) tail (rest : Vector of (length))
             : Vector of (successor of (length)),
     ],
-    FUNCTION (left : Natural) plus (right : Natural) : Natural
+    (left : Natural) plus (right : Natural) : Natural
         = (MATCH left WITH [
             WHEN zero THEN right,
             WHEN successor of (previous) THEN (successor of ((previous) plus (right))),
@@ -60,25 +60,25 @@ fn body(source: &str, name: &str) -> Term {
 #[test]
 fn a_literal_is_the_same_value_as_its_constructors() {
     check(
-        "FUNCTION three is three : ((3) equals (successor of (successor of (successor of (zero)))))
+        "three is three : ((3) equals (successor of (successor of (successor of (zero)))))
             = (reflexivity of (3)),
-         FUNCTION zero is zero : ((0) equals (zero)) = (reflexivity of (zero)),",
+         zero is zero : ((0) equals (zero)) = (reflexivity of (zero)),",
     )
     .unwrap();
-    assert!(check("FUNCTION wrong : ((3) equals (2)) = (reflexivity of (3)),").is_err());
+    assert!(check("wrong : ((3) equals (2)) = (reflexivity of (3)),").is_err());
 }
 
 #[test]
 fn arithmetic_on_literals_computes_by_peeling() {
-    check("FUNCTION sum : (((2) plus (3)) equals (5)) = (reflexivity of (5)),").unwrap();
+    check("sum : (((2) plus (3)) equals (5)) = (reflexivity of (5)),").unwrap();
     assert_eq!(
-        body("FUNCTION sum : Natural = (2) plus (3),", "sum"),
+        body("sum : Natural = (2) plus (3),", "sum"),
         Term::Natural(5)
     );
     // A large literal stays one number: only the left side is peeled.
     assert_eq!(
         body(
-            "FUNCTION big : Natural = (1) plus (10000000000000000000000000),",
+            "big : Natural = (1) plus (10000000000000000000000000),",
             "big"
         ),
         Term::Natural(10000000000000000000000001)
@@ -96,34 +96,28 @@ fn text_equality_computes_on_literals() {
         })
     };
     assert_eq!(
-        body(r#"FUNCTION same : Boolean = ⁽"S1" = "S1","#, "same"),
+        body(r#"same : Boolean = ⁽"S1" = "S1","#, "same"),
         constructor("true")
     );
     assert_eq!(
-        body(
-            r#"FUNCTION different : Boolean = ⁽"S1" = "S2","#,
-            "different"
-        ),
+        body(r#"different : Boolean = ⁽"S1" = "S2","#, "different"),
         constructor("false")
     );
     // Composed é and e with a combining accent are different texts.
     assert_eq!(
-        body(
-            "FUNCTION accents : Boolean = ⁽\"\u{e9}\" = \"e\u{301}\",",
-            "accents"
-        ),
+        body("accents : Boolean = ⁽\"\u{e9}\" = \"e\u{301}\",", "accents"),
         constructor("false")
     );
-    check(r#"FUNCTION waits (name : Text) : Boolean = ⁽(name) = "S1","#).unwrap();
+    check(r#"waits (name : Text) : Boolean = ⁽(name) = "S1","#).unwrap();
 }
 
 #[test]
 fn a_match_peels_a_literal() {
     assert_eq!(
         body(
-            "FUNCTION predecessor of (number : Natural) : Natural
+            "predecessor of (number : Natural) : Natural
                 = (MATCH number WITH [WHEN zero THEN zero, WHEN successor of (previous) THEN previous]),
-             FUNCTION two : Natural = predecessor of (3),",
+             two : Natural = predecessor of (3),",
             "two"
         ),
         Term::Natural(2)
@@ -133,15 +127,15 @@ fn a_match_peels_a_literal() {
 #[test]
 fn a_literal_is_an_index() {
     check(
-        "FUNCTION pair : Vector of (2)
+        "pair : Vector of (2)
             = (prepend length (1) value (7) tail (prepend length (0) value (8) tail (empty))),
-         FUNCTION first of (vector : Vector of (2)) : Natural
+         first of (vector : Vector of (2)) : Natural
             = (MATCH vector WITH [WHEN prepend length (length) value (first) tail (rest) THEN first]),",
     )
     .unwrap();
     assert!(
         check(
-            "FUNCTION pair : Vector of (3)
+            "pair : Vector of (3)
                 = (prepend length (1) value (7) tail (prepend length (0) value (8) tail (empty))),"
         )
         .is_err()
@@ -152,22 +146,21 @@ fn a_literal_is_an_index() {
 fn natural_is_built_in() {
     let error = check("DATA Natural : Type WITH [],").unwrap_err();
     assert!(error.contains("Natural"), "{error}");
-    let error =
-        check("FUNCTION huge : Natural = 340282366920938463463374607431768211456,").unwrap_err();
+    let error = check("huge : Natural = 340282366920938463463374607431768211456,").unwrap_err();
     assert!(error.contains("too large"), "{error}");
 }
 
 #[test]
 fn text_and_integer_literals_have_fixed_types() {
     check(
-        "FUNCTION source : Text = \"src\",
-         FUNCTION offset : Integer = -3,
-         FUNCTION count : Integer = 3,",
+        "source : Text = \"src\",
+         offset : Integer = -3,
+         count : Integer = 3,",
     )
     .unwrap();
-    assert!(check("FUNCTION wrong : Natural = -3,").is_err());
-    assert!(check("FUNCTION wrong : Text = 3,").is_err());
-    assert!(check("FUNCTION wrong : Integer = \"3\",").is_err());
+    assert!(check("wrong : Natural = -3,").is_err());
+    assert!(check("wrong : Text = 3,").is_err());
+    assert!(check("wrong : Integer = \"3\",").is_err());
 }
 
 #[test]
@@ -175,7 +168,7 @@ fn a_literal_type_cannot_be_matched_or_redeclared() {
     // With literals, an empty match on `Text` would prove anything.
     let error = check(
         "DATA Never : Type WITH [],
-         FUNCTION absurd : Never = (MATCH \"x\" WITH []),",
+         absurd : Never = (MATCH \"x\" WITH []),",
     )
     .unwrap_err();
     assert!(error.contains("absurd"), "{error}");
@@ -192,13 +185,13 @@ fn a_literal_type_cannot_be_matched_or_redeclared() {
 fn different_literals_are_different_indices() {
     check(
         "DATA Named (name : Text) : Type WITH [named src : Named (\"src\")],
-         FUNCTION src : Named (\"src\") = named src,",
+         src : Named (\"src\") = named src,",
     )
     .unwrap();
     assert!(
         check(
             "DATA Named (name : Text) : Type WITH [named src : Named (\"src\")],
-             FUNCTION lib : Named (\"lib\") = named src,"
+             lib : Named (\"lib\") = named src,"
         )
         .is_err()
     );
@@ -207,36 +200,35 @@ fn different_literals_are_different_indices() {
 #[test]
 fn a_list_literal_checks_each_element() {
     check(
-        "FUNCTION paths : List of (Text) = [\"src\", \"tests\"],
-         FUNCTION none : List of (Natural) = [],
-         FUNCTION nested : List of (List of (Natural)) = [[1, 2], []],",
+        "paths : List of (Text) = [\"src\", \"tests\"],
+         none : List of (Natural) = [],
+         nested : List of (List of (Natural)) = [[1, 2], []],",
     )
     .unwrap();
-    assert!(check("FUNCTION wrong : List of (Text) = [\"src\", 3],").is_err());
-    assert!(check("FUNCTION wrong : Text = [\"src\"],").is_err());
+    assert!(check("wrong : List of (Text) = [\"src\", 3],").is_err());
+    assert!(check("wrong : Text = [\"src\"],").is_err());
 }
 
 /// A `MATCH` takes a `[ ]` literal apart as the list constructors, when
 /// the case doesn't use the item type the literal leaves unsaid.
 #[test]
 fn a_match_takes_a_list_literal_apart() {
-    let length = "FUNCTION length of (items : List of (Natural)) : Natural = ⁽MATCH items WITH [
+    let length = "length of (items : List of (Natural)) : Natural = ⁽MATCH items WITH [
         WHEN empty list of (item) THEN 0,
         WHEN list of (item) starting (first) then (rest) THEN (length of (rest)) plus (1),
     ],";
     assert_eq!(
         body(
-            &format!("{length} FUNCTION three : Natural = length of [4, 5, 6],"),
+            &format!("{length} three : Natural = length of [4, 5, 6],"),
             "three"
         ),
         Term::Natural(3)
     );
     // A case that uses the item type waits.
-    let rebuilt =
-        "FUNCTION again (items : List of (Natural)) : List of (Natural) = ⁽MATCH items WITH [
+    let rebuilt = "again (items : List of (Natural)) : List of (Natural) = ⁽MATCH items WITH [
         WHEN empty list of (item) THEN empty list of (item),
         WHEN list of (item) starting (first) then (rest) THEN items,
     ],
-    FUNCTION none : List of (Natural) = again [],";
+    none : List of (Natural) = again [],";
     assert!(matches!(body(rebuilt, "none"), Term::Match { .. }));
 }

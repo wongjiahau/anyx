@@ -34,9 +34,8 @@ pub struct Document {
 pub enum Declaration {
     Use(Use),
     Data(Data),
-    Record(Record),
-    Function(Function),
-    ServedFunction(ServedFunction),
+    Definition(Definition),
+    ServedDefinition(ServedDefinition),
     ServerData(ServerData),
     Macro(Macro),
     Root(Root),
@@ -54,15 +53,6 @@ pub struct Data {
     pub public: Option<Span>,
     pub declared: DeclaredHead,
     pub constructors: Spanned<Vec<Constructor>>,
-    pub span: Span,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Record {
-    pub doc: Option<Spanned<StringLiteral>>,
-    pub public: Option<Span>,
-    pub declared: DeclaredHead,
-    pub fields: Spanned<Vec<Field>>,
     pub span: Span,
 }
 
@@ -88,20 +78,37 @@ pub enum Constructor {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Function {
-    pub doc: Option<Spanned<StringLiteral>>,
-    pub public: Option<Span>,
-    pub callable: Option<Span>,
-    pub definition: Definition,
+pub enum Definition {
+    Public {
+        doc: Option<Spanned<StringLiteral>>,
+        callable: Option<Span>,
+        equation: Equation,
+        span: Span,
+    },
+    Callable {
+        doc: Option<Spanned<StringLiteral>>,
+        equation: Equation,
+        span: Span,
+    },
+    Plain(Equation),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Equation {
+    pub head: DefinedHead,
+    pub result: SignatureResult,
+    pub body: Expression,
     pub span: Span,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Definition {
-    pub head: Head,
-    pub result: SignatureResult,
-    pub body: Expression,
-    pub span: Span,
+pub enum DefinedHead {
+    Documented {
+        doc: Spanned<StringLiteral>,
+        head: Spanned<Head>,
+        span: Span,
+    },
+    Head(Head),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -118,7 +125,7 @@ pub struct TypedHead {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct ServedFunction {
+pub struct ServedDefinition {
     pub doc: Option<Spanned<StringLiteral>>,
     pub public: Option<Span>,
     pub typed: TypedHead,
@@ -333,9 +340,8 @@ impl Declaration {
         match self {
             Declaration::Use(value) => value.span,
             Declaration::Data(value) => value.span,
-            Declaration::Record(value) => value.span,
-            Declaration::Function(value) => value.span,
-            Declaration::ServedFunction(value) => value.span,
+            Declaration::Definition(value) => value.span(),
+            Declaration::ServedDefinition(value) => value.span,
             Declaration::ServerData(value) => value.span,
             Declaration::Macro(value) => value.span,
             Declaration::Root(value) => value.span,
@@ -358,6 +364,24 @@ impl Constructor {
         match self {
             Constructor::Returning { span, .. } => *span,
             Constructor::Head(value) => value.span(),
+        }
+    }
+}
+
+impl Definition {
+    pub fn span(&self) -> Span {
+        match self {
+            Definition::Public { span, .. } | Definition::Callable { span, .. } => *span,
+            Definition::Plain(value) => value.span,
+        }
+    }
+}
+
+impl DefinedHead {
+    pub fn span(&self) -> Span {
+        match self {
+            DefinedHead::Documented { span, .. } => *span,
+            DefinedHead::Head(value) => value.span(),
         }
     }
 }
@@ -463,9 +487,8 @@ impl support::Errors for Declaration {
         match self {
             Declaration::Use(value) => support::Errors::errors(value, found),
             Declaration::Data(value) => support::Errors::errors(value, found),
-            Declaration::Record(value) => support::Errors::errors(value, found),
-            Declaration::Function(value) => support::Errors::errors(value, found),
-            Declaration::ServedFunction(value) => support::Errors::errors(value, found),
+            Declaration::Definition(value) => support::Errors::errors(value, found),
+            Declaration::ServedDefinition(value) => support::Errors::errors(value, found),
             Declaration::ServerData(value) => support::Errors::errors(value, found),
             Declaration::Macro(value) => support::Errors::errors(value, found),
             Declaration::Root(value) => support::Errors::errors(value, found),
@@ -485,15 +508,6 @@ impl support::Errors for Data {
         support::Errors::errors(&self.public, found);
         support::Errors::errors(&self.declared, found);
         support::Errors::errors(&self.constructors, found);
-    }
-}
-
-impl support::Errors for Record {
-    fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
-        support::Errors::errors(&self.doc, found);
-        support::Errors::errors(&self.public, found);
-        support::Errors::errors(&self.declared, found);
-        support::Errors::errors(&self.fields, found);
     }
 }
 
@@ -522,20 +536,45 @@ impl support::Errors for Constructor {
     }
 }
 
-impl support::Errors for Function {
+impl support::Errors for Definition {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
-        support::Errors::errors(&self.doc, found);
-        support::Errors::errors(&self.public, found);
-        support::Errors::errors(&self.callable, found);
-        support::Errors::errors(&self.definition, found);
+        match self {
+            Definition::Public {
+                doc,
+                callable,
+                equation,
+                ..
+            } => {
+                support::Errors::errors(doc, found);
+                support::Errors::errors(callable, found);
+                support::Errors::errors(equation, found);
+            }
+            Definition::Callable { doc, equation, .. } => {
+                support::Errors::errors(doc, found);
+                support::Errors::errors(equation, found);
+            }
+            Definition::Plain(value) => support::Errors::errors(value, found),
+        }
     }
 }
 
-impl support::Errors for Definition {
+impl support::Errors for Equation {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
         support::Errors::errors(&self.head, found);
         support::Errors::errors(&self.result, found);
         support::Errors::errors(&self.body, found);
+    }
+}
+
+impl support::Errors for DefinedHead {
+    fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
+        match self {
+            DefinedHead::Documented { doc, head, .. } => {
+                support::Errors::errors(doc, found);
+                support::Errors::errors(head, found);
+            }
+            DefinedHead::Head(value) => support::Errors::errors(value, found),
+        }
     }
 }
 
@@ -555,7 +594,7 @@ impl support::Errors for TypedHead {
     }
 }
 
-impl support::Errors for ServedFunction {
+impl support::Errors for ServedDefinition {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
         support::Errors::errors(&self.doc, found);
         support::Errors::errors(&self.public, found);
@@ -805,9 +844,10 @@ pub fn decode_declaration(node: &Node) -> Result<Declaration, DecodeError> {
     decode_use(node)
         .map(Declaration::Use)
         .or_else(|error| error.or(decode_data(node).map(Declaration::Data)))
-        .or_else(|error| error.or(decode_record(node).map(Declaration::Record)))
-        .or_else(|error| error.or(decode_function(node).map(Declaration::Function)))
-        .or_else(|error| error.or(decode_served_function(node).map(Declaration::ServedFunction)))
+        .or_else(|error| error.or(decode_definition(node).map(Declaration::Definition)))
+        .or_else(|error| {
+            error.or(decode_served_definition(node).map(Declaration::ServedDefinition))
+        })
         .or_else(|error| error.or(decode_server_data(node).map(Declaration::ServerData)))
         .or_else(|error| error.or(decode_macro(node).map(Declaration::Macro)))
         .or_else(|error| error.or(decode_root(node).map(Declaration::Root)))
@@ -853,38 +893,6 @@ pub fn decode_data(node: &Node) -> Result<Data, DecodeError> {
 fn decode_data_constructors(node: &Node) -> Result<Spanned<Vec<Constructor>>, DecodeError> {
     let mut elements = support::square_bracket(node)?;
     let value = elements.zero_or_more(decode_constructor);
-    elements.finish()?;
-    Ok(Spanned {
-        value,
-        span: node.span,
-    })
-}
-
-pub fn decode_record(node: &Node) -> Result<Record, DecodeError> {
-    let mut parts = support::call(node, "the call `_? RECORD _ WITH _`")?;
-    let decoded = Record {
-        doc: parts.optional(|node| support::line_string(node, |_| true, "a `#` line string")),
-        public: if parts
-            .choose(&["PUBLIC"], false, true, &["the word `PUBLIC`"])?
-            .is_some()
-        {
-            Some(parts.word_span("PUBLIC")?)
-        } else {
-            None
-        },
-        declared: parts
-            .word("RECORD")?
-            .one(decode_declared_head, "a declared head")?,
-        fields: parts.word("WITH")?.one(decode_record_fields, "`{...}`")?,
-        span: node.span,
-    };
-    parts.finish()?;
-    Ok(decoded)
-}
-
-fn decode_record_fields(node: &Node) -> Result<Spanned<Vec<Field>>, DecodeError> {
-    let mut elements = support::curly_brace(node)?;
-    let value = elements.zero_or_more(decode_field);
     elements.finish()?;
     Ok(Spanned {
         value,
@@ -948,39 +956,51 @@ fn decode_constructor_returning(node: &Node) -> Result<Constructor, DecodeError>
     Ok(decoded)
 }
 
-pub fn decode_function(node: &Node) -> Result<Function, DecodeError> {
-    let mut parts = support::call(node, "the call `_? FUNCTION _`")?;
-    let decoded = Function {
+pub fn decode_definition(node: &Node) -> Result<Definition, DecodeError> {
+    decode_definition_public(node)
+        .or_else(|error| error.or(decode_definition_callable(node)))
+        .or_else(|error| error.or(decode_equation(node).map(Definition::Plain)))
+}
+
+fn decode_definition_public(node: &Node) -> Result<Definition, DecodeError> {
+    let mut parts = support::call(node, "the call `_? PUBLIC _`")?;
+    let decoded = Definition::Public {
         doc: parts.optional(|node| support::line_string(node, |_| true, "a `#` line string")),
-        public: if parts
-            .choose(&["PUBLIC"], false, true, &["the word `PUBLIC`"])?
-            .is_some()
-        {
-            Some(parts.word_span("PUBLIC")?)
-        } else {
-            None
+        callable: {
+            parts.word("PUBLIC")?;
+            if parts
+                .choose(&["CALLABLE"], false, true, &["the word `CALLABLE`"])?
+                .is_some()
+            {
+                Some(parts.word_span("CALLABLE")?)
+            } else {
+                None
+            }
         },
-        callable: if parts
-            .choose(&["CALLABLE"], false, true, &["the word `CALLABLE`"])?
-            .is_some()
-        {
-            Some(parts.word_span("CALLABLE")?)
-        } else {
-            None
-        },
-        definition: parts
-            .word("FUNCTION")?
-            .one(decode_definition, "a definition")?,
+        equation: parts.one(decode_equation, "an equation")?,
         span: node.span,
     };
     parts.finish()?;
     Ok(decoded)
 }
 
-pub fn decode_definition(node: &Node) -> Result<Definition, DecodeError> {
+fn decode_definition_callable(node: &Node) -> Result<Definition, DecodeError> {
+    let mut parts = support::call(node, "the call `_? CALLABLE _`")?;
+    let decoded = Definition::Callable {
+        doc: parts.optional(|node| support::line_string(node, |_| true, "a `#` line string")),
+        equation: parts
+            .word("CALLABLE")?
+            .one(decode_equation, "an equation")?,
+        span: node.span,
+    };
+    parts.finish()?;
+    Ok(decoded)
+}
+
+pub fn decode_equation(node: &Node) -> Result<Equation, DecodeError> {
     let mut parts = support::call(node, "the call `_ : _ = _`")?;
-    let decoded = Definition {
-        head: parts.one(decode_head, "a head")?,
+    let decoded = Equation {
+        head: parts.one(decode_defined_head, "a defined head")?,
         result: parts
             .word(":")?
             .one(decode_signature_result, "a signature result")?,
@@ -989,6 +1009,35 @@ pub fn decode_definition(node: &Node) -> Result<Definition, DecodeError> {
     };
     parts.finish()?;
     Ok(decoded)
+}
+
+pub fn decode_defined_head(node: &Node) -> Result<DefinedHead, DecodeError> {
+    decode_defined_head_documented(node)
+        .or_else(|error| error.or(decode_head(node).map(DefinedHead::Head)))
+}
+
+fn decode_defined_head_documented(node: &Node) -> Result<DefinedHead, DecodeError> {
+    let mut parts = support::call(node, "the call `_ _`")?;
+    let decoded = DefinedHead::Documented {
+        doc: parts.one(
+            |node| support::line_string(node, |_| true, "a `#` line string"),
+            "a `#` line string",
+        )?,
+        head: parts.one(decode_defined_head_documented_head, "`(...)`")?,
+        span: node.span,
+    };
+    parts.finish()?;
+    Ok(decoded)
+}
+
+fn decode_defined_head_documented_head(node: &Node) -> Result<Spanned<Head>, DecodeError> {
+    let mut elements = support::parenthesis(node)?;
+    let value = elements.one(decode_head, "a head")?;
+    elements.finish()?;
+    Ok(Spanned {
+        value,
+        span: node.span,
+    })
 }
 
 pub fn decode_declared_head(node: &Node) -> Result<DeclaredHead, DecodeError> {
@@ -1010,9 +1059,9 @@ pub fn decode_typed_head(node: &Node) -> Result<TypedHead, DecodeError> {
     Ok(decoded)
 }
 
-pub fn decode_served_function(node: &Node) -> Result<ServedFunction, DecodeError> {
-    let mut parts = support::call(node, "the call `_? SERVER FUNCTION _`")?;
-    let decoded = ServedFunction {
+pub fn decode_served_definition(node: &Node) -> Result<ServedDefinition, DecodeError> {
+    let mut parts = support::call(node, "the call `_? SERVER _`")?;
+    let decoded = ServedDefinition {
         doc: parts.optional(|node| support::line_string(node, |_| true, "a `#` line string")),
         public: if parts
             .choose(&["PUBLIC"], false, true, &["the word `PUBLIC`"])?
@@ -1024,7 +1073,6 @@ pub fn decode_served_function(node: &Node) -> Result<ServedFunction, DecodeError
         },
         typed: parts
             .word("SERVER")?
-            .word("FUNCTION")?
             .one(decode_typed_head, "a typed head")?,
         span: node.span,
     };
@@ -1633,10 +1681,6 @@ pub const DOCUMENTATION: &[(&str, &str)] = &[];
 pub const LAYOUT: &[support::LayoutRule] = &[
     support::LayoutRule {
         words: &["DATA", "WITH"],
-        break_before: &["WITH"],
-    },
-    support::LayoutRule {
-        words: &["RECORD", "WITH"],
         break_before: &["WITH"],
     },
     support::LayoutRule {

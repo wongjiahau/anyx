@@ -32,13 +32,13 @@ fn a_shorthand_declares_what_the_full_spelling_does() {
           circle (radius : Natural),
           square,
         ],
-        RECORD Version WITH {revision (revision : Natural)},";
+        Version : Type = ⁽RECORD {revision (revision : Natural)},";
     let full = "
         DATA Shape : Type WITH [
           circle (radius : Natural) : Shape,
           square : Shape,
         ],
-        RECORD Version : Type WITH {revision (revision : Natural)},";
+        Version : Type = ⁽RECORD {revision (revision : Natural)},";
     check(short).unwrap();
     let declarations = |source| -> Vec<Declaration> { lowered(source).unwrap().declarations };
     assert_eq!(declarations(short), declarations(full));
@@ -48,7 +48,7 @@ fn a_shorthand_declares_what_the_full_spelling_does() {
 fn constructors_with_and_without_returns_mix() {
     check(
         "DATA Shape WITH [circle, square : Shape],
-         FUNCTION corners of (shape : Shape) : Natural = (MATCH shape WITH [
+         corners of (shape : Shape) : Natural = (MATCH shape WITH [
            WHEN circle THEN 0,
            WHEN square THEN 4,
          ]),",

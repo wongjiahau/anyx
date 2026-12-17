@@ -1,5 +1,5 @@
 ## The core has Type and Kind, dependent function types with `->`, holes as
-## anonymous functions, calls, FUNCTION, DATA and MATCH.
+## anonymous functions, calls, definitions, DATA and MATCH.
 
 ## Every construct of the core is marked by a keyword, or by one of three
 ## symbols: `:` gives a type, `->` makes a function type and `=` gives a
@@ -7,7 +7,7 @@
 ## as `+` and `=`, are free for names a file declares. A run splits at its
 ## keywords first and then at all its symbol words alike, so a head or a
 ## body that is itself a symbol call is grouped:
-## `FUNCTION ((m : Natural) <= (n : Natural)) : Boolean = ⁽...`.
+## `((m : Natural) <= (n : Natural)) : Boolean = ⁽...`.
 
 ## A file is its declarations, separated by commas.
 ENTRY [ZERO OR MORE ⁽declaration],
@@ -15,9 +15,8 @@ ENTRY [ZERO OR MORE ⁽declaration],
 declaration ⁽ONE OF [
   use,
   data,
-  record,
-  function,
-  served function,
+  definition,
+  served definition,
   server data,
   macro,
   root,
@@ -43,17 +42,6 @@ data ⁽ANYFIX CALL [
   WORD "WITH", constructors ⁽SQUARE BRACKET ⁽ZERO OR MORE ⁽constructor,
 ] FORMAT [BREAK BEFORE WORD "WITH"],
 
-## `RECORD Range WITH {between (low : Natural) and (high : Natural),
-## (order : Order = newest first)}`: a name for the record type
-## `RECORD { ... }` with these fields, so the same as
-## `FUNCTION Range : Type = ⁽RECORD { ... }`. Without `:` it is a `Type`.
-record ⁽ANYFIX CALL [
-  doc ⁽OPTIONAL ⁽LINE STRING,
-  public ⁽OPTIONAL ⁽WORD "PUBLIC",
-  WORD "RECORD", declared ⁽declared head,
-  WORD "WITH", fields ⁽CURLY BRACE ⁽ZERO OR MORE ⁽field,
-] FORMAT [BREAK BEFORE WORD "WITH"],
-
 ## A field is a head whose every slot names its binder; an unnamed field is
 ## a single slot, written in parentheses alone, as is its value. A field of
 ## one slot may leave its binder out, `title (Text)`, and is bound by its
@@ -76,21 +64,39 @@ constructor ⁽ONE OF [
   head,
 ],
 
-## `FUNCTION (m : Natural) plus (n : Natural) : Natural = ⁽...`. A
-## `CALLABLE` function is one a client may call. Its body runs on the
-## server, and its type can't mention what is `SERVER`.
-function ⁽ANYFIX CALL [
-  doc ⁽OPTIONAL ⁽LINE STRING,
-  public ⁽OPTIONAL ⁽WORD "PUBLIC",
-  callable ⁽OPTIONAL ⁽WORD "CALLABLE",
-  WORD "FUNCTION", definition,
+## `three : Natural = 3`, `(m : Natural) plus (n : Natural) : Natural = ⁽...`:
+## a name, its type and its value. No keyword marks it, as nothing else at
+## the top has this shape. A record type is named by one too:
+## `Range : Type = ⁽RECORD { ... }`. `CALLABLE` marks one a client may
+## call: its body runs on the server, and its type can't mention what is
+## `SERVER`.
+definition ⁽ONE OF [
+  public ⁽ANYFIX CALL [
+    doc ⁽OPTIONAL ⁽LINE STRING,
+    WORD "PUBLIC",
+    callable ⁽OPTIONAL ⁽WORD "CALLABLE",
+    equation,
+  ],
+  callable ⁽ANYFIX CALL [
+    doc ⁽OPTIONAL ⁽LINE STRING,
+    WORD "CALLABLE", equation,
+  ],
+  plain ⁽equation,
 ],
 
 ## `head : result = body`.
-definition ⁽ANYFIX CALL [
-  head, WORD ":", result ⁽signature result,
+equation ⁽ANYFIX CALL [
+  head ⁽defined head, WORD ":", result ⁽signature result,
   WORD "=", body ⁽expression,
 ] FORMAT [BREAK BEFORE WORD "="],
+
+## Without a keyword before it, a head holds its declaration's doc, as a
+## constructor's does. A symbol call is grouped, so its doc is outside:
+## `# Both. ((a : Boolean) && (b : Boolean)) : Boolean = ⁽...`.
+defined head ⁽ONE OF [
+  documented ⁽ANYFIX CALL [doc ⁽LINE STRING, head ⁽PARENTHESIS ⁽head],
+  head,
+],
 
 ## `Vector of (length : Natural) : Type`, or a head alone, which is a `Type`.
 declared head ⁽ONE OF [
@@ -101,12 +107,12 @@ declared head ⁽ONE OF [
 ## `read (path : Path) : Document`: a head and the type it has.
 typed head ⁽ANYFIX CALL [head, WORD ":", result ⁽signature result],
 
-## `SERVER FUNCTION read (path : Path) : Document`: no body, so the server
+## `SERVER read (path : Path) : Document`: no value, so the server
 ## implements it.
-served function ⁽ANYFIX CALL [
+served definition ⁽ANYFIX CALL [
   doc ⁽OPTIONAL ⁽LINE STRING,
   public ⁽OPTIONAL ⁽WORD "PUBLIC",
-  WORD "SERVER", WORD "FUNCTION", typed ⁽typed head,
+  WORD "SERVER", typed ⁽typed head,
 ],
 
 ## `SERVER DATA Account`: no constructors, so the server chooses how to

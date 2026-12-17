@@ -161,7 +161,7 @@ DATA Limit WITH [
 ## (hidden), (max depth 2) }`. The pattern is the only field a search must
 ## have; each other left out keeps fd's default, and a file must pass every
 ## filter given.
-RECORD Search WITH {
+Search : Type = ⁽RECORD {
   ## The pattern each file's name must match.
   matching (pattern : Text),
   ## Where to search: these paths, or the working directory when empty.
@@ -202,7 +202,7 @@ RECORD Search WITH {
 },
 
 ## What a found file is, as `fd --list-details` shows it.
-RECORD Details WITH {
+Details : Type = ⁽RECORD {
   path (Text),
   (kind : File kind),
   size (size : Natural) bytes,
@@ -234,12 +234,12 @@ DATA Request returning (response : Type) WITH [
 ],
 
 ## What fd serves.
-SERVER FUNCTION paths found by (search : Search) : Outcome of (List of (Text)),
-SERVER FUNCTION details found by (search : Search) : Outcome of (List of (Details)),
-SERVER FUNCTION whether any is found by (search : Search) : Outcome of (Boolean),
+SERVER paths found by (search : Search) : Outcome of (List of (Text)),
+SERVER details found by (search : Search) : Outcome of (List of (Details)),
+SERVER whether any is found by (search : Search) : Outcome of (Boolean),
 
 ## The entry point: the answer to a request.
-CALLABLE FUNCTION answer (response : Type) to (request : Request returning (response))
+CALLABLE answer (response : Type) to (request : Request returning (response))
   : Outcome of (response)
   = (MATCH request WITH [
     WHEN find (search) THEN paths found by (search),

@@ -35,11 +35,11 @@ fn splits_the_served_handler_by_endpoint() {
 #[test]
 fn a_type_no_split_makes_concrete_is_refused() {
     let error = anyx_core_generate::load(
-        "FUNCTION Texts of (n : Natural) : Type = (MATCH n WITH [
+        "Texts of (n : Natural) : Type = (MATCH n WITH [
            WHEN zero THEN Nothing,
            WHEN successor of (m) THEN List of (Texts of (m)),
          ]),
-         CALLABLE FUNCTION names (n : Natural) : Texts of (n) = (MATCH n WITH [
+         CALLABLE names (n : Natural) : Texts of (n) = (MATCH n WITH [
            WHEN zero THEN nothing,
            WHEN successor of (m) THEN [names (m)],
          ]),",
@@ -93,10 +93,10 @@ fn an_overloaded_constructor_is_named_as_written() {
     let schema = anyx_core_generate::load(
         "DATA Colour WITH [red, green],
          DATA Light WITH [red, amber],
-         FUNCTION light of (colour : Colour) : Light
+         light of (colour : Colour) : Light
            = (MATCH colour WITH [WHEN red THEN red, WHEN green THEN amber]),
-         SERVER FUNCTION parse (text : Text) : Colour,
-         SERVER FUNCTION parse (text : Text) : Light,",
+         SERVER parse (text : Text) : Colour,
+         SERVER parse (text : Text) : Light,",
         "colours.anyx",
     )
     .unwrap();
@@ -113,9 +113,9 @@ fn an_overloaded_constructor_is_named_as_written() {
 #[test]
 fn a_schema_spread_over_files_is_generated_whole() {
     let read = |path: &str| match path {
-        "api.anyx" => Ok(
-            r#"USE "colours.anyx", SERVER FUNCTION paint (colour : Colour) : Boolean,"#.to_owned(),
-        ),
+        "api.anyx" => {
+            Ok(r#"USE "colours.anyx", SERVER paint (colour : Colour) : Boolean,"#.to_owned())
+        }
         "colours.anyx" => Ok("PUBLIC DATA Colour WITH [red, green],".to_owned()),
         _ => Err("no such file"),
     };
@@ -140,12 +140,12 @@ fn docs_are_written_into_the_code() {
            green,
          ],
          # How much to paint.
-         RECORD Job WITH {
+         Job : Type = ⁽RECORD {
            # Coats, one at a time.
            coats (n : Natural),
          },
          # Paints the job.
-         SERVER FUNCTION paint (job : Job) : Colour,",
+         SERVER paint (job : Job) : Colour,",
         "colours.anyx",
     )
     .unwrap();
@@ -181,11 +181,11 @@ fn docs_are_written_into_the_code() {
 fn a_server_call_runs_once_where_it_is_evaluated() {
     let schema = anyx_core_generate::load(
         "DATA Pair WITH [(first : Text) and (second : Text)],
-         SERVER FUNCTION write (text : Text) : Text,
-         FUNCTION twice (text : Text) : Pair = (text) and (text),
-         FUNCTION ignoring (text : Text) : Text = \"done\",
-         CALLABLE FUNCTION copy : Pair = twice (write \"a\"),
-         CALLABLE FUNCTION skip : Text = ignoring (write \"b\"),",
+         SERVER write (text : Text) : Text,
+         twice (text : Text) : Pair = (text) and (text),
+         ignoring (text : Text) : Text = \"done\",
+         CALLABLE copy : Pair = twice (write \"a\"),
+         CALLABLE skip : Text = ignoring (write \"b\"),",
         "writes.anyx",
     )
     .unwrap();

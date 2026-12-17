@@ -3,7 +3,7 @@ DATA Natural RETURNS Type WITH [
   successor of (number: Natural) RETURNS Natural,
 ],
 
-FUNCTION (left: Natural) plus (right: Natural) RETURNS Natural IS:
+(left: Natural) plus (right: Natural) RETURNS Natural IS:
   MATCH left WITH [
     WHEN zero THEN right,
     WHEN successor of (previous) THEN successor of ((previous) plus (right)),
@@ -13,7 +13,7 @@ DATA (left: Natural) equals (right: Natural) RETURNS Type WITH [
   reflexivity of (number: Natural) RETURNS (number) equals (number),
 ],
 
-FUNCTION successor preserves equality from (left: Natural) to (right: Natural)
+successor preserves equality from (left: Natural) to (right: Natural)
   by (proof: (left) equals (right))
   RETURNS (successor of (left)) equals (successor of (right))
   IS: MATCH proof WITH [
@@ -28,7 +28,7 @@ DATA Vector of (length: Natural) (item: Type) RETURNS Kind WITH [
 ],
 
 ## The type is the proof: the result's length is the sum of the two lengths.
-FUNCTION concatenate (item: Type)
+concatenate (item: Type)
   lengths (left length: Natural) and (right length: Natural)
   vectors (left: Vector of (left length) (item))
   and (right: Vector of (right length) (item))
@@ -42,7 +42,7 @@ FUNCTION concatenate (item: Type)
   ],
 
 ## Counts the items one by one, ignoring the length in the type.
-FUNCTION count (item: Type) length (length: Natural)
+count (item: Type) length (length: Natural)
   of (vector: Vector of (length) (item))
   RETURNS Natural
   IS: MATCH vector WITH [
@@ -53,7 +53,7 @@ FUNCTION count (item: Type) length (length: Natural)
 
 ## A proof about what `concatenate` does, not just its type: counting the
 ## result gives the sum of counting each vector.
-FUNCTION counting concatenation of (item: Type)
+counting concatenation of (item: Type)
   lengths (left length: Natural) and (right length: Natural)
   vectors (left: Vector of (left length) (item))
   and (right: Vector of (right length) (item))

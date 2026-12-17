@@ -19,9 +19,9 @@ DATA (access : Access) Endpoint returning (response : Type) WITH [
   sign in : (public) Endpoint returning (Text),
   list files : (authenticated) Endpoint returning (List of (Text)),
 ],
-SERVER FUNCTION handle (endpoint : (| access : Access |) Endpoint returning (| response : Type |))
+SERVER handle (endpoint : (| access : Access |) Endpoint returning (| response : Type |))
   : Optional (response),
-FUNCTION serve (endpoint : (| access : Access |) Endpoint returning (| response : Type |))
+serve (endpoint : (| access : Access |) Endpoint returning (| response : Type |))
   with (credential : (access) Credential) : Optional (response) = handle (endpoint),
 ";
 
@@ -29,8 +29,8 @@ FUNCTION serve (endpoint : (| access : Access |) Endpoint returning (| response 
 fn a_call_leaves_out_what_its_arguments_types_say() {
     check(&format!(
         "{ENDPOINTS}
-         FUNCTION a : Optional (Text) = serve (sign in) with (anonymous),
-         FUNCTION b : Optional (List of (Text)) = serve (list files) with (bearer token \"t\"),"
+         a : Optional (Text) = serve (sign in) with (anonymous),
+         b : Optional (List of (Text)) = serve (list files) with (bearer token \"t\"),"
     ))
     .unwrap();
 }
@@ -40,7 +40,7 @@ fn what_an_implicit_is_worked_out_as_types_the_rest_of_the_call() {
     // `list files` is `authenticated`, so `anonymous` doesn't fit.
     let error = check(&format!(
         "{ENDPOINTS}
-         FUNCTION b : Optional (List of (Text)) = serve (list files) with (anonymous),"
+         b : Optional (List of (Text)) = serve (list files) with (anonymous),"
     ))
     .unwrap_err();
     assert!(
@@ -53,12 +53,12 @@ fn what_an_implicit_is_worked_out_as_types_the_rest_of_the_call() {
 
 #[test]
 fn an_implicit_goes_only_in_a_slot_of_a_data_type() {
-    let error = check("FUNCTION f (x : (| a : Type |)) : Type = Type,").unwrap_err();
+    let error = check("f (x : (| a : Type |)) : Type = Type,").unwrap_err();
     assert!(
         error.contains("goes only in a slot of a data type"),
         "{error}"
     );
-    let error = check("FUNCTION f : Type = List of ((| a : Type |)),").unwrap_err();
+    let error = check("f : Type = List of ((| a : Type |)),").unwrap_err();
     assert!(
         error.contains("goes only in a slot of a data type"),
         "{error}"
@@ -68,13 +68,13 @@ fn an_implicit_goes_only_in_a_slot_of_a_data_type() {
 #[test]
 fn an_argument_with_no_type_of_its_own_is_ascribed() {
     check(
-        "FUNCTION count (items : List of ((| item : Type |))) : Natural = 0,
-         FUNCTION n : Natural = count ([] : List of (Text)),",
+        "count (items : List of ((| item : Type |))) : Natural = 0,
+         n : Natural = count ([] : List of (Text)),",
     )
     .unwrap();
     let error = check(
-        "FUNCTION count (items : List of ((| item : Type |))) : Natural = 0,
-         FUNCTION n : Natural = count [],",
+        "count (items : List of ((| item : Type |))) : Natural = 0,
+         n : Natural = count [],",
     )
     .unwrap_err();
     assert!(
@@ -93,9 +93,9 @@ fn an_implicit_is_worked_out_inside_a_match_branch() {
            nobody : (public) Caller,
            signed in : (authenticated) Caller,
          ],
-         SERVER FUNCTION answer (endpoint : (| access : Access |) Endpoint returning (| response : Type |))
+         SERVER answer (endpoint : (| access : Access |) Endpoint returning (| response : Type |))
            as (caller : (access) Caller) : Optional (response),
-         FUNCTION route (endpoint : (| access : Access |) Endpoint returning (| response : Type |))
+         route (endpoint : (| access : Access |) Endpoint returning (| response : Type |))
            with (credential : (access) Credential) : Optional (response) =
            ⁽MATCH credential WITH [
              WHEN anonymous THEN answer (endpoint) as (nobody),
@@ -117,7 +117,7 @@ DATA Kept from (input : List of (Natural)) : Type WITH [
   kept (rest : List of (Natural))
     because (proof : (rest) equals ((| input : List of (Natural) |))) : Kept from (input),
 ],
-FUNCTION rebuilt (kept : Kept from ((| input : List of (Natural) |))) : Kept from (input) =
+rebuilt (kept : Kept from ((| input : List of (Natural) |))) : Kept from (input) =
   ⁽MATCH kept WITH [
     WHEN kept (rest) because (proof) THEN ⁽MATCH rest WITH [
       WHEN empty list of (item) THEN kept (empty list of (Natural)) because (proof),
@@ -149,11 +149,11 @@ DATA Flag read from (input : List of (Natural)) : Type WITH [
   (value : Boolean) leaving (rest : List of (Natural))
     because (kept : (rest) equals ((| input : List of (Natural) |))) : Flag read from (input),
 ],
-FUNCTION more (read : Number read from ((| input : List of (Natural) |))) : Number read from (input) =
+more (read : Number read from ((| input : List of (Natural) |))) : Number read from (input) =
   ⁽MATCH read WITH [
     WHEN (value) leaving (rest) because (kept) THEN (successor of (value)) leaving (rest) because (kept),
   ],
-FUNCTION flag (numbers : List of (Natural)) : Flag read from (numbers) =
+flag (numbers : List of (Natural)) : Flag read from (numbers) =
   (true) leaving (numbers) because (same (numbers)),
 ";
     check(source).unwrap();
@@ -161,7 +161,7 @@ FUNCTION flag (numbers : List of (Natural)) : Flag read from (numbers) =
     let different = "
 DATA Left WITH [pair (items : List of ((| item : Type |))) (n : Natural)],
 DATA Right WITH [pair (n : Natural) (items : List of ((| item : Type |)))],
-FUNCTION f : Right = pair 1 (empty list of (Natural)),
+f : Right = pair 1 (empty list of (Natural)),
 ";
     let error = check(different).unwrap_err();
     assert!(error.contains("in different places"), "{error}");

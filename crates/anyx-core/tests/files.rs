@@ -34,10 +34,7 @@ fn a_file_names_what_a_file_it_uses_declares_public() {
     assert_eq!(
         check(&[
             COLOURS,
-            (
-                "main.anyx",
-                r#"USE "colours.anyx", FUNCTION c : Colour = red,"#
-            ),
+            ("main.anyx", r#"USE "colours.anyx", c : Colour = red,"#),
         ]),
         Ok(())
     );
@@ -47,15 +44,12 @@ fn a_file_names_what_a_file_it_uses_declares_public() {
 fn a_declaration_without_public_stays_in_its_file() {
     let error = check(&[
         COLOURS,
-        (
-            "main.anyx",
-            r#"USE "colours.anyx", FUNCTION s : Secret = hidden,"#,
-        ),
+        ("main.anyx", r#"USE "colours.anyx", s : Secret = hidden,"#),
     ])
     .unwrap_err();
     assert_eq!(
         error,
-        "main.anyx:1:34: `Secret` is declared in `colours.anyx` without `PUBLIC`, so only that file names it"
+        "main.anyx:1:25: `Secret` is declared in `colours.anyx` without `PUBLIC`, so only that file names it"
     );
 }
 
@@ -67,23 +61,17 @@ fn a_file_loaded_through_another_is_not_named() {
             "paint.anyx",
             r#"USE "colours.anyx",
                PUBLIC DATA Paint WITH [paint (colour : Colour)],
-               PUBLIC FUNCTION favourite : Paint = paint (red),"#,
+               PUBLIC favourite : Paint = paint (red),"#,
         ),
     ];
     // The type of `favourite` mentions `Colour`, which is loaded, so checking
     // works without `main.anyx` naming it.
-    let main = (
-        "main.anyx",
-        r#"USE "paint.anyx", FUNCTION p : Paint = favourite,"#,
-    );
+    let main = ("main.anyx", r#"USE "paint.anyx", p : Paint = favourite,"#);
     assert_eq!(check(&[files[0], files[1], main]), Ok(()));
     let error = check(&[
         files[0],
         files[1],
-        (
-            "main.anyx",
-            r#"USE "paint.anyx", FUNCTION c : Colour = red,"#,
-        ),
+        ("main.anyx", r#"USE "paint.anyx", c : Colour = red,"#),
     ])
     .unwrap_err();
     assert!(
@@ -111,7 +99,7 @@ fn a_path_is_relative_to_the_file_that_writes_it() {
         check(&[
             (
                 "main.anyx",
-                r#"USE "shapes/shape.anyx", FUNCTION s : Shape = circle,"#
+                r#"USE "shapes/shape.anyx", s : Shape = circle,"#
             ),
             (
                 "shapes/shape.anyx",
@@ -137,8 +125,8 @@ fn overloads_may_come_from_different_files() {
             (
                 "main.anyx",
                 r#"USE "colours.anyx", USE "lights.anyx",
-                   FUNCTION c : Colour = red,
-                   FUNCTION l : Light = red,"#
+                   c : Colour = red,
+                   l : Light = red,"#
             ),
         ]),
         Ok(())
@@ -151,7 +139,7 @@ fn an_error_names_the_file_it_is_in() {
         (
             "colours.anyx",
             "PUBLIC DATA Colour WITH [red],
-             PUBLIC FUNCTION wrong : Colour = 3,",
+             PUBLIC wrong : Colour = 3,",
         ),
         ("main.anyx", r#"USE "colours.anyx","#),
     ])
@@ -164,8 +152,8 @@ fn every_file_uses_the_prelude() {
     assert_eq!(
         check(&[(
             "main.anyx",
-            "FUNCTION yes : Boolean = true,
-             FUNCTION none : Optional (Natural) = nothing of (Natural),"
+            "yes : Boolean = true,
+             none : Optional (Natural) = nothing of (Natural),"
         )]),
         Ok(())
     );

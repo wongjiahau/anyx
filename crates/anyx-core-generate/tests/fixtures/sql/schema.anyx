@@ -13,7 +13,7 @@ PUBLIC DATA Key WITH [
 PUBLIC DATA Table WITH [files, keys],
 
 ## What a row of each table is.
-PUBLIC FUNCTION Row of (table : Table) : Type = ⁽MATCH table WITH [
+PUBLIC Row of (table : Table) : Type = ⁽MATCH table WITH [
   WHEN files THEN File,
   WHEN keys THEN Key,
 ],
@@ -38,5 +38,5 @@ PUBLIC DATA Condition on (table : Table) WITH [
 
 ## The server runs a query, one method per table. A client can't call
 ## this: it calls the operations built on it.
-PUBLIC SERVER FUNCTION rows of (table : Table) where (conditions : List of (Condition on (table)))
+PUBLIC SERVER rows of (table : Table) where (conditions : List of (Condition on (table)))
   : List of (Row of (table)),

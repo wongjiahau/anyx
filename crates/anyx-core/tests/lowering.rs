@@ -17,7 +17,7 @@ fn lower(source: &str) -> Result<Document, LoweringError> {
 fn resolves_forward_references_and_match_bindings() {
     let document = lower(
         "
-FUNCTION predecessor of (number : Natural) : Natural = (MATCH number WITH [WHEN zero THEN zero, WHEN successor of (number) THEN number]),
+predecessor of (number : Natural) : Natural = (MATCH number WITH [WHEN zero THEN zero, WHEN successor of (number) THEN number]),
 ",
     )
     .unwrap();
@@ -73,8 +73,7 @@ FUNCTION predecessor of (number : Natural) : Natural = (MATCH number WITH [WHEN 
 
 #[test]
 fn resolves_parameter_annotations_in_written_order() {
-    let document =
-        lower("FUNCTION in (element : Type) choose (value : element) : element = value").unwrap();
+    let document = lower("in (element : Type) choose (value : element) : element = value").unwrap();
     let Declaration::Function { signature, body } = &document.declarations[0] else {
         panic!("expected a function");
     };
@@ -86,8 +85,8 @@ fn resolves_parameter_annotations_in_written_order() {
     assert_eq!(signature.result, Term::Local(element.binding.identifier));
     assert_eq!(*body, Term::Local(value.binding.identifier));
 
-    let error = lower("FUNCTION choose (value : element) in (element : Type) : element = value")
-        .unwrap_err();
+    let error =
+        lower("choose (value : element) in (element : Type) : element = value").unwrap_err();
     assert_eq!(error.message, "unknown name `element`");
 }
 
@@ -95,9 +94,9 @@ fn resolves_parameter_annotations_in_written_order() {
 fn abstracts_direct_holes_in_order_at_each_call() {
     let document = lower(
         "
-FUNCTION combine (first : Type) with (second : Type) and (third : Type) : Type = first,
-FUNCTION identity of (value : Type) : Type = value,
-FUNCTION section : Type = (combine _ with (identity of _) and _),
+combine (first : Type) with (second : Type) and (third : Type) : Type = first,
+identity of (value : Type) : Type = value,
+section : Type = (combine _ with (identity of _) and _),
 ",
     )
     .unwrap();
@@ -137,11 +136,11 @@ FUNCTION section : Type = (combine _ with (identity of _) and _),
 
 #[test]
 fn rejects_a_bare_hole_and_a_pattern_binding_outside_its_case() {
-    let error = lower("FUNCTION section : Type = _").unwrap_err();
+    let error = lower("section : Type = _").unwrap_err();
     assert_eq!(error.message, "a hole must be a direct argument of a call");
 
     let error = lower(
-        "FUNCTION example of (value : Type) : Type = (MATCH value WITH [WHEN first THEN first, WHEN second THEN first])",
+        "example of (value : Type) : Type = (MATCH value WITH [WHEN first THEN first, WHEN second THEN first])",
     )
     .unwrap_err();
     assert_eq!(error.message, "unknown name `first`");
@@ -151,18 +150,18 @@ fn rejects_a_bare_hole_and_a_pattern_binding_outside_its_case() {
 fn rejects_invalid_names_at_the_offending_token() {
     for (source, token, message) in [
         (
-            "FUNCTION example : Type = Type, FUNCTION example : Type = Type",
+            "example : Type = Type, example : Type = Type",
             "example",
             "duplicate declaration of `example`",
         ),
         (
-            "FUNCTION choose (value : Type) and (value : Type) : Type = Type",
+            "choose (value : Type) and (value : Type) : Type = Type",
             "value",
             "duplicate binding of `value`",
         ),
-        ("FUNCTION Type : Type = Type", "Type", "`Type` is reserved"),
+        ("Type : Type = Type", "Type", "`Type` is reserved"),
         (
-            "FUNCTION example : Type = (MATCH Type WITH [WHEN missing (field) THEN field])",
+            "example : Type = (MATCH Type WITH [WHEN missing (field) THEN field])",
             "missing",
             "unknown constructor `missing _`",
         ),
@@ -182,9 +181,9 @@ fn rejects_invalid_names_at_the_offending_token() {
 #[test]
 fn rejects_kind_outside_a_declaration_result() {
     for source in [
-        "FUNCTION example (item : Kind) : Type = item",
-        "FUNCTION example : Kind = Kind",
-        "FUNCTION example : ((item : Type) -> Kind) = Type",
+        "example (item : Kind) : Type = item",
+        "example : Kind = Kind",
+        "example : ((item : Type) -> Kind) = Type",
         "DATA Example : Kind WITH [example : Kind]",
     ] {
         let error = lower(source).unwrap_err();
@@ -214,10 +213,7 @@ fn an_unknown_name_suggests_the_nearest() {
         (r#"subtitel "A" "B""#, "unknown name `subtitel _ _`"),
         (r#"tempo "A""#, "unknown name `tempo _`"),
     ] {
-        let error = lower(&format!(
-            "{declared} FUNCTION setting : Setting = {written},"
-        ))
-        .unwrap_err();
+        let error = lower(&format!("{declared} setting : Setting = {written},")).unwrap_err();
         assert_eq!(error.message, expected, "{written}");
     }
 }

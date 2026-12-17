@@ -11,8 +11,8 @@ const COLOURS: &str = "
     DATA Colour WITH [red, green],
     DATA Light WITH [red, amber],
     DATA Canvas WITH [canvas],
-    FUNCTION paint (colour : Colour) : Canvas = canvas,
-    FUNCTION paint (light : Light) : Canvas = canvas,";
+    paint (colour : Colour) : Canvas = canvas,
+    paint (light : Light) : Canvas = canvas,";
 
 fn lowered(source: &str) -> Result<Document, String> {
     let source = format!("{COLOURS}\n{source}");
@@ -61,8 +61,8 @@ fn constructor(name: &str) -> Term {
 #[test]
 fn two_types_may_declare_the_same_constructor() {
     let source = "
-        FUNCTION c : Colour = red,
-        FUNCTION l : Light = red,";
+        c : Colour = red,
+        l : Light = red,";
     assert_eq!(check(source), Ok(()));
     assert_eq!(body(source, "c"), constructor("red : Colour"));
     assert_eq!(body(source, "l"), constructor("red : Light"));
@@ -71,17 +71,17 @@ fn two_types_may_declare_the_same_constructor() {
 #[test]
 fn an_argument_of_a_picked_call_has_an_expected_type() {
     let source = "
-        FUNCTION shade (colour : Colour) : Colour = colour,
-        FUNCTION s : Colour = shade (red),";
+        shade (colour : Colour) : Colour = colour,
+        s : Colour = shade (red),";
     assert_eq!(check(source), Ok(()));
 }
 
 #[test]
 fn without_an_expected_type_an_ascription_says_which() {
-    let error = check("FUNCTION p : Canvas = paint (red),").unwrap_err();
+    let error = check("p : Canvas = paint (red),").unwrap_err();
     assert!(error.contains("write one with an ascription"), "{error}");
-    assert_eq!(check("FUNCTION p : Canvas = paint (red : Colour),"), Ok(()));
-    let error = check("FUNCTION r : Colour = (MATCH red WITH [WHEN red THEN green]),").unwrap_err();
+    assert_eq!(check("p : Canvas = paint (red : Colour),"), Ok(()));
+    let error = check("r : Colour = (MATCH red WITH [WHEN red THEN green]),").unwrap_err();
     assert!(
         error.contains("`red` could be `red : Colour` or `red : Light`"),
         "{error}"
@@ -91,10 +91,10 @@ fn without_an_expected_type_an_ascription_says_which() {
 #[test]
 fn a_function_may_be_overloaded_on_its_result_alone() {
     let source = r#"
-        FUNCTION parse (text : Text) : Colour = red,
-        FUNCTION parse (text : Text) : Light = amber,
-        FUNCTION c : Colour = parse "x",
-        FUNCTION l : Light = parse "x","#;
+        parse (text : Text) : Colour = red,
+        parse (text : Text) : Light = amber,
+        c : Colour = parse "x",
+        l : Light = parse "x","#;
     assert_eq!(check(source), Ok(()));
     assert_eq!(body(source, "c"), constructor("red : Colour"));
     assert_eq!(body(source, "l"), constructor("amber"));
@@ -103,8 +103,8 @@ fn a_function_may_be_overloaded_on_its_result_alone() {
 #[test]
 fn overloads_must_be_apart_somewhere() {
     let error = check(
-        "FUNCTION same (text : Text) : Colour = red,
-         FUNCTION same (other : Text) : Colour = green,",
+        "same (text : Text) : Colour = red,
+         same (other : Text) : Colour = green,",
     )
     .unwrap_err();
     assert!(
@@ -113,8 +113,8 @@ fn overloads_must_be_apart_somewhere() {
     );
     // A variable's type tells nothing apart.
     let error = check(
-        "FUNCTION pick (t : Type) (x : t) : Colour = red,
-         FUNCTION pick (u : Type) (y : u) : Colour = green,",
+        "pick (t : Type) (x : t) : Colour = red,
+         pick (u : Type) (y : u) : Colour = green,",
     )
     .unwrap_err();
     assert!(
@@ -127,9 +127,9 @@ fn overloads_must_be_apart_somewhere() {
 fn a_type_application_tells_overloads_apart() {
     assert_eq!(
         check(
-            "FUNCTION size of (colours : List of (Colour)) : Natural = 0,
-             FUNCTION size of (lights : List of (Light)) : Natural = 1,
-             FUNCTION n (colours : List of (Colour)) : Natural = size of (colours),"
+            "size of (colours : List of (Colour)) : Natural = 0,
+             size of (lights : List of (Light)) : Natural = 1,
+             n (colours : List of (Colour)) : Natural = size of (colours),"
         ),
         Ok(())
     );
@@ -138,11 +138,11 @@ fn a_type_application_tells_overloads_apart() {
 #[test]
 fn a_pattern_finds_its_constructor_in_the_type_matched() {
     let source = "
-        FUNCTION warm (colour : Colour) : Boolean
+        warm (colour : Colour) : Boolean
           = (MATCH colour WITH [WHEN red THEN true, WHEN green THEN false]),
-        FUNCTION lit (light : Light) : Boolean
+        lit (light : Light) : Boolean
           = (MATCH light WITH [WHEN red THEN false, WHEN amber THEN true]),
-        FUNCTION w : Boolean = warm (red),";
+        w : Boolean = warm (red),";
     assert_eq!(check(source), Ok(()));
     assert_eq!(body(source, "w"), constructor("true"));
 }
@@ -159,10 +159,10 @@ fn one_type_has_one_constructor_of_a_name() {
 #[test]
 fn records_with_the_same_fields_are_one_type_so_their_overloads_clash() {
     let error = check(
-        "RECORD Size WITH {width (w : Natural), height (h : Natural)},
-         RECORD Gap WITH {width (w : Natural), height (h : Natural)},
-         FUNCTION area of (size : Size) : Natural = 1,
-         FUNCTION area of (gap : Gap) : Natural = 2,",
+        "Size : Type = ⁽RECORD {width (w : Natural), height (h : Natural)},
+         Gap : Type = ⁽RECORD {width (w : Natural), height (h : Natural)},
+         area of (size : Size) : Natural = 1,
+         area of (gap : Gap) : Natural = 2,",
     )
     .unwrap_err();
     assert!(
@@ -175,8 +175,8 @@ fn records_with_the_same_fields_are_one_type_so_their_overloads_clash() {
 fn an_unnamed_entry_may_be_an_overloaded_constructor() {
     assert_eq!(
         check(
-            "RECORD Paint WITH {(colour : Colour), coats (n : Natural)},
-             FUNCTION p : Paint = { (red), coats 2 },"
+            "Paint : Type = ⁽RECORD {(colour : Colour), coats (n : Natural)},
+             p : Paint = { (red), coats 2 },"
         ),
         Ok(())
     );

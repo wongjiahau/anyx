@@ -56,10 +56,10 @@ fn evaluates_constructor_matches_from_source() {
 DATA First : Type WITH [],
 DATA Second : Type WITH [],
 DATA Pair : Kind WITH [pair (left : Type) with (right : Type) : Pair],
-FUNCTION choose : Type = (MATCH (pair (First) with (Second)) WITH [
+choose : Type = (MATCH (pair (First) with (Second)) WITH [
     WHEN pair (left) with (right) THEN left
 ]),
-FUNCTION expected : Type = First,
+expected : Type = First,
 "#,
     );
     assert!(

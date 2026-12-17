@@ -9,12 +9,12 @@ fn indexes_parameters_patterns_and_holes_in_their_own_scopes() {
     let parsed = parse_document(
         "
 DATA Pair : Kind WITH [pair (left : Type) with (right : Type) : Pair],
-FUNCTION in (element : Type) choose (value : element) : ((element : element) -> element)
+in (element : Type) choose (value : element) : ((element : element) -> element)
 = (MATCH value WITH [
   WHEN pair (value) with (other) THEN (combine (value) with _ and (element)),
   WHEN fallback THEN value
 ]),
-FUNCTION combine (first : Type) with (second : Type) and (third : Type) : Type = first,
+combine (first : Type) with (second : Type) and (third : Type) : Type = first,
 ",
     );
     assert!(

@@ -248,10 +248,11 @@ pub fn record_fields(document: &parser::Document) -> HashMap<String, Vec<RecordF
         .declaration
         .iter()
         .filter_map(|declaration| match declaration {
-            parser::Declaration::Record(record) => Some((
-                head_parts(record.declared.head()).0.text.into_owned(),
-                record
-                    .fields
+            parser::Declaration::Definition(definition) => Some((
+                head_parts(definition.head()).0.text.into_owned(),
+                definition
+                    .equation()
+                    .record_fields()?
                     .value
                     .iter()
                     .map(|field| {
@@ -347,27 +348,35 @@ impl<'source> Resolver<'source> {
             parser::Declaration::Use(_)
             | parser::Declaration::Macro(_)
             | parser::Declaration::Root(_) => return Ok(()),
-            parser::Declaration::Data(data) => (&data.doc, data.declared.head()),
-            parser::Declaration::ServerData(data) => (&data.doc, data.declared.head()),
-            parser::Declaration::Record(record) => (&record.doc, record.declared.head()),
-            parser::Declaration::Function(function) => (&function.doc, &function.definition.head),
-            parser::Declaration::ServedFunction(function) => (&function.doc, &function.typed.head),
+            parser::Declaration::Data(data) => (data.doc.as_ref(), data.declared.head()),
+            parser::Declaration::ServerData(data) => (data.doc.as_ref(), data.declared.head()),
+            parser::Declaration::Definition(definition) => (definition.doc(), definition.head()),
+            parser::Declaration::ServedDefinition(served) => {
+                (served.doc.as_ref(), &served.typed.head)
+            }
         };
-        if let Some(span) = misplaced_doc(head, false) {
+        // Without a keyword before it, a definition's doc is in its head.
+        let in_head = matches!(
+            declaration,
+            parser::Declaration::Definition(parser::Definition::Plain(parser::Equation {
+                head: parser::DefinedHead::Head(_),
+                ..
+            }))
+        );
+        if let Some(span) = misplaced_doc(head, in_head) {
             return Err(misplaced(span));
         }
         if let Some(span) = slot_without_binder(head) {
             return Err(binder_needed(span));
         }
         let name = match declaration {
-            parser::Declaration::Function(function) => self.declared_name(
+            parser::Declaration::Definition(definition) => self.declared_name(
                 head,
-                function_result_text(&function.definition.result).as_deref(),
+                function_result_text(&definition.equation().result).as_deref(),
             ),
-            parser::Declaration::ServedFunction(function) => self.declared_name(
-                head,
-                function_result_text(&function.typed.result).as_deref(),
-            ),
+            parser::Declaration::ServedDefinition(served) => {
+                self.declared_name(head, function_result_text(&served.typed.result).as_deref())
+            }
             _ => head_parts(head).0.text.into_owned(),
         };
         if let Some(doc) = doc {
@@ -392,8 +401,9 @@ impl<'source> Resolver<'source> {
                     }
                 }
             }
-            parser::Declaration::Record(record) => {
-                for field in &record.fields.value {
+            parser::Declaration::Definition(definition) => {
+                let fields = definition.equation().record_fields();
+                for field in fields.into_iter().flat_map(|fields| &fields.value) {
                     let doc = match field {
                         parser::Field::Documented { doc, .. } => Some(doc),
                         parser::Field::Unnamed(_) => None,
@@ -460,39 +470,25 @@ impl<'source> Resolver<'source> {
                         record: false,
                     });
                 }
-                // A name for a record type: a function returning it.
-                parser::Declaration::Record(record) => {
-                    let signature = resolver
-                        .declaration_signature(record.declared.head(), record.declared.result())?;
-                    let body = resolver.record_type(&record.fields.value)?;
+                parser::Declaration::Definition(definition) => {
+                    let equation = definition.equation();
+                    let head = definition.head();
+                    let mut signature =
+                        resolver.declaration_signature(head, Some(&equation.result))?;
+                    signature.name = resolver
+                        .declared_name(head, function_result_text(&equation.result).as_deref());
+                    let body = resolver.term(&equation.body)?;
                     resolver.locals.clear();
-                    declarations.push(Declaration::Function { signature, body });
-                }
-                parser::Declaration::Function(function) => {
-                    let mut signature = resolver.declaration_signature(
-                        &function.definition.head,
-                        Some(&function.definition.result),
-                    )?;
-                    signature.name = resolver.declared_name(
-                        &function.definition.head,
-                        function_result_text(&function.definition.result).as_deref(),
-                    );
-                    let body = resolver.term(&function.definition.body)?;
-                    resolver.locals.clear();
-                    if function.callable.is_some() {
+                    if definition.is_callable() {
                         resolver.callable.push(signature.name.clone());
                     }
                     declarations.push(Declaration::Function { signature, body });
                 }
-                parser::Declaration::ServedFunction(function) => {
-                    let mut signature = resolver.declaration_signature(
-                        &function.typed.head,
-                        Some(&function.typed.result),
-                    )?;
-                    signature.name = resolver.declared_name(
-                        &function.typed.head,
-                        function_result_text(&function.typed.result).as_deref(),
-                    );
+                parser::Declaration::ServedDefinition(served) => {
+                    let parser::TypedHead { head, result, .. } = &served.typed;
+                    let mut signature = resolver.declaration_signature(head, Some(result))?;
+                    signature.name =
+                        resolver.declared_name(head, function_result_text(result).as_deref());
                     resolver.locals.clear();
                     declarations.push(Declaration::Served { signature });
                 }
@@ -596,6 +592,63 @@ impl parser::DeclaredHead {
         match self {
             parser::DeclaredHead::Typed(typed) => Some(&typed.result),
             parser::DeclaredHead::Head(_) => None,
+        }
+    }
+}
+
+impl parser::Definition {
+    /// The name defined, its type and its value, without what marks it.
+    pub fn equation(&self) -> &parser::Equation {
+        match self {
+            parser::Definition::Public { equation, .. }
+            | parser::Definition::Callable { equation, .. }
+            | parser::Definition::Plain(equation) => equation,
+        }
+    }
+
+    /// The head defined, without a doc grouped beside it.
+    pub fn head(&self) -> &parser::Head {
+        match &self.equation().head {
+            parser::DefinedHead::Documented { head, .. } => &head.value,
+            parser::DefinedHead::Head(head) => head,
+        }
+    }
+
+    /// The doc, before the keyword or, without one, first in the head.
+    pub fn doc(&self) -> Option<&parser::Spanned<StringLiteral>> {
+        match self {
+            parser::Definition::Public { doc, .. } | parser::Definition::Callable { doc, .. } => {
+                doc.as_ref()
+            }
+            parser::Definition::Plain(equation) => match &equation.head {
+                parser::DefinedHead::Documented { doc, .. } => Some(doc),
+                parser::DefinedHead::Head(head) => head_doc(head),
+            },
+        }
+    }
+
+    pub fn is_public(&self) -> bool {
+        matches!(self, parser::Definition::Public { .. })
+    }
+
+    pub fn is_callable(&self) -> bool {
+        matches!(
+            self,
+            parser::Definition::Callable { .. }
+                | parser::Definition::Public {
+                    callable: Some(_),
+                    ..
+                }
+        )
+    }
+}
+
+impl parser::Equation {
+    /// The fields of the record type this names, if it names one.
+    pub fn record_fields(&self) -> Option<&parser::Spanned<Vec<parser::Field>>> {
+        match &self.body {
+            parser::Expression::RecordType { fields, .. } => Some(fields),
+            _ => None,
         }
     }
 }
@@ -860,16 +913,17 @@ impl<'source> Resolver<'source> {
             for declaration in &file.document.declaration {
                 let public = is_public(declaration);
                 match declaration {
-                    parser::Declaration::Function(parser::Function {
-                        definition: parser::Definition { head, result, .. },
-                        ..
-                    })
-                    | parser::Declaration::ServedFunction(parser::ServedFunction {
-                        typed: parser::TypedHead { head, result, .. },
-                        ..
-                    }) => members.push((
-                        head,
-                        function_result_text(result),
+                    parser::Declaration::Definition(definition) => members.push((
+                        definition.head(),
+                        function_result_text(&definition.equation().result),
+                        GlobalKind::Function,
+                        None,
+                        index,
+                        public,
+                    )),
+                    parser::Declaration::ServedDefinition(served) => members.push((
+                        &served.typed.head,
+                        function_result_text(&served.typed.result),
                         GlobalKind::Function,
                         None,
                         index,
@@ -901,8 +955,7 @@ impl<'source> Resolver<'source> {
                             ));
                         }
                     }
-                    parser::Declaration::Record(_)
-                    | parser::Declaration::ServerData(_)
+                    parser::Declaration::ServerData(_)
                     | parser::Declaration::Use(_)
                     | parser::Declaration::Macro(_)
                     | parser::Declaration::Root(_) => {}
@@ -950,28 +1003,27 @@ impl<'source> Resolver<'source> {
                                 .insert(name.interned(), data_name.interned());
                         }
                     }
-                    parser::Declaration::Record(record) => {
-                        self.register(record.declared.head(), GlobalKind::Function)?;
+                    parser::Declaration::Definition(definition) => {
+                        self.register_function(definition.head())?;
                     }
-                    parser::Declaration::Function(parser::Function {
-                        definition: parser::Definition { head, .. },
-                        ..
-                    })
-                    | parser::Declaration::ServedFunction(parser::ServedFunction {
-                        typed: parser::TypedHead { head, .. },
-                        ..
-                    }) => {
-                        if !self
-                            .overloads
-                            .contains_key(head_parts(head).0.text.as_ref())
-                        {
-                            self.register(head, GlobalKind::Function)?;
-                        }
+                    parser::Declaration::ServedDefinition(served) => {
+                        self.register_function(&served.typed.head)?;
                     }
                 }
             }
         }
         Ok(())
+    }
+
+    /// Registers a function, unless it is an overload, already registered.
+    fn register_function(&mut self, head: &'source parser::Head) -> Result<(), LoweringError> {
+        if self
+            .overloads
+            .contains_key(head_parts(head).0.text.as_ref())
+        {
+            return Ok(());
+        }
+        self.register(head, GlobalKind::Function)
     }
 
     /// `written` is declared twice; `name` is the first's own name. When
@@ -2058,9 +2110,8 @@ fn is_public(declaration: &parser::Declaration) -> bool {
         parser::Declaration::Use(_) | parser::Declaration::Root(_) => false,
         parser::Declaration::Data(data) => data.public.is_some(),
         parser::Declaration::ServerData(data) => data.public.is_some(),
-        parser::Declaration::Record(record) => record.public.is_some(),
-        parser::Declaration::Function(function) => function.public.is_some(),
-        parser::Declaration::ServedFunction(function) => function.public.is_some(),
+        parser::Declaration::Definition(definition) => definition.is_public(),
+        parser::Declaration::ServedDefinition(served) => served.public.is_some(),
         parser::Declaration::Macro(declared) => declared.public.is_some(),
     }
 }

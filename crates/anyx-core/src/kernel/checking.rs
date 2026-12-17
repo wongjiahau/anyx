@@ -321,7 +321,7 @@ pub enum DeclarationCheckingError {
     },
     ServedFunctionMustReturnAValue(String),
     /// A `SERVER` function whose type has no evident value: it could prove
-    /// anything, as `SERVER FUNCTION oops : Never` would.
+    /// anything, as `SERVER oops : Never` would.
     ServerFunctionMayBeEmpty(String),
     /// A `CALLABLE` function's type reaches something `SERVER`, by name
     /// or through the fields of the data in `through`.

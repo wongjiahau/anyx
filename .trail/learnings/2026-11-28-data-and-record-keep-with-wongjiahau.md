@@ -9,6 +9,7 @@ src: agent
 ---
 
 ## Decided
+- Since 2026-12-17 this holds for `DATA` alone: a record type is named by a definition, `Range : Type = ⁽RECORD { ... }`, with no `RECORD … WITH`.
 - `DATA` and `RECORD` keep `WITH` before their square brackets, as in `DATA Shape RETURNS Type WITH [circle, square]`. They don't use `IS` and don't drop the word.
 
 ## Tried and ruled out

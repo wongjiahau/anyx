@@ -34,9 +34,9 @@ Parked until config is in real use:
   and so does compatibility between versions of a schema.
 - Compiling `LAMBDA` (step 56): a config's functions run in the checker.
 - The parser generator in the core (step 50) and parser termination (64).
-- Tables (70), `LET` keeping its definition (71), dropping `FUNCTION` (72),
-  notes read by a schema's reader (73), records out of the kernel (75) and
-  function parameters declared by their heads (76).
+- Tables (70), `LET` keeping its definition (71), notes read
+  by a schema's reader (73), records out of the kernel (75) and function
+  parameters declared by their heads (76).
 
 ## Syntax
 
@@ -928,16 +928,17 @@ group.
     a fresh value, so `LET n BE 3 IN ((n) needs (reflexivity of (n)))`
     fails where `(3) needs (reflexivity of (3))` checks. Bind the
     subject's value when the pattern only binds a name.
-72. Proposed, not yet approved: drop `FUNCTION`. A definition is
-    `name : Type = value`, a shape nothing else at the top has, and many
-    aren't functions: `three : Natural = 3`. The `RECORD … WITH`
-    declaration goes too, since a record type is structural and its name
-    only an alias: `Range : Type = RECORD { between (low : Natural) and
-    (high : Natural) }`. `RECORD { … }` stays as the record type: in it
-    `(low : Natural)` binds `low`, while in a value it is an ascription,
-    and lowering resolves names before checking, so the tree must say
-    which. `DATA` keeps its keyword: it makes new constructors, which no
-    shape says.
+72. (done) `FUNCTION` is dropped. A definition is `name : Type = value`, a
+    shape nothing else at the top has, and many aren't functions: `three :
+    Natural = 3`. `RECORD … WITH` goes too, since a record type is
+    structural and its name only an alias: `Range : Type = ⁽RECORD {
+    between (low : Natural) and (high : Natural) }`. `RECORD { … }` stays
+    as the record type: in it `(low : Natural)` binds `low`, while in a
+    value it is an ascription, and lowering resolves names before
+    checking, so the tree must say which. `DATA` keeps its keyword: it
+    makes new constructors, which no shape says.
+    `SERVER read (path : Path) : Document` and `CALLABLE` mark a definition
+    without it as well. Steps before this one show the old syntax.
     `List of _` stays prefix, as it reads in English order when nested.
 73. Idea: Poentaro's notes as a raw string that the schema names a
     reader for, `score (jianpu) """…"""`, so the schema can check the

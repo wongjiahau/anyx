@@ -181,8 +181,24 @@ fn parse(path: &str, text: &str) -> Result<parser::Document, Error> {
             message: error.render(text, path),
         });
     }
-    parsed.document.map_err(|error| Error {
-        message: error.render(text, path),
+    parsed.document.map_err(|mut error| {
+        // No keyword marks a definition, so what a declaration may start
+        // with leaves it out. A keyword in its value that isn't grouped
+        // splits the definition itself, so nothing looks like one.
+        let starts_a_declaration = anyx::parse(text)
+            .syntax
+            .nodes()
+            .iter()
+            .any(|node| node.span.start == error.span.start);
+        if starts_a_declaration {
+            error.expected.push(
+                "a definition, `name : Type = value`, with a value that has a keyword grouped, as in `= ⁽MATCH ...`"
+                    .to_owned(),
+            );
+        }
+        Error {
+            message: error.render(text, path),
+        }
     })
 }
 

@@ -10,8 +10,8 @@ use anyx_core::{
 #[test]
 fn checks_a_hole_against_a_dependent_function_type() {
     let document = kernel_document(
-        "FUNCTION choose (element : Type) value (value : element) : element = value,
-         FUNCTION choose a natural : ((value : Natural) -> Natural)
+        "choose (element : Type) value (value : element) : element = value,
+         choose a natural : ((value : Natural) -> Natural)
            = (choose (Natural) value _),",
     );
     let Declaration::Function { signature, body } = &document.declarations[1] else {
@@ -44,9 +44,9 @@ fn rejects_using_a_value_where_a_type_is_required() {
 #[test]
 fn rejects_mutual_recursion_without_descent() {
     let document = kernel_document(
-        "FUNCTION first (element : Type) value (value : element) : element
+        "first (element : Type) value (value : element) : element
            = (second (element) value (value)),
-         FUNCTION second (element : Type) value (value : element) : element
+         second (element : Type) value (value : element) : element
            = (first (element) value (value)),",
     );
     assert!(matches!(
@@ -58,17 +58,16 @@ fn rejects_mutual_recursion_without_descent() {
 #[test]
 fn checks_forward_references_in_signatures() {
     let document = kernel_document(
-        "FUNCTION identity (value : element) : element = value,
-         FUNCTION element : Type = Natural,",
+        "identity (value : element) : element = value,
+         element : Type = Natural,",
     );
     assert!(TypeChecker::default().check_document(&document).is_ok());
 }
 
 #[test]
 fn rejects_an_ill_formed_signature() {
-    let document = kernel_document(
-        "FUNCTION invalid (element : Type) value (value : element) : value = value,",
-    );
+    let document =
+        kernel_document("invalid (element : Type) value (value : element) : value = value,");
     assert!(matches!(
         TypeChecker::default().check_functions(&document),
         Err(FunctionCheckingError::Signature {
@@ -80,9 +79,8 @@ fn rejects_an_ill_formed_signature() {
 
 #[test]
 fn rejects_a_body_that_disagrees_with_its_declared_type() {
-    let document = kernel_document(
-        "FUNCTION invalid (element : Type) value (value : element) : element = Type,",
-    );
+    let document =
+        kernel_document("invalid (element : Type) value (value : element) : element = Type,");
     assert!(matches!(
         TypeChecker::default().check_functions(&document),
         Err(FunctionCheckingError::Body {
@@ -95,7 +93,7 @@ fn rejects_a_body_that_disagrees_with_its_declared_type() {
 #[test]
 fn checks_data_families_and_exposes_constructors_to_functions() {
     let document = kernel_document(&format!(
-        "FUNCTION singleton (item : Type) value (value : item)
+        "singleton (item : Type) value (value : item)
            : (Vector of (item) length (successor of (zero)))
            = (prepend (item) length (zero) value (value) tail (empty of (item))),
          {VECTOR_DATA}{MATCH_DATA}",
@@ -148,7 +146,7 @@ const ENDPOINT_DATA: &str = "
     ],
     DATA Health : Type WITH [ok : Health],
     DATA Profile : Type WITH [profile of (owner : Session) : Profile],
-    FUNCTION Endpoint returning (response : Type) : Kind =
+    Endpoint returning (response : Type) : Kind =
       (Endpoint returning (response) access (bearer)),
     DATA Endpoint returning (response : Type) access (access : Access) : Kind WITH [
       health check : Endpoint returning (Health) access (public),
@@ -159,7 +157,7 @@ const ENDPOINT_DATA: &str = "
 fn unfolds_an_alias_in_a_constructor_result() {
     let document = kernel_document(&format!(
         "{ENDPOINT_DATA}
-         FUNCTION serve (response : Type) access (access : Access)
+         serve (response : Type) access (access : Access)
            at (endpoint : Endpoint returning (response) access (access))
            with (credential : Credential for (access)) : response
            = (MATCH endpoint WITH [
@@ -175,7 +173,7 @@ fn unfolds_an_alias_in_a_constructor_result() {
 fn an_unfolded_constructor_result_keeps_its_indices() {
     let document = kernel_document(&format!(
         "{ENDPOINT_DATA}
-         FUNCTION serve (response : Type) access (access : Access)
+         serve (response : Type) access (access : Access)
            at (endpoint : Endpoint returning (response) access (access))
            with (credential : Credential for (access)) : response
            = (MATCH endpoint WITH [
@@ -199,7 +197,7 @@ fn rejects_constructor_results_that_do_not_unfold_to_their_family() {
         (
             "DATA Flag : Type WITH [on : Flag, off : Flag],
              DATA Other : Type WITH [],
-             FUNCTION pick (flag : Flag) : Type
+             pick (flag : Flag) : Type
                = (MATCH flag WITH [WHEN on THEN Thing, WHEN off THEN Other]),
              DATA Thing : Type WITH [bad (flag : Flag) : pick (flag)],",
             "bad _",
@@ -207,7 +205,7 @@ fn rejects_constructor_results_that_do_not_unfold_to_their_family() {
         ),
         (
             "DATA Thing : Type WITH [bad : Loop],
-             FUNCTION Loop : Type = Loop,",
+             Loop : Type = Loop,",
             "bad",
             "Thing",
         ),
@@ -228,7 +226,7 @@ fn rejects_constructor_results_that_do_not_unfold_to_their_family() {
 fn checks_positivity_after_unfolding_a_constructor_result() {
     let document = kernel_document(
         "DATA Box of (item : Type) : Kind WITH [bad : Nested],
-         FUNCTION Nested : Kind = (Box of (Box of (Type))),",
+         Nested : Kind = (Box of (Box of (Type))),",
     );
     assert_eq!(
         TypeChecker::default().check_document(&document).err(),
@@ -275,8 +273,8 @@ fn a_large_field_that_is_not_a_uniform_parameter_is_rejected() {
 fn a_served_function_is_an_opaque_constant() {
     let document = kernel_document(
         "DATA Document : Type WITH [document of (text : Text) : Document],
-         SERVER FUNCTION read (path : Text) : Document,
-         FUNCTION read twice (path : Text) : Document = (read (path)),",
+         SERVER read (path : Text) : Document,
+         read twice (path : Text) : Document = (read (path)),",
     );
     TypeChecker::default().check_document(&document).unwrap();
 }
@@ -284,9 +282,9 @@ fn a_served_function_is_an_opaque_constant() {
 #[test]
 fn a_served_function_cannot_return_a_type() {
     for source in [
-        "SERVER FUNCTION make type : Type,",
+        "SERVER make type : Type,",
         "DATA Big : Kind WITH [big (code : Type) : Big],
-         SERVER FUNCTION make big : Big,",
+         SERVER make big : Big,",
     ] {
         assert!(matches!(
             TypeChecker::default().check_document(&kernel_document(source)),
@@ -351,15 +349,15 @@ const MATCH_DATA: &str = "
 #[test]
 fn checks_nested_patterns_and_dependent_fields() {
     let document = kernel_document(&format!(
-        "FUNCTION inspect (number : Natural) : Natural = (MATCH number WITH [
+        "inspect (number : Natural) : Natural = (MATCH number WITH [
             WHEN zero THEN zero,
             WHEN successor of (zero) THEN zero,
             WHEN successor of (successor of (previous)) THEN previous,
         ]),
-        FUNCTION consume (package : Package) : Natural = (MATCH package WITH [
+        consume (package : Package) : Natural = (MATCH package WITH [
             WHEN pack (element) value (value) THEN (use (element) value (value)),
         ]),
-        FUNCTION use (element : Type) value (value : element) : Natural = zero,
+        use (element : Type) value (value : element) : Natural = zero,
         {MATCH_DATA}"
     ));
     TypeChecker::default().check_document(&document).unwrap();
@@ -368,7 +366,7 @@ fn checks_nested_patterns_and_dependent_fields() {
 #[test]
 fn checks_an_empty_match_and_normalizes_it_under_a_binder() {
     let document = kernel_document(&format!(
-        "FUNCTION eliminate (impossible : Empty) : Type = (MATCH impossible WITH []),
+        "eliminate (impossible : Empty) : Type = (MATCH impossible WITH []),
          {MATCH_DATA}"
     ));
     TypeChecker::default().check_document(&document).unwrap();
@@ -423,7 +421,7 @@ fn rejects_invalid_plain_data_matches() {
     ] {
         let document = kernel_document(&format!(
             "{MATCH_DATA}
-             FUNCTION inspect (subject : {subject_type}) : Natural
+             inspect (subject : {subject_type}) : Natural
                  = (MATCH subject WITH [{cases}]),"
         ));
         assert_eq!(
@@ -452,7 +450,7 @@ fn reports_a_missing_nested_pattern_that_can_be_added_as_a_case() {
             format!(
                 "{MATCH_DATA}
                  DATA Other : Type WITH [field1 : Other],
-                 FUNCTION inspect (number : Natural) : Natural = (MATCH number WITH [
+                 inspect (number : Natural) : Natural = (MATCH number WITH [
                      WHEN zero THEN zero,
                      WHEN {nested_case} THEN zero,
                      {added_case}
@@ -496,7 +494,7 @@ const VECTOR_DATA: &str = "
 fn checks_indexed_matches_and_refines_the_branch_result_type() {
     let document = kernel_document(&format!(
         "{MATCH_DATA}{VECTOR_DATA}
-         FUNCTION copy (element : Type) length (size : Natural)
+         copy (element : Type) length (size : Natural)
              vector (vector : Vector of (element) length (size))
              : (Vector of (element) length (size))
              = (MATCH vector WITH [
@@ -504,23 +502,23 @@ fn checks_indexed_matches_and_refines_the_branch_result_type() {
                  WHEN prepend (item) length (length) value (value) tail (tail)
                      THEN (prepend (element) length (length) value (value) tail (tail)),
              ]),
-         FUNCTION tail of (element : Type) length (size : Natural)
+         tail of (element : Type) length (size : Natural)
              vector (vector : Vector of (element) length (successor of (size)))
              : (Vector of (element) length (size))
              = (MATCH vector WITH [
                  WHEN prepend (item) length (length) value (value) tail (tail) THEN tail,
              ]),
-         FUNCTION first of a pair (vector : Vector of (Natural) length (successor of (zero)))
+         first of a pair (vector : Vector of (Natural) length (successor of (zero)))
              : Natural = (MATCH vector WITH [
                  WHEN prepend (item) length (length) value (zero) tail (empty of (tail item))
                      THEN zero,
                  WHEN prepend (item) length (length) value (successor of (previous))
                      tail (empty of (tail item)) THEN previous,
              ]),
-         FUNCTION inspect empty (vector : Vector of (Natural) length (zero))
+         inspect empty (vector : Vector of (Natural) length (zero))
              : (MATCH vector WITH [WHEN empty of (item) THEN Natural])
              = (MATCH vector WITH [WHEN empty of (item) THEN zero]),
-         FUNCTION eliminate indexed (impossible : Indexed by (zero)) : Type
+         eliminate indexed (impossible : Indexed by (zero)) : Type
              = (MATCH impossible WITH []),"
     ));
     TypeChecker::default().check_document(&document).unwrap();
@@ -556,11 +554,11 @@ fn rejects_impossible_indexed_patterns_and_reports_reachable_missing_patterns() 
     ] {
         let document = kernel_document(&format!(
             "{MATCH_DATA}{VECTOR_DATA}
-             FUNCTION opaque of (number : Natural) : Natural = (MATCH number WITH [
+             opaque of (number : Natural) : Natural = (MATCH number WITH [
                  WHEN zero THEN zero,
                  WHEN successor of (previous) THEN (opaque of (previous)),
              ]),
-             FUNCTION inspect (number : Natural) vector (vector : Vector of (Natural) length ({indices}))
+             inspect (number : Natural) vector (vector : Vector of (Natural) length ({indices}))
                  : Natural = (MATCH vector WITH [{cases}]),"
         ));
         assert_eq!(
@@ -580,7 +578,7 @@ fn rejects_conflicting_indices_for_a_repeated_constructor_field() {
          DATA Equal (left : Natural) to (right : Natural) : Type WITH [
              equal at (number : Natural) : (Equal (number) to (number)),
          ],
-         FUNCTION eliminate (impossible : Equal (zero) to (successor of (zero)))
+         eliminate (impossible : Equal (zero) to (successor of (zero)))
              : Natural = (MATCH impossible WITH []),"
     ));
     TypeChecker::default().check_document(&document).unwrap();
@@ -596,12 +594,12 @@ fn excludes_constructors_with_an_impossible_indexed_field() {
          DATA Wrapper : Type WITH [
              wrap (field : At zero (successor of (zero))) : Wrapper,
          ],
-         FUNCTION eliminate wrapper (value : Wrapper) : Natural
+         eliminate wrapper (value : Wrapper) : Natural
              = (MATCH value WITH []),
          DATA Equal (left : Natural) to (right : Natural) : Type WITH [
              equal at (number : Natural) : (Equal (number) to (number)),
          ],
-         FUNCTION eliminate cycle (number : Natural)
+         eliminate cycle (number : Natural)
              proof (impossible : Equal (number) to (successor of (number)))
              : Natural = (MATCH impossible WITH []),"
     ));
@@ -612,7 +610,7 @@ fn excludes_constructors_with_an_impossible_indexed_field() {
 fn confines_index_refinements_to_the_matching_branch() {
     let document = kernel_document(&format!(
         "{MATCH_DATA}{VECTOR_DATA}
-         FUNCTION invalid (size : Natural) vector (vector : Vector of (Natural) length (size))
+         invalid (size : Natural) vector (vector : Vector of (Natural) length (size))
              : (Vector of (Natural) length (size))
              = (MATCH vector WITH [
                  WHEN empty of (item) THEN (empty of (item)),
@@ -636,7 +634,7 @@ fn proves_adding_zero_on_the_right_by_induction() {
          DATA (left : Natural) equals (right : Natural) : Type WITH [
              reflexivity of (number : Natural) : ((number) equals (number)),
          ],
-         FUNCTION adding zero to (number : Natural)
+         adding zero to (number : Natural)
              : (((number) plus (zero)) equals (number))
              = (MATCH number WITH [
                  WHEN zero THEN (reflexivity of (zero)),
@@ -644,13 +642,13 @@ fn proves_adding_zero_on_the_right_by_induction() {
                      (successor preserves equality from ((previous) plus (zero))
                          to (previous) by (adding zero to (previous))),
              ]),
-         FUNCTION successor preserves equality from (left : Natural) to (right : Natural)
+         successor preserves equality from (left : Natural) to (right : Natural)
              by (proof : (left) equals (right))
              : ((successor of (left)) equals (successor of (right)))
              = (MATCH proof WITH [
                  WHEN reflexivity of (number) THEN (reflexivity of (successor of (number))),
              ]),
-         FUNCTION (left : Natural) plus (right : Natural) : Natural
+         (left : Natural) plus (right : Natural) : Natural
              = (MATCH left WITH [
                  WHEN zero THEN right,
                  WHEN successor of (previous) THEN (successor of ((previous) plus (right))),
@@ -663,11 +661,11 @@ fn proves_adding_zero_on_the_right_by_induction() {
 fn checks_mutual_structural_recursion() {
     let document = kernel_document(&format!(
         "{MATCH_DATA}
-         FUNCTION even (number : Natural) : Boolean = (MATCH number WITH [
+         even (number : Natural) : Boolean = (MATCH number WITH [
              WHEN zero THEN true,
              WHEN successor of (previous) THEN (odd (previous)),
          ]),
-         FUNCTION odd (number : Natural) : Boolean = (MATCH number WITH [
+         odd (number : Natural) : Boolean = (MATCH number WITH [
              WHEN zero THEN false,
              WHEN successor of (previous) THEN (even (previous)),
          ]),"
@@ -679,7 +677,7 @@ fn checks_mutual_structural_recursion() {
 fn rejects_recursion_on_an_unrelated_constructor_field() {
     let document = kernel_document(&format!(
         "{MATCH_DATA}
-         FUNCTION recurse (first : Natural) with (second : Natural) : Natural
+         recurse (first : Natural) with (second : Natural) : Natural
              = (MATCH second WITH [
                  WHEN zero THEN zero,
                  WHEN successor of (previous) THEN (recurse (previous) with (second)),
@@ -694,7 +692,7 @@ fn rejects_recursion_on_an_unrelated_constructor_field() {
 #[test]
 fn rejects_negative_data_hidden_behind_a_transparent_function() {
     let document = kernel_document(
-        "FUNCTION alias : Type = Recursive,
+        "alias : Type = Recursive,
          DATA Recursive : Type WITH [
              wrap (field : ⁽(value : alias) -> Type) : Recursive,
          ],",
@@ -709,18 +707,18 @@ fn rejects_negative_data_hidden_behind_a_transparent_function() {
 fn rejects_expressions_without_the_required_types() {
     for (source, expected) in [
         (
-            "FUNCTION example : Type = (successor of _)",
+            "example : Type = (successor of _)",
             CheckingError::ExpectedFunctionType,
         ),
         (
-            "FUNCTION example : Natural = (successor of (Type))",
+            "example : Natural = (successor of (Type))",
             CheckingError::TypeMismatch,
         ),
         (
-            "FUNCTION example : Natural = (MATCH (MATCH zero WITH [WHEN value THEN value]) WITH [WHEN value THEN value])",
+            "example : Natural = (MATCH (MATCH zero WITH [WHEN value THEN value]) WITH [WHEN value THEN value])",
             CheckingError::MatchNeedsExpectedType,
         ),
-        ("FUNCTION example : Type = []", CheckingError::TypeMismatch),
+        ("example : Type = []", CheckingError::TypeMismatch),
     ] {
         let source = format!("{}{source}", include_str!("fixtures/sample.anyx"));
         assert_eq!(
@@ -739,7 +737,7 @@ fn rejects_expressions_without_the_required_types() {
 #[test]
 fn rejects_malformed_kernel_patterns() {
     let mut document = kernel_document(
-        "FUNCTION example : Natural = (MATCH zero WITH [WHEN successor of (number) THEN zero]),",
+        "example : Natural = (MATCH zero WITH [WHEN successor of (number) THEN zero]),",
     );
     let Declaration::Function {
         body: Term::Match { cases, .. },
@@ -768,7 +766,7 @@ fn rejects_malformed_kernel_patterns() {
 
 #[test]
 fn rejects_duplicate_kernel_declarations_and_unbound_references() {
-    let mut document = kernel_document("FUNCTION example : Type = Type");
+    let mut document = kernel_document("example : Type = Type");
     document.declarations.push(document.declarations[0].clone());
     let checker = TypeChecker::default();
     assert_eq!(
@@ -793,17 +791,13 @@ fn rejects_duplicate_kernel_declarations_and_unbound_references() {
 fn locates_declaration_errors_in_signatures_bodies_and_recursive_heads() {
     for (declaration, highlighted, diagnostic) in [
         (
-            "FUNCTION example : zero = zero",
+            "example : zero = zero",
             "example : zero",
             "signature of `example`",
         ),
+        ("example : Natural = Type", "Type", "body of `example`"),
         (
-            "FUNCTION example : Natural = Type",
-            "Type",
-            "body of `example`",
-        ),
-        (
-            "FUNCTION example : Natural = example",
+            "example : Natural = example",
             "example",
             "cannot establish structural termination",
         ),
@@ -829,9 +823,9 @@ fn locates_declaration_errors_in_signatures_bodies_and_recursive_heads() {
 #[test]
 fn separates_type_from_kind_and_checks_the_universe_of_both_function_type_parts() {
     let document = kernel_document(
-        "FUNCTION universe (number : Natural) : Kind = Type,
-         FUNCTION small : Kind = Type,
-         FUNCTION higher (item : small) : Kind = small,",
+        "universe (number : Natural) : Kind = Type,
+         small : Kind = Type,
+         higher (item : small) : Kind = small,",
     );
     let checker = TypeChecker::default().check_document(&document).unwrap();
     let natural = Term::Global(anyx_core::kernel::Global {
@@ -892,8 +886,8 @@ fn constructor_fields_must_fit_the_written_data_universe() {
 fn takes_and_returns_a_kind_level_data_type() {
     let document = kernel_document(
         "DATA Package : Kind WITH [pack (item : Type) : Package],
-         FUNCTION keep (package : Package) : Package = package,
-         FUNCTION package type : Kind = Package,",
+         keep (package : Package) : Package = package,
+         package type : Kind = Package,",
     );
     TypeChecker::default().check_document(&document).unwrap();
 }

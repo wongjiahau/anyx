@@ -9,9 +9,9 @@ use anyx_core::{
     lowering::GlobalKind,
 };
 
-/// The normal form of `FUNCTION value : (type) = (expression)`.
+/// The normal form of `value : (type) = (expression)`.
 fn value(r#type: &str, expression: &str) -> Term {
-    let source = format!("FUNCTION value : {type} = {expression},");
+    let source = format!("value : {type} = {expression},");
     let checked = files::single("main.anyx", &source)
         .and_then(|files| files.check())
         .map_err(|error| error.message)

@@ -8,13 +8,13 @@ DATA Result of (item : Type) WITH [
   success of (item : Type) with (value : item) : Result of (item),
   failure of (item : Type) because (reason : Text) : Result of (item),
 ],
-FUNCTION continue (action : Result of (| item : Type |))
+continue (action : Result of (| item : Type |))
   on success with (next : ⁽(value : item) -> Result of (Natural))
   : Result of (Natural) = ⁽MATCH action WITH [
     WHEN success of (item) with (value) THEN next (value),
     WHEN failure of (item) because (reason) THEN failure of (Natural) because (reason),
   ],
-FUNCTION continue on success
+continue on success
   : ((action : Result of (Natural)) ->
       ⁽(next : ⁽(value : Natural) -> Result of (Natural)) -> Result of (Natural))
   = ⁽LAMBDA action = ⁽LAMBDA next = continue (action) on success with (next),
@@ -42,10 +42,10 @@ fn body(checked: &files::Checked, name: &str) -> Term {
 #[test]
 fn a_named_lambda_captures_outer_bindings_and_can_call_a_local() {
     let checked = check(
-        "FUNCTION choose (first : Natural) : ((other : Natural) -> Natural)
+        "choose (first : Natural) : ((other : Natural) -> Natural)
            = ⁽LAMBDA other = first,
-         FUNCTION use (get value : ⁽(n : Natural) -> Natural) : Natural = get value 0,
-         FUNCTION answer : Natural = use (choose 7),",
+         use (get value : ⁽(n : Natural) -> Natural) : Natural = get value 0,
+         answer : Natural = use (choose 7),",
     )
     .unwrap();
     assert_eq!(body(&checked, "answer"), Term::Natural(7));
@@ -54,15 +54,15 @@ fn a_named_lambda_captures_outer_bindings_and_can_call_a_local() {
 #[test]
 fn a_named_lambda_uses_the_existing_type_and_termination_checks() {
     assert!(
-        check("FUNCTION wrong : Natural = ⁽LAMBDA n = n,")
+        check("wrong : Natural = ⁽LAMBDA n = n,")
             .err()
             .unwrap()
             .contains("expected a function type")
     );
     let error = check(
-        "FUNCTION looping (n : Natural) : ((other : Natural) -> Natural)
+        "looping (n : Natural) : ((other : Natural) -> Natural)
                = ⁽LAMBDA other = use (looping (n)),
-             FUNCTION use (f : ⁽(n : Natural) -> Natural) : Natural = f 0,",
+             use (f : ⁽(n : Natural) -> Natural) : Natural = f 0,",
     )
     .err()
     .unwrap();
@@ -76,23 +76,23 @@ fn a_named_lambda_uses_the_existing_type_and_termination_checks() {
 fn nested_gets_are_ordinary_bind_calls_with_fresh_continuations() {
     let checked = check(&format!(
         "{RESULT}
-         FUNCTION load (works : Boolean) : Result of (Text) = ⁽IF works
+         load (works : Boolean) : Result of (Text) = ⁽IF works
            THEN (success of (Text) with \"4\") ELSE (failure of (Text) because \"load\"),
-         FUNCTION parse revision (text : Text) for (works : Boolean) : Result of (Natural)
+         parse revision (text : Text) for (works : Boolean) : Result of (Natural)
            = ⁽IF works THEN (success of (Natural) with 4) ELSE (failure of (Natural) because \"parse\"),
-         FUNCTION revision (loads : Boolean) and (parses : Boolean) : Result of (Natural)
+         revision (loads : Boolean) and (parses : Boolean) : Result of (Natural)
            = ⁽USING (continue _ on success with _) IN ⁽success of (Natural) with
              ⁽successor of ⁽GET ⁽parse revision (GET ⁽load (loads)) for (parses),
-         FUNCTION explicit revision (loads : Boolean) and (parses : Boolean) : Result of (Natural)
+         explicit revision (loads : Boolean) and (parses : Boolean) : Result of (Natural)
            = continue (load (loads)) on success with ⁽LAMBDA text =
              ⁽continue (parse revision (text) for (parses)) on success with ⁽LAMBDA number =
                ⁽success of (Natural) with ⁽successor of (number),
-         FUNCTION written : Result of (Natural) = revision (true) and (true),
-         FUNCTION explicit : Result of (Natural) = explicit revision (true) and (true),
-         FUNCTION first failure : Result of (Natural) = revision (false) and (false),
-         FUNCTION second failure : Result of (Natural) = revision (true) and (false),
-         FUNCTION load error : Result of (Natural) = failure of (Natural) because \"load\",
-         FUNCTION parse error : Result of (Natural) = failure of (Natural) because \"parse\","
+         written : Result of (Natural) = revision (true) and (true),
+         explicit : Result of (Natural) = explicit revision (true) and (true),
+         first failure : Result of (Natural) = revision (false) and (false),
+         second failure : Result of (Natural) = revision (true) and (false),
+         load error : Result of (Natural) = failure of (Natural) because \"load\",
+         parse error : Result of (Natural) = failure of (Natural) because \"parse\","
     ))
     .unwrap();
     assert_eq!(body(&checked, "written"), body(&checked, "explicit"));
@@ -110,12 +110,12 @@ fn nested_gets_are_ordinary_bind_calls_with_fresh_continuations() {
 fn a_bind_value_sequences_sibling_gets_left_to_right() {
     let checked = check(&format!(
         "{RESULT}
-         FUNCTION combine (a : Natural) with (b : Natural) : Result of (Natural)
+         combine (a : Natural) with (b : Natural) : Result of (Natural)
            = success of (Natural) with (a),
-         FUNCTION written : Result of (Natural) = ⁽USING (continue on success) IN
+         written : Result of (Natural) = ⁽USING (continue on success) IN
            ⁽combine (GET ⁽failure of (Natural) because \"left\") with
                     (GET ⁽failure of (Natural) because \"right\"),
-         FUNCTION expected : Result of (Natural) = failure of (Natural) because \"left\","
+         expected : Result of (Natural) = failure of (Natural) because \"left\","
     ))
     .unwrap();
     assert_eq!(body(&checked, "written"), body(&checked, "expected"));
@@ -130,7 +130,7 @@ fn get_requires_a_scope_in_the_current_body() {
         "USING (continue on success) IN ⁽LET n BE 1 IN ⁽GET ⁽success of (Natural) with (n)",
         "USING (continue on success) IN ⁽success of _ with (GET ⁽success of (Natural) with 1)",
     ] {
-        let error = check(&format!("{RESULT} FUNCTION wrong : Natural = ⁽{body},"))
+        let error = check(&format!("{RESULT} wrong : Natural = ⁽{body},"))
             .err()
             .unwrap();
         assert!(error.contains("`GET` needs a `USING ... IN`"), "{error}");
@@ -141,13 +141,13 @@ fn get_requires_a_scope_in_the_current_body() {
 fn a_branch_can_delimit_its_own_get() {
     let checked = check(&format!(
         "{RESULT}
-         FUNCTION written : Result of (Natural)
+         written : Result of (Natural)
            = ⁽USING (continue on success) IN
              ⁽success of (Natural) with ⁽GET ⁽IF true
                THEN (success of (Natural) with 1)
                ELSE ⁽USING (continue on success) IN ⁽success of (Natural) with
                  ⁽GET ⁽failure of (Natural) because \"not selected\",
-         FUNCTION expected : Result of (Natural) = success of (Natural) with 1,"
+         expected : Result of (Natural) = success of (Natural) with 1,"
     ))
     .unwrap();
     assert_eq!(body(&checked, "written"), body(&checked, "expected"));
@@ -157,7 +157,7 @@ fn a_branch_can_delimit_its_own_get() {
 fn a_lambda_cannot_introduce_an_implicit_declaration_parameter() {
     let error = check(
         "DATA Indexed by (family : ⁽(n : Natural) -> Type) WITH [],
-         FUNCTION wrong (value : Indexed by
+         wrong (value : Indexed by
               (LAMBDA n = Optional (| item : Type |))) : Natural = 0,",
     )
     .err()

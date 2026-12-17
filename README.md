@@ -508,7 +508,7 @@ formatting it again changes nothing.
   before a word (a grammar's `FORMAT`) and ends in a bracket, or in what `⁽`
   groups, stays on one line while only that last part breaks, when it must
   break anyway, wouldn't fit on a line of its own, or the run breaks just
-  once: `RECORD Score WITH {` and `FUNCTION f : T = ⁽MATCH x WITH [`.
+  once: `Score : Type = ⁽RECORD {` and `f : T = ⁽MATCH x WITH [`.
 - **Spacing.** One space between items. `₎` attaches to the operand
   before it (`x₎ f`). `⁽` attaches to the operand after it (`a ⁽b`). Braces
   and custom brackets pad their contents

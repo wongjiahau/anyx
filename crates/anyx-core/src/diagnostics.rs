@@ -33,25 +33,23 @@ impl DeclarationCheckingError {
                 parser::Declaration::Use(_)
                 | parser::Declaration::Macro(_)
                 | parser::Declaration::Root(_) => {}
-                parser::Declaration::Function(function) => {
-                    let names = |failed: &str| declares(&function.definition.head, failed);
-                    if matches!(self, Self::Body { name: failed, .. } if names(failed)) {
-                        return Some(function.definition.body.span());
+                parser::Declaration::Definition(definition) => {
+                    let head = definition.head();
+                    let equation = definition.equation();
+                    if matches!(self, Self::Body { name, .. } if declares(head, name)) {
+                        return Some(equation.body.span());
                     }
-                    if matches!(self, Self::NonTerminatingFunctions(failed) if failed.iter().any(|failed| names(failed)))
+                    if matches!(self, Self::NonTerminatingFunctions(names) if names.iter().any(|name| declares(head, name)))
                     {
-                        return Some(function.definition.head.span());
+                        return Some(head.span());
                     }
-                    if let Some(span) = self.signature_span(
-                        &function.definition.head,
-                        function.definition.result.span(),
-                    ) {
+                    if let Some(span) = self.signature_span(head, equation.result.span()) {
                         return Some(span);
                     }
                 }
-                parser::Declaration::ServedFunction(function) => {
+                parser::Declaration::ServedDefinition(served) => {
                     if let Some(span) =
-                        self.signature_span(&function.typed.head, function.typed.result.span())
+                        self.signature_span(&served.typed.head, served.typed.result.span())
                     {
                         return Some(span);
                     }
@@ -61,11 +59,6 @@ impl DeclarationCheckingError {
                         data.declared.head(),
                         returns_span(data.declared.head(), data.declared.result()),
                     ) {
-                        return Some(span);
-                    }
-                }
-                parser::Declaration::Record(record) => {
-                    if let Some(span) = self.record_span(record) {
                         return Some(span);
                     }
                 }
@@ -90,19 +83,6 @@ impl DeclarationCheckingError {
             }
         }
         None
-    }
-
-    /// The record's head for its own errors, and its fields for errors in
-    /// the record type it names.
-    fn record_span(&self, record: &parser::Record) -> Option<Span> {
-        if let Some(span) = self.signature_span(
-            record.declared.head(),
-            returns_span(record.declared.head(), record.declared.result()),
-        ) {
-            return Some(span);
-        }
-        matches!(self, Self::Body { name, .. } if declares(record.declared.head(), name))
-            .then_some(record.fields.span)
     }
 
     fn signature_span(&self, head: &parser::Head, result: Span) -> Option<Span> {

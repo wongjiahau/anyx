@@ -6,8 +6,8 @@ and its values are written the same way. `core.grammar.anyx` is its grammar.
 
 ```
 DATA Colour WITH [red, green],
-FUNCTION (m : Natural) plus (n : Natural) : Natural = ...,
-FUNCTION favourite : Colour = red,
+(m : Natural) plus (n : Natural) : Natural = ...,
+favourite : Colour = red,
 ```
 
 ## Files
@@ -21,7 +21,7 @@ PUBLIC DATA Colour WITH [red, green],
 
 ## main.anyx
 USE "colours.anyx",
-FUNCTION favourite : Colour = red,
+favourite : Colour = red,
 ```
 
 A file names only what it declares and what the files it uses themselves
@@ -56,9 +56,9 @@ a parameter that a call doesn't write. The checker works it out from that
 argument's type.
 
 ```
-FUNCTION serve (endpoint : (| access : Access |) Endpoint returning (| response : Type |))
+serve (endpoint : (| access : Access |) Endpoint returning (| response : Type |))
   with (credential : (access) Credential) : Optional (response) = ...,
-FUNCTION a : Optional (Text) = serve (sign in) with (anonymous),
+a : Optional (Text) = serve (sign in) with (anonymous),
 ```
 
 An argument with no type of its own, such as `[]`, says it with an
@@ -77,7 +77,7 @@ PUBLIC MACRO (IF (condition) THEN (yes) ELSE (no)) = ⁽QUOTE (
     WHEN false THEN ⁽UNQUOTE (no),
   ]
 ),
-PUBLIC FUNCTION (a : Boolean) and (b : Boolean) : Boolean = ⁽IF a THEN b ELSE false,
+PUBLIC (a : Boolean) and (b : Boolean) : Boolean = ⁽IF a THEN b ELSE false,
 ```
 
 As a function, `IF` would evaluate both branches; as a macro, only the one
@@ -96,15 +96,15 @@ is an experiment, step 38 of `TODO.md`.
 
 ```
 SERVER DATA Account,
-SERVER FUNCTION account from (token : Text) : Optional (Account),
-CALLABLE FUNCTION signed in (token : Text) : Boolean = ...,
+SERVER account from (token : Text) : Optional (Account),
+CALLABLE signed in (token : Text) : Boolean = ...,
 ```
 
 - `SERVER DATA` has values but no constructors: the server chooses how to
   hold them, and no `MATCH` takes one apart.
-- `SERVER FUNCTION` has no body: the server implements it. Its type must
-  evidently have a value, so `SERVER FUNCTION oops : Never` is an error.
-- `CALLABLE FUNCTION` is one a client may call. Its body runs on the
+- `SERVER` before any other name has no value: the server implements it.
+  Its type must evidently have a value, so `SERVER oops : Never` is an error.
+- `CALLABLE` marks a definition a client may call. Its body runs on the
   server, so it may use what is `SERVER`, but its type can't.
 
 ## As a config language
@@ -134,18 +134,18 @@ DATA Metric WITH [error rate, latency, queue depth],
 DATA Alert WITH [
   page (team : Team) when (metric : Metric) stays above (limit : Natural) for (duration : Duration),
 ],
-RECORD Job WITH {
+Job : Type = ⁽RECORD {
   runs (schedule : Schedule),
   (retry : Retry = never retry),
   alerts (alerts : List of (Alert) = []),
 },
 
-FUNCTION nightly backup : Job = {
+nightly backup : Job = {
   runs ⁽every (sunday) at (2 am),
   (retry 3 times waiting (30 seconds) then doubling up to (10 minutes)),
   alerts [page (ops) when (error rate) stays above 5 for (10 minutes)],
 },
-FUNCTION report : Job = { runs ⁽weekdays at (9 am) },
+report : Job = { runs ⁽weekdays at (9 am) },
 ```
 
 The same `nightly backup` in YAML:

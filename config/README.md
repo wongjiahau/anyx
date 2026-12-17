@@ -1,7 +1,7 @@
 # anyx config
 
 Data and configuration files written in anyx. A schema is an anyx core
-document: `DATA` and `RECORD` give the shapes, `FUNCTION` the checks and
+document: `DATA` and `RECORD` give the shapes, definitions the checks and
 defaults, and `ROOT` names the type a config file holds. The core checks a
 config file as one value of that type.
 
@@ -14,7 +14,7 @@ anyx-config SCHEMA [FILE]    # checks FILE against SCHEMA, or SCHEMA alone
 ```
 ROOT Server,
 
-RECORD Server WITH {
+Server : Type = ⁽RECORD {
   listens on (port : Natural),
   (restarts : Restart policy = always restart),
 },
@@ -113,7 +113,7 @@ message:
 DATA Problem WITH [(name : Text) is not a part],
 DATA (problems : List of (Problem)) are none WITH [obviously : ([]) are none],
 
-RECORD Score WITH {
+Score : Type = ⁽RECORD {
   parts (parts : List of (Part) = []),
   sequence (sequence : List of (Sequence entry) = []),
   (checked : (wrong part names in (sequence) among (parts)) are none = obviously),

@@ -3,9 +3,9 @@
 //!
 //! - A `DATA` becomes a type in both, sent as JSON with its constructor's
 //!   name under `kind`. A `RECORD` is sent as its fields alone.
-//! - A `FUNCTION` without a body is served: a method of the Rust `Server`
+//! - A `SERVER` definition is served: a method of the Rust `Server`
 //!   trait.
-//! - A `FUNCTION` with a body is compiled to Rust as written.
+//! - A definition is compiled to Rust as written.
 //! - A bodied function with a parameter of an indexed family is an entry
 //!   point: the client calls it, one method per constructor, and the server
 //!   checks each argument against the type that constructor fixes before

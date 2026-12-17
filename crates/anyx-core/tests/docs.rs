@@ -30,7 +30,7 @@ PUBLIC DATA Colour WITH [
 ],
 
 # How much to paint.
-RECORD Job WITH {
+Job : Type = ⁽RECORD {
   # Coats, one at a time.
   coats (n : Natural),
   # The colour.
@@ -38,7 +38,7 @@ RECORD Job WITH {
 },
 
 # The favourite.
-FUNCTION favourite : Colour = red,
+favourite : Colour = red,
 ";
 
 #[test]

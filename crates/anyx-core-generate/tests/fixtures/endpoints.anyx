@@ -48,26 +48,26 @@ DATA Reply of (response : Type) or (error : Type) WITH [
 ## ---------------------------------------------------------------------------
 ## Records.
 
-RECORD Session WITH {
+Session : Type = ⁽RECORD {
   ## Send `token` as a bearer token to every endpoint that isn't public.
   token (Text),
   email (Text),
 },
 
-RECORD Shared file WITH {
+Shared file : Type = ⁽RECORD {
   named (name : Text),
   content (Text),
   revision (Integer),
 },
 
-RECORD Folder file WITH {
+Folder file : Type = ⁽RECORD {
   ## Relative to the shared folder, such as `Advent/O Come.poentaro`.
   at (path : Text),
   content (Text),
   revision (Integer),
 },
 
-RECORD Shared folder WITH {
+Shared folder : Type = ⁽RECORD {
   named (name : Text),
   files (List of (Folder file)),
   ## The folders with no file in them.
@@ -81,10 +81,10 @@ DATA Shared WITH [
   folder (folder : Shared folder),
 ],
 
-FUNCTION Migration id : Type = Text,
-FUNCTION Key id : Type = Text,
+Migration id : Type = Text,
+Key id : Type = Text,
 
-RECORD File summary WITH {
+File summary : Type = ⁽RECORD {
   ## Made by the browser that created the file. It never changes.
   id (Text),
   ## A slash path, such as `Hymns/hymn.poentaro`.
@@ -93,17 +93,17 @@ RECORD File summary WITH {
   trashed at (Optional (Instant)),
 },
 
-RECORD File WITH {
+File : Type = ⁽RECORD {
   summary (File summary),
   content (Text),
 },
 
-RECORD Version WITH {
+Version : Type = ⁽RECORD {
   revision (Integer),
   saved at (Instant),
 },
 
-RECORD Key WITH {
+Key : Type = ⁽RECORD {
   id (Key id),
   ## The start of the key, such as `poe_AbCd1234`.
   prefix (Text),
@@ -114,7 +114,7 @@ RECORD Key WITH {
   expired (Boolean),
 },
 
-RECORD Created key WITH {
+Created key : Type = ⁽RECORD {
   key (Key),
   ## What the owner pastes into their agent. It holds the whole key.
   prompt (Text),
@@ -128,18 +128,18 @@ DATA Status WITH [
   stopped (share id : Text),
 ],
 
-RECORD File link WITH {
+File link : Type = ⁽RECORD {
   share id (Text),
   for file (file id : Text),
   named (name : Text),
 },
 
-RECORD Folder link WITH {
+Folder link : Type = ⁽RECORD {
   share id (Text),
   for folder (folder : Text),
 },
 
-RECORD Links WITH {
+Links : Type = ⁽RECORD {
   files (List of (File link)),
   folders (List of (Folder link)),
 },
@@ -297,7 +297,7 @@ DATA Stop sharing folder error WITH [
 ## Endpoints. `(read only) Endpoint ...` and the like are `authenticated`: a
 ## public one says `(public)` too.
 
-FUNCTION (effect : Effect) Endpoint returning (response : Type) failing with (error : Type) : Kind =
+(effect : Effect) Endpoint returning (response : Type) failing with (error : Type) : Kind =
   ⁽(authenticated) (effect) Endpoint returning (response) failing with (error),
 
 DATA (access : Access) (effect : Effect) Endpoint
@@ -386,9 +386,9 @@ DATA (access : Access) (effect : Effect) Endpoint
 ## ---------------------------------------------------------------------------
 ## Served: the server implements these.
 
-SERVER FUNCTION account from (token : Text) : Optional (Account),
+SERVER account from (token : Text) : Optional (Account),
 
-SERVER FUNCTION handle
+SERVER handle
   (endpoint : (| access : Access |) (| effect : Effect |) Endpoint
     returning (| response : Type |) failing with (| error : Type |))
   as (caller : (access) Caller)
@@ -399,7 +399,7 @@ SERVER FUNCTION handle
 ## writes both sides, a client method and a server function per endpoint,
 ## which checks the credential and calls that endpoint's handler.
 
-CALLABLE FUNCTION serve
+CALLABLE serve
   (endpoint : (| access : Access |) (| effect : Effect |) Endpoint
     returning (| response : Type |) failing with (| error : Type |))
   with (credential : (access) Credential)

@@ -867,7 +867,7 @@ const FILES: &[(&str, &str)] = &[
 
 ROOT Score,
 
-RECORD Score WITH {
+Score : Type = ⁽RECORD {
     metadata (Metadata = {}),
     parts (List of (Part) = []),
     sequence (List of (Sequence entry) = []),
@@ -897,7 +897,7 @@ RECORD Score WITH {
 ## ── metadata ─────────────────────────────────────────────────────────────
 
 ## An empty text, `""`, leaves the title, subtitle or author unset.
-RECORD Metadata WITH {
+Metadata : Type = ⁽RECORD {
     title (Text = ""),
     subtitle (Text = ""),
     author (Text = ""),
@@ -951,7 +951,7 @@ DATA Offset WITH [unset, (x : Integer) by (y : Integer)],
 ## - font family: serif for the title, subtitle, author, part legend,
 ##   running title, lyrics and dynamics; monospace for the notes, chords
 ##   and note dash; sans serif for the rest.
-RECORD Style WITH {
+Style : Type = ⁽RECORD {
     font size (size : Length = unset),
     horizontal padding (horizontal : Length = unset),
     vertical padding (vertical : Length = unset),
@@ -963,7 +963,7 @@ RECORD Style WITH {
 
 ## Each kind of text's style, as in `styles { title { font size (32
 ## points) }, lyrics { (sans serif) } }`.
-RECORD Styles WITH {
+Styles : Type = ⁽RECORD {
     title (Style = {}),
     subtitle (Style = {}),
     author (Style = {}),
@@ -993,7 +993,7 @@ DATA Notation WITH [unset, numbered, violin, cello, abc, guitar, harmonica],
 
 ## What a preset changes, as in `{ visible parts ["A", "w"], notation
 ## (guitar) }`. A setting left out, or an empty list, is left as it is.
-RECORD Preset settings WITH {
+Preset settings : Type = ⁽RECORD {
     visible parts (List of (Text) = []),
     soloed parts (List of (Text) = []),
     notation (Notation = unset),
@@ -1028,7 +1028,7 @@ DATA Percentage WITH [unset, (level : Natural) percent],
 
 ## A part's options, as in `{ sound (violin), volume (80 percent) }`. An
 ## option left out, `""` or `unset`, is Poentaro's.
-RECORD Part options WITH {
+Part options : Type = ⁽RECORD {
     instrument (Text = ""),
     range from (lowest : Text = "") to (highest : Text = ""),
     sound (Sound = unset),
@@ -1243,7 +1243,7 @@ DATA Parts played WITH [
 ],
 
 ## How a section is played; each field left out plays it as written.
-RECORD Playing WITH {
+Playing : Type = ⁽RECORD {
     ## Which line of each named part to sing, as in `["w" line 2]`.
     with lines (lines : List of (Line choice) = []),
     (parts : Parts played = every part),
@@ -1264,16 +1264,14 @@ DATA Problem WITH [
 
 DATA (problems : List of ⁽Problem) are none WITH [obviously : [] are none],
 
-FUNCTION wrong part names in (names : List of ⁽Text) among (parts : List of ⁽Part) : List of (
-    Problem
-)
+wrong part names in (names : List of ⁽Text) among (parts : List of ⁽Part) : List of (Problem)
     = ⁽names₎
         keeping only (
             LAMBDA name = not ⁽parts₎ has one where ⁽LAMBDA part = (names of ⁽part) includes ⁽name
         )₎
         each turned into ⁽LAMBDA name = (name) is not a part,
 
-FUNCTION names of (part : Part) : List of (Text) = ⁽MATCH part WITH [
+names of (part : Part) : List of (Text) = ⁽MATCH part WITH [
     WHEN (display) (kind) THEN [display],
     WHEN (display) (kind) with (options) THEN [display],
     WHEN (display) as (abbreviation) (kind) THEN [display, abbreviation],
@@ -1281,7 +1279,7 @@ FUNCTION names of (part : Part) : List of (Text) = ⁽MATCH part WITH [
     WHEN could not convert (text) THEN [],
 ],
 
-FUNCTION part names in (part : Part) : List of (Text) = ⁽MATCH part WITH [
+part names in (part : Part) : List of (Text) = ⁽MATCH part WITH [
     WHEN (display) (kind) THEN parts named by ⁽kind,
     WHEN (display) (kind) with (options) THEN parts named by ⁽kind,
     WHEN (display) as (abbreviation) (kind) THEN parts named by ⁽kind,
@@ -1289,13 +1287,13 @@ FUNCTION part names in (part : Part) : List of (Text) = ⁽MATCH part WITH [
     WHEN could not convert (text) THEN [],
 ],
 
-FUNCTION parts named by (kind : Part kind) : List of (Text) = ⁽MATCH kind WITH [
+parts named by (kind : Part kind) : List of (Text) = ⁽MATCH kind WITH [
     WHEN follow (target) THEN [target],
     WHEN lyrics (targets) THEN targets,
     WHEN other THEN [],
 ],
 
-FUNCTION part names in (entry : Sequence entry) : List of (Text) = ⁽MATCH entry WITH [
+part names in (entry : Sequence entry) : List of (Text) = ⁽MATCH entry WITH [
     WHEN play (label) { with lines (lines), (parts) } THEN (parts chosen in ⁽lines) joined with ⁽MATCH parts WITH [
         WHEN every part THEN [],
         WHEN without (named) THEN named,
@@ -1303,33 +1301,33 @@ FUNCTION part names in (entry : Sequence entry) : List of (Text) = ⁽MATCH entr
     ],
 ],
 
-FUNCTION settings of (preset : Preset) : Preset settings = ⁽MATCH preset WITH [
+settings of (preset : Preset) : Preset settings = ⁽MATCH preset WITH [
     WHEN preset (name) with (settings) THEN settings,
     WHEN preset (name) with (settings) overriding (metadata) THEN settings,
 ],
 
-FUNCTION part names in (preset : Preset) : List of (Text)
+part names in (preset : Preset) : List of (Text)
     = ⁽LET { visible parts ⁽visible, soloed parts ⁽soloed, ETC } BE (settings of ⁽preset)
         IN (visible) joined with ⁽soloed,
 
-FUNCTION parts chosen in (lines : List of ⁽Line choice) : List of (Text)
+parts chosen in (lines : List of ⁽Line choice) : List of (Text)
     = (lines) each as (Text) by ⁽LAMBDA line = ⁽MATCH line WITH [
         WHEN (part) line (number) THEN part,
     ],
 
-FUNCTION part names in all of (parts : List of ⁽Part) : List of (Text) = ⁽parts₎
+part names in all of (parts : List of ⁽Part) : List of (Text) = ⁽parts₎
     each turned into (LAMBDA part = part names in ⁽part)₎
     joined together,
 
-FUNCTION part names in all of (entries : List of ⁽Sequence entry) : List of (Text) = ⁽entries₎
+part names in all of (entries : List of ⁽Sequence entry) : List of (Text) = ⁽entries₎
     each turned into (LAMBDA entry = part names in ⁽entry)₎
     joined together,
 
-FUNCTION part names in all of (presets : List of ⁽Preset) : List of (Text) = ⁽presets₎
+part names in all of (presets : List of ⁽Preset) : List of (Text) = ⁽presets₎
     each turned into (LAMBDA preset = part names in ⁽preset)₎
     joined together,
 
-FUNCTION volumes over (limit : Natural) percent in (parts : List of ⁽Part) : List of (Problem)
+volumes over (limit : Natural) percent in (parts : List of ⁽Part) : List of (Problem)
     = ⁽parts₎
         each as (List of ⁽Problem) by (
             LAMBDA part = ⁽MATCH part WITH [
@@ -1342,7 +1340,7 @@ FUNCTION volumes over (limit : Natural) percent in (parts : List of ⁽Part) : L
         )₎
         joined together,
 
-FUNCTION volumes over (limit : Natural) percent among (options : Part options) : List of (Problem)
+volumes over (limit : Natural) percent among (options : Part options) : List of (Problem)
     = ⁽LET { volume ⁽volume, ETC } BE options IN ⁽MATCH volume WITH [
         WHEN unset THEN [],
         WHEN (level) percent THEN ⁽IF level <= limit THEN [] ELSE [
@@ -1352,7 +1350,7 @@ FUNCTION volumes over (limit : Natural) percent among (options : Part options) :
 
 ## ── sizes that aren't zero ──────────────────────────────────────────────
 
-FUNCTION problems in (metadata : Metadata) : List of (Problem) = ⁽LET {
+problems in (metadata : Metadata) : List of (Problem) = ⁽LET {
     title ⁽title,
     subtitle ⁽subtitle,
     author ⁽author,
@@ -1376,7 +1374,7 @@ FUNCTION problems in (metadata : Metadata) : List of (Problem) = ⁽LET {
         ] : List of ⁽List of ⁽Problem
     ) joined together,
 
-FUNCTION problems in all of the presets (presets : List of ⁽Preset) : List of (Problem)
+problems in all of the presets (presets : List of ⁽Preset) : List of (Problem)
     = (
         presets₎
             each as (List of ⁽Problem) by (
@@ -1388,7 +1386,7 @@ FUNCTION problems in all of the presets (presets : List of ⁽Preset) : List of 
             )
     ) joined together,
 
-FUNCTION problems in each of the styles (styles : Styles) : List of (Problem) = ⁽LET {
+problems in each of the styles (styles : Styles) : List of (Problem) = ⁽LET {
     title ⁽title style,
     subtitle ⁽subtitle style,
     author ⁽author style,
@@ -1425,28 +1423,28 @@ FUNCTION problems in each of the styles (styles : Styles) : List of (Problem) = 
         ] : List of ⁽List of ⁽Problem
     ) joined together,
 
-FUNCTION problems in the style (style : Style) : List of (Problem) = ⁽LET { font size ⁽size, ETC } BE style
+problems in the style (style : Style) : List of (Problem) = ⁽LET { font size ⁽size, ETC } BE style
     IN problems of "font size" at ⁽size,
 
-FUNCTION problems of (setting : Text) at (length : Length) : List of (Problem)
+problems of (setting : Text) at (length : Length) : List of (Problem)
     = ⁽MATCH length WITH [
         WHEN unset THEN [],
         WHEN (count) points THEN problems of (setting) counting ⁽count,
     ],
 
-FUNCTION problems of (setting : Text) at (measures : Measures) : List of (Problem)
+problems of (setting : Text) at (measures : Measures) : List of (Problem)
     = ⁽MATCH measures WITH [
         WHEN unset THEN [],
         WHEN (count) measures THEN problems of (setting) counting ⁽count,
     ],
 
-FUNCTION problems of (setting : Text) at (columns : Columns) : List of (Problem)
+problems of (setting : Text) at (columns : Columns) : List of (Problem)
     = ⁽MATCH columns WITH [
         WHEN unset THEN [],
         WHEN (count) columns THEN problems of (setting) counting ⁽count,
     ],
 
-FUNCTION problems of (setting : Text) counting (count : Natural) : List of (Problem)
+problems of (setting : Text) counting (count : Natural) : List of (Problem)
     = ⁽IF count <= 0 THEN [setting₎ must not be zero] ELSE [],
 "#),
 ];
