@@ -146,6 +146,8 @@ pub struct Metadata {
     pub resting: Written<Visibility>,
     #[serde(rename = "dividers")]
     pub dividers: Written<Visibility>,
+    #[serde(rename = "pinyin")]
+    pub pinyin: Written<Visibility>,
     #[serde(rename = "offset")]
     pub offset: Written<Offset>,
     #[serde(rename = "texts")]
@@ -885,6 +887,88 @@ pub struct Playing {
     pub lines: Written<Vec<Written<LineChoice>>>,
     #[serde(rename = "parts")]
     pub parts: Written<PartsPlayed>,
+    #[serde(rename = "changes")]
+    pub changes: Written<SectionChanges>,
+}
+
+/// `Section changes`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SectionChanges {
+    #[serde(rename = "annotation")]
+    pub annotation: Written<String>,
+    #[serde(rename = "label")]
+    pub label: Written<String>,
+    #[serde(rename = "speed")]
+    pub speed: Written<Speed>,
+    #[serde(rename = "tempo")]
+    pub tempo: Written<String>,
+    #[serde(rename = "key")]
+    pub key: Written<KeyChange>,
+    #[serde(rename = "barLine")]
+    pub bar_line: Written<BarLine>,
+    #[serde(rename = "breaking")]
+    pub breaking: Written<SystemBreak>,
+    #[serde(rename = "merging")]
+    pub merging: Written<Merging>,
+    #[serde(rename = "resting")]
+    pub resting: Written<Visibility>,
+}
+
+/// `Speed`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum Speed {
+    #[serde(rename = "unset")]
+    Unset,
+    #[serde(rename = "beats per minute")]
+    BeatsPerMinute {
+        #[serde(rename = "count")]
+        count: Written<u64>,
+    },
+}
+
+/// `Key change`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum KeyChange {
+    #[serde(rename = "unset")]
+    Unset,
+    #[serde(rename = "to")]
+    To {
+        #[serde(rename = "name")]
+        name: Written<String>,
+    },
+    #[serde(rename = "shifted by")]
+    ShiftedBy {
+        #[serde(rename = "semitones")]
+        semitones: Written<i64>,
+    },
+}
+
+/// `Bar line`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum BarLine {
+    #[serde(rename = "unset")]
+    Unset,
+    #[serde(rename = "single")]
+    Single,
+    #[serde(rename = "double")]
+    Double,
+    #[serde(rename = "final")]
+    Final,
+}
+
+/// `System break`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum SystemBreak {
+    #[serde(rename = "unset")]
+    Unset,
+    #[serde(rename = "start a new system")]
+    StartANewSystem,
+    #[serde(rename = "stay on the same system")]
+    StayOnTheSameSystem,
 }
 
 /// `Sequence entry`.
@@ -900,7 +984,7 @@ pub struct SequenceEntry {
 /// The schema's files, each its path and text.
 const FILES: &[(&str, &str)] = &[
     ("config/examples/poentaro.schema.anyx", r#"## A Poentaro score, ported from Poentaro's
-## `crates/poentaro-grammar/poentaro.grammar.anyx` (master, 2026-12-01).
+## `crates/poentaro-grammar/poentaro.grammar.anyx` (master, 2026-12-17).
 ## Its notes stay in their own notation, in a raw string. A setting left
 ## `unset` is Poentaro's default in the metadata, and the metadata's value
 ## in a preset.
@@ -926,6 +1010,7 @@ Score : Type = ⁽RECORD {
                     ) among ⁽parts,
                     volumes over 100 percent in ⁽parts,
                     problems in ⁽metadata,
+                    problems in all of the entries ⁽sequence,
                     problems in all of the presets ⁽presets,
                 ] : List of ⁽List of ⁽Problem
             ) joined together
@@ -956,6 +1041,8 @@ Metadata : Type = ⁽RECORD {
     (merging : Merging = unset) duplicate measures across parts,
     (resting : Visibility = unset) resting parts,
     (dividers : Visibility = unset) system dividers,
+    ## Whether Chinese lyrics show how they are read.
+    (Visibility = unset) pinyin,
     ## How far the directives above a row move, across and down, in points.
     directive row offset (offset : Offset = unset),
     ## Text the converter from the old syntax kept because it could not read it.
@@ -1287,10 +1374,37 @@ Playing : Type = ⁽RECORD {
     ## Which line of each named part to sing, as in `["w" line 2]`.
     with lines (lines : List of (Line choice) = []),
     (parts : Parts played = every part),
+    ## What this time through changes, as if written on the section's first
+    ## measure; a bar line, on its last.
+    changing (changes : Section changes = {}),
 },
 
+## A change left out, `""` or `unset`, plays the section as written.
+Section changes : Type = ⁽RECORD {
+    annotation (Text = ""),
+    label (Text = ""),
+    at (speed : Speed = unset),
+    ## A change of tempo as a score writes it: `"rit:80/8"`.
+    tempo (Text = ""),
+    key (Key change = unset),
+    bar line (Bar line = unset),
+    (breaking : System break = unset),
+    (merging : Merging = unset) duplicate measures across parts,
+    (resting : Visibility = unset) resting parts,
+},
+
+DATA Speed WITH [unset, (count : Natural) beats per minute],
+
+## `key (to "Bb4")`, or `key (shifted by -2)` semitones from the key before.
+DATA Key change WITH [unset, to (name : Text), shifted by (semitones : Integer)],
+
+DATA Bar line WITH [unset, single, double, final],
+
+DATA System break WITH [unset, start a new system, stay on the same system],
+
 ## A section played, as in `play "Verse" { with lines ["w" line 2],
-## (with only ["S", "w"]) }`, or `play "Verse" {}` to play it as written.
+## (with only ["S", "w"]), changing { key (shifted by 2) } }`, or `play
+## "Verse" {}` to play it as written.
 DATA Sequence entry WITH [play (label : Text) (playing : Playing)],
 
 ## ── constraints ──────────────────────────────────────────────────────────
@@ -1334,7 +1448,7 @@ parts named by (kind : Part kind) : List of (Text) = ⁽MATCH kind WITH [
 ],
 
 part names in (entry : Sequence entry) : List of (Text) = ⁽MATCH entry WITH [
-    WHEN play (label) { with lines (lines), (parts) } THEN (parts chosen in ⁽lines) joined with ⁽MATCH parts WITH [
+    WHEN play (label) { with lines (lines), (parts), ETC } THEN (parts chosen in ⁽lines) joined with ⁽MATCH parts WITH [
         WHEN every part THEN [],
         WHEN without (named) THEN named,
         WHEN with only (named) THEN named,
@@ -1425,6 +1539,21 @@ problems in all of the presets (presets : List of ⁽Preset) : List of (Problem)
                 ]
             )
     ) joined together,
+
+problems in all of the entries (entries : List of ⁽Sequence entry) : List of (Problem) = ⁽entries₎
+    each as (List of ⁽Problem) by (
+        LAMBDA entry = ⁽MATCH entry WITH [
+            WHEN play (label) { with lines (lines), (parts), changing { at (speed), ETC } }
+                THEN problems of "beats per minute" at ⁽speed,
+        ]
+    )₎
+    joined together,
+
+problems of (setting : Text) at (speed : Speed) : List of (Problem)
+    = ⁽MATCH speed WITH [
+        WHEN unset THEN [],
+        WHEN (count) beats per minute THEN problems of (setting) counting ⁽count,
+    ],
 
 problems in each of the styles (styles : Styles) : List of (Problem) = ⁽LET {
     title ⁽title style,

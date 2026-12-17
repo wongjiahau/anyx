@@ -353,3 +353,24 @@ fn a_file_writes_its_record_without_braces() {
         ["score.anyx:2:7: `3` is `Natural`, where `Text` is expected"]
     );
 }
+
+#[test]
+fn an_entry_changes_its_section_for_one_time_through() {
+    let entry = |changes: &str| {
+        messages(&format!(
+            r#"sequence [play "Verse" {{ changing {{ {changes} }} }}]"#
+        ))
+    };
+    assert_eq!(
+        entry(
+            r#"annotation "Key change", key (shifted by 2), at (80 beats per minute),
+               bar line (final), (start a new system), (hide) resting parts"#
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(entry(r#"key (to "Bb4")"#), Vec::<String>::new());
+    assert_eq!(
+        entry("at (0 beats per minute)"),
+        ["score.anyx:1:1: \"beats per minute\" must not be zero"]
+    );
+}
