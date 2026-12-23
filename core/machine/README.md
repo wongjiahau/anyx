@@ -11,13 +11,36 @@ cc main.c arithmetic.s
 
 `--linux` writes it for Linux instead.
 
-## A program
+## Hello, world
+
+```
+main : Function of (0) words = ⁽LAMBDA machine =
+  ⁽(machine) then set (x0) to 1 since (obvious)₎
+    then point (x1) at "Hello, world!\n"₎
+    then set (x2) to 14 since (obvious)₎
+    then write x2 bytes from x1 to file x0 since (obvious)₎
+    then set (x0) to 0 since (obvious)₎
+    then return since (obvious),
+```
+
+After `point`, the type of `x1` is `address of 14 bytes`, and after `set`,
+that of `x2` is `the number 14`. So `write` can be checked: with 15, the
+program is refused, as it would show whatever comes after the text.
+
+```
+cargo run -p anyx-core-assemble -- core/machine/examples/hello.anyx > hello.s
+cc hello.s -o hello && ./hello
+```
+
+## A loop
 
 ```
 ## `0 + 1 + ... + (n - 1)`, with the count in `x1` and the total in `x2`.
 sum below : Function of (1) words = ⁽LAMBDA machine =
   ⁽(machine) then set (x1) to 0 since (obvious)₎
     then set (x2) to 0 since (obvious)₎
+    then forget which word is in (x1) since (obvious)₎
+    then forget which word is in (x2) since (obvious)₎
     then while (LAMBDA done = ⁽LAMBDA before =
       ⁽(before) then go to (done) if (x1) (is at least) (x0) since (obvious))
       do (LAMBDA inside =
@@ -58,6 +81,9 @@ Lsum_below_1:
 - **One rule for jumps.** A label expects a state, and only a machine in that
   state goes to it. For a loop, that state is what stays true each time
   around.
+- **A loop's state is what stays true.** A register that counts holds the
+  number 0 only the first time around, so `then forget which word is in
+  (x1)` says less about it before the loop. It takes no instruction.
 - **Evaluating is compiling.** The checker can already evaluate a program.
   That runs `while` and leaves instructions, so such functions cost nothing.
 
@@ -66,7 +92,8 @@ Lsum_below_1:
 - `aarch64.anyx`: the state, the instructions, blocks and jumps. An
   instruction is one definition: its type and its text.
 - `structured.anyx`: `while` and `if`, with nothing to trust.
-- `examples/arithmetic.anyx`: four functions, which CI calls from C on a Mac.
+- `examples/hello.anyx`: a whole program.
+- `examples/arithmetic.anyx`: four functions. CI runs both on a Mac.
 
 ## What is trusted
 
@@ -79,10 +106,14 @@ made up proof.
 
 ## What it doesn't do yet
 
-- Memory is only the stack, by push and pop. There are no pointers, so no use
-  after free to rule out yet (step 88 of `../TODO.md`).
-- A state says that a register holds a word, not which. So the checker knows
-  `sum below` is safe to run and returns a word, not that it is the right
-  one. Bounds, and a sum type's tag deciding its payload, need that (step 89).
+- Memory is the stack, by push and pop, and texts that never change. There
+  is none to write to through an address, nor to free, so no use after free
+  to rule out yet (step 88 of `../TODO.md`).
+- Only a number that is set is known; what is calculated from it is any
+  word. So an index isn't proved to be in bounds, and the checker knows
+  `sum below` is safe to run, not that its answer is right (step 89).
+- `write` may write fewer bytes, or fail; its answer in `x0` is only a word.
+- On macOS it calls the system directly, whose numbers Apple doesn't promise
+  to keep.
 - A program can't call another (step 90), and uses only `x0` to `x7`.
 - A program that never returns is accepted.

@@ -930,7 +930,7 @@ impl<'source> Resolver<'source> {
         }
         for function in kernel::ARITHMETIC
             .into_iter()
-            .chain([kernel::TEXT_EQUALITY])
+            .chain([kernel::TEXT_EQUALITY, kernel::TEXT_BYTES])
         {
             self.globals.insert(function, GlobalKind::Function);
         }

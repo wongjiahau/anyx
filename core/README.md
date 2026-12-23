@@ -31,7 +31,8 @@ share one namespace, so `red` may come from two files and still be told
 apart by type. Every file also uses the prelude, `crates/anyx-core/prelude.anyx`:
 `Boolean`, `Nothing`, `Never`, `Optional _`, `Instant` and `Duration`, with
 `30 seconds` and `duration { 1 hours, 30 minutes }` for durations. `_ + _` and `_ * _` on
-`Natural` are built into the kernel.
+`Natural` are built into the kernel, and so is `bytes in _`, the length of a
+`Text` in UTF-8.
 
 ## Docs
 

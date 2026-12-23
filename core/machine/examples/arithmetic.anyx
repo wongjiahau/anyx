@@ -7,6 +7,8 @@ USE "../structured.anyx",
 sum below : Function of (1) words = ⁽LAMBDA machine =
   ⁽(machine) then set (x1) to 0 since (obvious)₎
     then set (x2) to 0 since (obvious)₎
+    then forget which word is in (x1) since (obvious)₎
+    then forget which word is in (x2) since (obvious)₎
     then while (LAMBDA done = ⁽LAMBDA before =
       ⁽(before) then go to (done) if (x1) (is at least) (x0) since (obvious))
       do (LAMBDA inside =
@@ -36,6 +38,7 @@ sum of squares : Function of (2) words = ⁽LAMBDA machine =
 greatest common divisor : Function of (2) words = ⁽LAMBDA machine =
   ⁽(machine) then set (x2) to 0 since (obvious)₎
     then set (x3) to 0 since (obvious)₎
+    then forget which word is in (x3) since (obvious)₎
     then while (LAMBDA done = ⁽LAMBDA before =
       ⁽(before) then go to (done) if (x1) (equals) (x2) since (obvious))
       do (LAMBDA inside =

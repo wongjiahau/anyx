@@ -1,0 +1,12 @@
+## A whole program: C calls `main` first, and what it returns, 0, tells the
+## shell that all went well.
+
+USE "../aarch64.anyx",
+
+main : Function of (0) words = ⁽LAMBDA machine =
+  ⁽(machine) then set (x0) to 1 since (obvious)₎
+    then point (x1) at "Hello, world!\n"₎
+    then set (x2) to 14 since (obvious)₎
+    then write x2 bytes from x1 to file x0 since (obvious)₎
+    then set (x0) to 0 since (obvious)₎
+    then return since (obvious),

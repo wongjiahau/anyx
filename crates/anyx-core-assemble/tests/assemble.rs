@@ -3,9 +3,14 @@
 
 use anyx_core::files::{self, Files};
 use anyx_core_assemble::{Function, MACHINE, Platform, assemble, file};
-use std::{fs, path::Path, process::Command};
+use std::{
+    fs,
+    path::Path,
+    process::{Command, Output},
+};
 
 const STRUCTURED: &str = include_str!("../../../core/machine/structured.anyx");
+const HELLO: &str = include_str!("../../../core/machine/examples/hello.anyx");
 const ARITHMETIC: &str = include_str!("../../../core/machine/examples/arithmetic.anyx");
 
 fn load(source: &str, machine: &str) -> Result<Files, String> {
@@ -55,7 +60,7 @@ const FALSE_PROOF: &str =
     "`obvious` is `Proof that (true)`, where `Proof that (false)` is expected";
 
 /// What two places that disagree about the machine are.
-const WRONG_STATE: &str = "this is `Machine in ((registers (word) (junk)";
+const WRONG_STATE: &str = "this is `Machine in ((registers (word) (";
 
 #[test]
 fn a_program_is_written_in_order() {
@@ -226,6 +231,83 @@ fn only_the_machine_is_trusted() {
     assert!(message.contains("PUBLIC"), "{message}");
 }
 
+/// `steps` with `x0` ready to write to standard output, then a return.
+fn writing(steps: &str) -> String {
+    format!(
+        "⁽(machine) then set (x0) to 1 since (obvious)₎ {steps}
+           then write x2 bytes from x1 to file x0 since (obvious)₎
+           then return since (obvious)"
+    )
+}
+
+#[test]
+fn only_bytes_that_are_there_are_written() {
+    let hello = "then point (x1) at \"Hello, world!\\n\"₎";
+    body(
+        0,
+        &writing(&format!("{hello} then set (x2) to 14 since (obvious)₎")),
+    );
+    // One byte too many would show whatever comes after the text.
+    refuses(
+        0,
+        &writing(&format!("{hello} then set (x2) to 15 since (obvious)₎")),
+        FALSE_PROOF,
+    );
+    // Nor can the count be unknown, or the address any word.
+    refuses(
+        0,
+        &writing(&format!(
+            "{hello} then set (x2) to 14 since (obvious)₎
+             then forget which word is in (x2) since (obvious)₎"
+        )),
+        FALSE_PROOF,
+    );
+    refuses(
+        0,
+        &writing("then set (x1) to 4096 since (obvious)₎ then set (x2) to 1 since (obvious)₎"),
+        FALSE_PROOF,
+    );
+    // An address isn't a word to calculate with.
+    refuses(
+        0,
+        &writing(&format!(
+            "{hello} then set (x2) to 14 since (obvious)₎
+             then add 1 to (x1) since (obvious)₎"
+        )),
+        FALSE_PROOF,
+    );
+}
+
+#[test]
+fn a_text_is_counted_and_written_in_bytes() {
+    // Two characters of three bytes each, a quote and a backslash.
+    let steps = |count| {
+        writing(&format!(
+            "then point (x1) at \"你好\\\"\\\\\"₎ then set (x2) to {count} since (obvious)₎"
+        ))
+    };
+    let written = body(0, &steps(8));
+    assert!(
+        written.contains(r#".ascii "\344\275\240\345\245\275\"\\""#),
+        "{written}"
+    );
+    refuses(0, &steps(9), FALSE_PROOF);
+}
+
+#[test]
+fn a_known_number_is_forgotten_before_a_loop() {
+    // `x1` holds the number 0 at first, and another the next time around.
+    refuses(
+        1,
+        "⁽(machine) then set (x1) to 0 since (obvious)₎
+           then while (LAMBDA done = ⁽LAMBDA before =
+             ⁽(before) then go to (done) if (x1) (equals) (x0) since (obvious))
+           do (LAMBDA inside = ⁽(inside) then add 1 to (x1) since (obvious))₎
+           then return since (obvious)",
+        "(the number 0)",
+    );
+}
+
 /// The examples, called from C, against C's own answers.
 const CALLS: &str = r#"
 #include <stdint.h>
@@ -257,6 +339,34 @@ int main(void) {
 }
 "#;
 
+/// Compile `source`, and `calls` in C if it needs a caller, and run it.
+fn run(name: &str, source: &str, calls: Option<&str>) -> Output {
+    let platform = if cfg!(target_os = "macos") {
+        Platform::MacOs
+    } else {
+        Platform::Linux
+    };
+    let functions = written_on(source, MACHINE, platform).unwrap_or_else(|error| panic!("{error}"));
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    let assembly = folder.join(format!("{name}.s"));
+    fs::write(&assembly, file(&functions, platform)).expect("write the assembly");
+    let program = folder.join(name);
+    let mut compiler = Command::new("cc");
+    compiler.arg(&assembly).arg("-o").arg(&program);
+    if let Some(calls) = calls {
+        let path = folder.join(format!("{name}.c"));
+        fs::write(&path, calls).expect("write the C");
+        compiler.arg(path);
+    }
+    let compiled = compiler.output().expect("run cc");
+    assert!(
+        compiled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+    Command::new(&program).output().expect("run the program")
+}
+
 /// Only an AArch64 computer runs what this writes; CI has one, a Mac.
 #[test]
 #[cfg_attr(
@@ -264,33 +374,21 @@ int main(void) {
     ignore = "needs an AArch64 computer"
 )]
 fn the_examples_answer_as_c_does() {
-    let platform = if cfg!(target_os = "macos") {
-        Platform::MacOs
-    } else {
-        Platform::Linux
-    };
-    let functions =
-        written_on(ARITHMETIC, MACHINE, platform).unwrap_or_else(|error| panic!("{error}"));
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR"));
-    let [assembly, calls, program] =
-        ["arithmetic.s", "calls.c", "calls"].map(|name| folder.join(name));
-    fs::write(&assembly, file(&functions, platform)).expect("write the assembly");
-    fs::write(&calls, CALLS).expect("write the C");
-    let compiled = Command::new("cc")
-        .args([&calls, &assembly])
-        .arg("-o")
-        .arg(&program)
-        .output()
-        .expect("run cc");
-    assert!(
-        compiled.status.success(),
-        "{}",
-        String::from_utf8_lossy(&compiled.stderr)
-    );
-    let ran = Command::new(&program).output().expect("run the program");
+    let ran = run("arithmetic", ARITHMETIC, Some(CALLS));
     assert!(
         ran.status.success(),
         "{}",
         String::from_utf8_lossy(&ran.stdout)
     );
+}
+
+#[test]
+#[cfg_attr(
+    not(all(target_arch = "aarch64", any(target_os = "macos", target_os = "linux"))),
+    ignore = "needs an AArch64 computer"
+)]
+fn hello_world_says_so() {
+    let ran = run("hello", HELLO, None);
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "Hello, world!\n");
+    assert_eq!(ran.status.code(), Some(0));
 }

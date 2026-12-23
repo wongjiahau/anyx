@@ -232,3 +232,17 @@ fn a_match_takes_a_list_literal_apart() {
     none : List of (Natural) = again [],";
     assert!(matches!(body(rebuilt, "none"), Term::Match { .. }));
 }
+
+#[test]
+fn a_literal_text_is_counted_in_bytes() {
+    let source = "
+DATA Proof that (claim : Boolean) : Type WITH [obvious : Proof that (true)],
+three each : Proof that (bytes in \"你好\" <= 6) = obvious,
+unknown (text : Text) : Natural = bytes in (text),
+";
+    let checked = anyx_core::files::single("main.anyx", source).and_then(|files| files.check());
+    assert_eq!(checked.err(), None);
+    let short = source.replace("<= 6", "<= 5");
+    let checked = anyx_core::files::single("main.anyx", &short).and_then(|files| files.check());
+    assert!(checked.is_err());
+}

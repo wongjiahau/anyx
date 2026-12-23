@@ -3,9 +3,10 @@
 //! There is little to do. `core/machine/aarch64.anyx` gives each instruction
 //! its type and its text, and the checker has checked the program against
 //! those types. Normalizing it runs every function it is built from, such as
-//! `_ then while _ do _`, and leaves only the machine's own three: writing
-//! an instruction, a block and a repeat. This crate walks them in order and
-//! names the labels.
+//! `_ then while _ do _`, and leaves only what the machine does itself:
+//! an instruction, a block, a repeat, and what each platform spells its own
+//! way, a text's address and a call of the operating system. This crate
+//! walks them in order and names the labels.
 
 use anyx_core::{
     files::{Checked, Files},
@@ -20,6 +21,9 @@ pub const MACHINE: &str = include_str!("../../../core/machine/aarch64.anyx");
 const WRITING: &str = "_ writing _ _ into _";
 const BLOCK: &str = "_ then block up to _ _";
 const REPEAT: &str = "_ then repeat up to _ _";
+const TAKEN: &str = "_ taken to be in _";
+const POINT: &str = "_ then point _ at _";
+const WRITE: &str = "_ then write x2 bytes from x1 to file x0 since _";
 const FUNCTION: &str = "Function of _ words";
 /// How many arguments the C calling convention passes in registers.
 const ARGUMENTS: u128 = 8;
@@ -76,6 +80,7 @@ pub fn assemble(
             platform,
             labels: 0,
             text: String::new(),
+            data: Vec::new(),
         };
         writer
             .program(&program, &mut Vec::new())
@@ -88,7 +93,12 @@ pub fn assemble(
         if platform == Platform::Linux {
             let _ = writeln!(assembly, ".type {symbol}, %function");
         }
-        let _ = write!(assembly, "{underscore}{symbol}:\n{}", writer.text);
+        let _ = write!(
+            assembly,
+            "{underscore}{symbol}:\n{}{}",
+            writer.text,
+            writer.data()
+        );
         functions.push(Function {
             symbol,
             arguments,
@@ -217,13 +227,25 @@ struct Writer<'a> {
     platform: Platform,
     labels: usize,
     text: String,
+    /// The texts it points at.
+    data: Vec<String>,
 }
 
 /// A step of a program, waiting for the machine it takes to be written.
 enum Step<'a> {
-    Instruction { text: &'a str, operands: &'a Term },
+    Instruction {
+        text: &'a str,
+        operands: &'a Term,
+    },
     Block(&'a Term),
     Repeat(&'a Term),
+    Point {
+        register: &'a str,
+        text: &'a str,
+    },
+    Write,
+    /// Nothing to do: only the machine's type changes.
+    Taken,
 }
 
 impl Writer<'_> {
@@ -258,6 +280,15 @@ impl Writer<'_> {
                 }
                 (BLOCK, [_, before, _, body]) => (before, Step::Block(body)),
                 (REPEAT, [_, before, _, body]) => (before, Step::Repeat(body)),
+                (POINT, [_, before, Term::Global(register), Term::Text(text)]) => (
+                    before,
+                    Step::Point {
+                        register: &register.name,
+                        text,
+                    },
+                ),
+                (WRITE, [_, before, _]) => (before, Step::Write),
+                (TAKEN, [_, before, _]) => (before, Step::Taken),
                 _ => return Err(unevaluated(machine)),
             };
             steps.push(step);
@@ -266,6 +297,16 @@ impl Writer<'_> {
         for step in steps.into_iter().rev() {
             match step {
                 Step::Instruction { text, operands } => self.instruction(text, operands, locals)?,
+                Step::Point { register, text } => self.point(register, text),
+                Step::Write => {
+                    // The call's number goes where each system looks for it.
+                    let call = match self.platform {
+                        Platform::MacOs => "  mov x16, #4\n  svc #0x80\n",
+                        Platform::Linux => "  mov x8, #64\n  svc #0\n",
+                    };
+                    self.text.push_str(call);
+                }
+                Step::Taken => {}
                 Step::Block(body) => {
                     let label = self.label();
                     self.labelled(body, label, locals)?;
@@ -327,6 +368,55 @@ impl Writer<'_> {
             },
             _ => Err(unevaluated(operand)),
         }
+    }
+
+    /// The address of `text`, in two parts: its page, then where in it.
+    fn point(&mut self, register: &str, text: &str) {
+        self.data.push(text.to_owned());
+        let name = self.data_name(self.data.len());
+        let _ = match self.platform {
+            Platform::MacOs => writeln!(
+                self.text,
+                "  adrp {register}, {name}@PAGE\n  add {register}, {register}, {name}@PAGEOFF"
+            ),
+            Platform::Linux => writeln!(
+                self.text,
+                "  adrp {register}, {name}\n  add {register}, {register}, :lo12:{name}"
+            ),
+        };
+    }
+
+    fn data_name(&self, number: usize) -> String {
+        let local = match self.platform {
+            Platform::MacOs => "l_",
+            Platform::Linux => ".L",
+        };
+        format!("{local}{}_text_{number}", self.symbol)
+    }
+
+    /// The texts, in the part of the program that can't be written to.
+    fn data(&self) -> String {
+        if self.data.is_empty() {
+            return String::new();
+        }
+        let mut written = match self.platform {
+            Platform::MacOs => "\n.section __TEXT,__const\n",
+            Platform::Linux => "\n.section .rodata\n",
+        }
+        .to_owned();
+        for (index, text) in self.data.iter().enumerate() {
+            let _ = write!(written, "{}:\n  .ascii \"", self.data_name(index + 1));
+            for byte in text.bytes() {
+                let _ = match byte {
+                    b'"' | b'\\' => write!(written, "\\{}", char::from(byte)),
+                    b' '..=b'~' => write!(written, "{}", char::from(byte)),
+                    _ => write!(written, "\\{byte:03o}"),
+                };
+            }
+            written.push_str("\"\n");
+        }
+        written.push_str(".text\n");
+        written
     }
 
     fn label(&mut self) -> usize {

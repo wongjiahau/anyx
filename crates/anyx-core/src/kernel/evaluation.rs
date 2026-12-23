@@ -366,6 +366,12 @@ impl Definitions {
                 .map(Value::Natural)
                 .ok_or(EvaluationError::NaturalOverflow);
         }
+        if global.kind == GlobalKind::Function
+            && global.name == super::TEXT_BYTES
+            && let [Value::Text(text)] = arguments.as_slice()
+        {
+            return Ok(Value::Natural(text.len() as u128));
+        }
         // A comparison of two literals; with an unknown argument it waits.
         let holds = match arguments.as_slice() {
             [Value::Text(left), Value::Text(right)] if global.name == super::TEXT_EQUALITY => {

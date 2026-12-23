@@ -9,7 +9,7 @@
 ## The kernel knows none of this. A machine and what an instruction does to
 ## one are `SERVER`: the checker takes their types on trust, as it can't look
 ## inside a processor. Evaluating a program, as the checker can, runs every
-## function in it and leaves only these, which `anyx-core-assemble` writes.
+## function in it and leaves only what is `SERVER`, which `anyx-core-assemble` writes.
 ##
 ## So this file is what there is to trust, beside the kernel, that crate and
 ## the assembler: each instruction must do to a real machine what its type
@@ -20,8 +20,12 @@
 PUBLIC DATA Contents WITH [
   # Left over from before, so it can't be read.
   junk,
-  # 64 bits.
+  # 64 bits, whichever they are.
   word,
+  # 64 bits known to be this number.
+  the number (number : Natural),
+  # Where this many bytes are, which can be read and never change.
+  address of (count : Natural) bytes,
 ],
 
 ## The registers a program may use. All are the caller's to lose, so a
@@ -81,12 +85,13 @@ what (register : Register) holds among (registers : Registers) : Contents
     ],
   ],
 
-## `state` once `register` holds a word.
-PUBLIC (state : State) with a word in (register : Register) : State = ⁽MATCH state WITH [
-  WHEN (registers) with stack (stack) THEN
-    ((registers) once (register) holds (word)) with stack (stack),
-  WHEN returned THEN returned,
-],
+## `state` once `register` holds `new`.
+PUBLIC (state : State) with (new : Contents) in (register : Register) : State
+  = ⁽MATCH state WITH [
+    WHEN (registers) with stack (stack) THEN
+      ((registers) once (register) holds (new)) with stack (stack),
+    WHEN returned THEN returned,
+  ],
 
 ## `state` once what `register` holds is also on top of the stack.
 PUBLIC (state : State) with (register : Register) pushed : State = ⁽MATCH state WITH [
@@ -106,13 +111,41 @@ PUBLIC (state : State) with the top popped into (register : Register) : State
     WHEN returned THEN returned,
   ],
 
-PUBLIC (register : Register) holds a word in (state : State) : Boolean = ⁽MATCH state WITH [
-  WHEN (registers) with stack (stack) THEN ⁽MATCH what (register) holds among (registers) WITH [
+PUBLIC what (register : Register) holds in (state : State) : Contents = ⁽MATCH state WITH [
+  WHEN (registers) with stack (stack) THEN what (register) holds among (registers),
+  WHEN returned THEN junk,
+],
+
+PUBLIC (register : Register) holds something in (state : State) : Boolean
+  = ⁽MATCH what (register) holds in (state) WITH [
     WHEN junk THEN false,
     WHEN word THEN true,
+    WHEN the number (number) THEN true,
+    WHEN address of (count) bytes THEN true,
   ],
-  WHEN returned THEN false,
-],
+
+## A word to calculate with. An address isn't one, so none is made up.
+PUBLIC (register : Register) holds a word in (state : State) : Boolean
+  = ⁽MATCH what (register) holds in (state) WITH [
+    WHEN junk THEN false,
+    WHEN word THEN true,
+    WHEN the number (number) THEN true,
+    WHEN address of (count) bytes THEN false,
+  ],
+
+## `count` holds a known number, and `address` at least that many bytes.
+PUBLIC (count : Register) bytes are at (address : Register) in (state : State) : Boolean
+  = ⁽MATCH what (count) holds in (state) WITH [
+    WHEN junk THEN false,
+    WHEN word THEN false,
+    WHEN the number (wanted) THEN ⁽MATCH what (address) holds in (state) WITH [
+      WHEN junk THEN false,
+      WHEN word THEN false,
+      WHEN the number (number) THEN false,
+      WHEN address of (available) bytes THEN wanted <= available,
+    ],
+    WHEN address of (count) bytes THEN false,
+  ],
 
 PUBLIC something is on the stack in (state : State) : Boolean = ⁽MATCH state WITH [
   WHEN (registers) with stack (stack) THEN ⁽MATCH stack WITH [
@@ -174,6 +207,18 @@ SERVER (ONCE machine : Machine in ((| ERASED before : State |)))
   writing (text : Text) (operands : List of (Operand)) into (ERASED after : State)
   : Machine in (after),
 
+## Saying less about the machine, which takes no instruction.
+SERVER (ONCE machine : Machine in ((| ERASED before : State |)))
+  taken to be in (ERASED after : State) : Machine in (after),
+
+## `register` is known to hold a word, and no longer which. The state a loop
+## comes back to can't say which number a register that counts holds.
+PUBLIC (ONCE machine : Machine in ((| ERASED state : State |)))
+  then forget which word is in (register : Register)
+  since (ERASED proof : Proof that ((register) holds a word in (state)))
+  : Machine in ((state) with (word) in (register))
+  = (machine) taken to be in ((state) with (word) in (register)),
+
 ## Instructions. Each says what it reads must hold a word, and what state it
 ## leaves.
 
@@ -181,27 +226,27 @@ SERVER (ONCE machine : Machine in ((| ERASED before : State |)))
 PUBLIC (ONCE machine : Machine in ((| ERASED state : State |)))
   then set (to : Register) to (number : Natural)
   since (ERASED proof : Proof that (number <= 65535))
-  : Machine in ((state) with a word in (to))
-  = (machine) writing "mov _, _" [register (to), number (number)] into ((state) with a word in (to)),
+  : Machine in ((state) with (the number (number)) in (to))
+  = (machine) writing "mov _, _" [register (to), number (number)] into ((state) with (the number (number)) in (to)),
 
 PUBLIC (ONCE machine : Machine in ((| ERASED state : State |)))
   then copy (from : Register) into (to : Register)
-  since (ERASED proof : Proof that ((from) holds a word in (state)))
-  : Machine in ((state) with a word in (to))
-  = (machine) writing "mov _, _" [register (to), register (from)] into ((state) with a word in (to)),
+  since (ERASED proof : Proof that ((from) holds something in (state)))
+  : Machine in ((state) with (what (from) holds in (state)) in (to))
+  = (machine) writing "mov _, _" [register (to), register (from)] into ((state) with (what (from) holds in (state)) in (to)),
 
 ## 12 bits is what an `add` can hold.
 PUBLIC (ONCE machine : Machine in ((| ERASED state : State |)))
   then add (number : Natural) to (to : Register)
   since (ERASED proof : Proof that ((number <= 4095) and ((to) holds a word in (state))))
-  : Machine in ((state) with a word in (to))
-  = (machine) writing "add _, _, _" [register (to), register (to), number (number)] into ((state) with a word in (to)),
+  : Machine in ((state) with (word) in (to))
+  = (machine) writing "add _, _, _" [register (to), register (to), number (number)] into ((state) with (word) in (to)),
 
 PUBLIC (ONCE machine : Machine in ((| ERASED state : State |)))
   then subtract (number : Natural) from (to : Register)
   since (ERASED proof : Proof that ((number <= 4095) and ((to) holds a word in (state))))
-  : Machine in ((state) with a word in (to))
-  = (machine) writing "sub _, _, _" [register (to), register (to), number (number)] into ((state) with a word in (to)),
+  : Machine in ((state) with (word) in (to))
+  = (machine) writing "sub _, _, _" [register (to), register (to), number (number)] into ((state) with (word) in (to)),
 
 ## What an instruction makes of two words. Arithmetic wraps around at 64
 ## bits, and dividing by zero gives zero.
@@ -223,13 +268,13 @@ PUBLIC (ONCE machine : Machine in ((| ERASED state : State |)))
   then put the (operation : Operation) of (left : Register) and (right : Register)
   into (to : Register)
   since (ERASED proof : Proof that (((left) holds a word in (state)) and ((right) holds a word in (state))))
-  : Machine in ((state) with a word in (to))
-  = (machine) writing (text of (operation)) [register (to), register (left), register (right)] into ((state) with a word in (to)),
+  : Machine in ((state) with (word) in (to))
+  = (machine) writing (text of (operation)) [register (to), register (left), register (right)] into ((state) with (word) in (to)),
 
 ## The stack pointer moves by 16, which the processor requires.
 PUBLIC (ONCE machine : Machine in ((| ERASED state : State |)))
   then push (from : Register)
-  since (ERASED proof : Proof that ((from) holds a word in (state)))
+  since (ERASED proof : Proof that ((from) holds something in (state)))
   : Machine in ((state) with (from) pushed)
   = (machine) writing "str _, [sp, #-16]!" [register (from)] into ((state) with (from) pushed),
 
@@ -245,6 +290,20 @@ PUBLIC (ONCE machine : Machine in ((| ERASED state : State |)))
   since (ERASED proof : Proof that (((x0) holds a word in (state)) and (nothing is on the stack in (state))))
   : Machine in (returned)
   = (machine) writing "ret" [] into (returned),
+
+## Text. The bytes are kept beside the program, where nothing can change them.
+PUBLIC SERVER (ONCE machine : Machine in ((| ERASED state : State |)))
+  then point (to : Register) at (text : Text)
+  : Machine in ((state) with (address of (bytes in (text)) bytes) in (to)),
+
+## Asking the operating system to write: `x0` says to which open file, 1
+## being standard output, `x1` where the bytes are and `x2` how many. Its
+## answer, in `x0`, is a word: how many it wrote, or what went wrong. What it
+## leaves in the other two isn't relied on.
+PUBLIC SERVER (ONCE machine : Machine in ((| ERASED state : State |)))
+  then write x2 bytes from x1 to file x0
+  since (ERASED proof : Proof that (((x0) holds a word in (state)) and ((x2) bytes are at (x1) in (state))))
+  : Machine in ((((state) with (word) in (x0)) with (junk) in (x1)) with (junk) in (x2)),
 
 ## Jumps. The one rule is that a label expects the state the machine is in.
 ## Whatever a program does to get there, what follows it can rely on that.

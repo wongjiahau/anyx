@@ -285,6 +285,8 @@ pub const FALSE: &str = "false";
 /// both are literals. A built-in can't be overloaded, so `_ = _` is on
 /// `Text` only, and a file can't declare it for its own types.
 pub const TEXT_EQUALITY: &str = "_ = _";
+/// How many bytes a text takes in UTF-8, computed on a literal.
+pub const TEXT_BYTES: &str = "bytes in _";
 /// The built-in `List of _`, the type of `[ ]` literals.
 pub const LIST: &str = "List of _";
 pub const EMPTY_LIST: &str = "empty list of _";
@@ -391,6 +393,14 @@ pub fn built_in_declarations() -> Vec<Declaration> {
             quantities: Vec::new(),
             parameter_types: vec![text(), text()],
             result: boolean(),
+        },
+    });
+    declarations.push(Declaration::Served {
+        signature: Signature {
+            name: TEXT_BYTES.to_owned(),
+            quantities: Vec::new(),
+            parameter_types: vec![text()],
+            result: natural(),
         },
     });
     declarations

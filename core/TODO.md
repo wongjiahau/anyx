@@ -58,9 +58,12 @@ Beside it, an experiment, machine code (`machine/README.md`):
     and `if` as ordinary functions.
     - A chain of calls was read and checked twice at each call, doubling the
       time with each; both are now once.
-88. Memory behind a pointer: a `ONCE` permission to read and write an
+    - Hello, world: a register may hold a known number or the address of so
+      many bytes, and writing them to a file needs both. `bytes in _` on a
+      `Text` is built into the kernel for it.
+88. Memory behind a pointer that can be written: a `ONCE` permission to read and write an
     address, so freeing it uses the permission up.
-89. What a register's word is, not only that it is one: so an index is
+89. What a calculated word is, not only one that is set: so an index is
     proved to be in bounds, and the tag of a sum type says what its payload
     holds.
 90. Calls between programs, with `x19` and up kept for the caller.
