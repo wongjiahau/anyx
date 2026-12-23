@@ -263,6 +263,7 @@ fn decreases(
         Term::FunctionType {
             parameter_type,
             result,
+            ..
         } => {
             if !decreases(parameter_type, recursive, choice, position, locals) {
                 return false;
@@ -319,6 +320,7 @@ fn all_children<'term>(term: &'term Term, mut visit: impl FnMut(&'term Term) -> 
         Term::FunctionType {
             parameter_type,
             result,
+            ..
         } => visit(parameter_type) && visit(result),
         Term::Function { body } => visit(body),
         Term::Apply {

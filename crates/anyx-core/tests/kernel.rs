@@ -1,5 +1,5 @@
 use anyx_core::{
-    kernel::{Declaration, Document, Index, Term},
+    kernel::{Declaration, Document, Index, Quantity, Term},
     lowering::lower_document,
     parser::parse_document,
 };
@@ -34,6 +34,7 @@ combine (first : Type) with (second : Type) and (third : Type) : Type = first,
     assert_eq!(
         signature.result,
         Term::FunctionType {
+            quantity: Quantity::Many,
             parameter_type: Box::new(Term::Local(Index(1))),
             result: Box::new(Term::Local(Index(0))),
         }

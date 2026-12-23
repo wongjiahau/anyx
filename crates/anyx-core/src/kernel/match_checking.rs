@@ -1,6 +1,6 @@
 //! Check constructor patterns and coverage at the subject's indices.
 
-use super::super::{Case, Neutral, Pattern, RecordEntry, Signature, Term, Value};
+use super::super::{Case, Neutral, Pattern, Quantity, RecordEntry, Signature, Term, Value};
 use super::index_unification::data_application;
 use super::{CheckingError, Scope};
 use std::collections::HashMap;
@@ -65,6 +65,8 @@ impl DataFamilies {
 struct Column {
     value: Value,
     value_type: Value,
+    /// How often a pattern that binds it may use it.
+    quantity: Quantity,
 }
 
 impl Scope<'_> {
@@ -74,7 +76,7 @@ impl Scope<'_> {
         cases: &[Case],
         expected: &Value,
     ) -> Result<(), CheckingError> {
-        let subject_type = self.synthesize_value(subject)?;
+        let (subject_type, quantity) = self.subject_type(subject)?;
         // A case that only binds, as `LET total BE ... IN`, takes any value.
         let takes_apart = cases.is_empty()
             || cases
@@ -89,10 +91,11 @@ impl Scope<'_> {
         let column = Column {
             value: coverage.fresh_value(),
             value_type: subject_type.clone(),
+            quantity,
         };
         let columns = [column];
         let mut earlier = Vec::new();
-        for (position, case) in cases.iter().enumerate() {
+        self.check_each_case(cases.iter().enumerate(), |(position, case)| {
             let mut scope = self.clone();
             let subject_value = if matches!(subject, Term::Local(_))
                 && let value @ Value::Neutral(Neutral::Local(_)) =
@@ -107,6 +110,7 @@ impl Scope<'_> {
                 &Column {
                     value: subject_value,
                     value_type: subject_type.clone(),
+                    quantity,
                 },
             )?;
             let row = vec![&case.pattern];
@@ -118,7 +122,8 @@ impl Scope<'_> {
             }
             scope.check_value(&case.result, expected)?;
             earlier.push(row);
-        }
+            scope.leave(self.local_types.len())
+        })?;
 
         if let Some(mut uncovered) =
             coverage.uncovered(&earlier, &[&Pattern::Binding], &columns, true)?
@@ -136,7 +141,7 @@ impl Scope<'_> {
         let value_type = self.refine(&column.value_type)?;
         let (name, candidates, id, arguments) = match pattern {
             Pattern::Binding => {
-                self.bind_parameter(value_type, self.refine(&column.value)?);
+                self.bind_parameter(value_type, self.refine(&column.value)?, column.quantity);
                 return Ok(());
             }
             Pattern::Record { id, entries, rest } => {
@@ -163,7 +168,15 @@ impl Scope<'_> {
                     .ok_or_else(|| CheckingError::ImpossiblePattern("{ }".to_owned()))?;
                 for (pattern, slot) in Pattern::record_patterns(entries).zip(taken) {
                     let (value, value_type) = slots[slot].clone();
-                    self.check_pattern(pattern, &Column { value, value_type })?;
+                    self.check_pattern(
+                        pattern,
+                        &Column {
+                            value,
+                            value_type,
+                            // A record's fields are kept any number of times.
+                            quantity: Quantity::Many.times(column.quantity),
+                        },
+                    )?;
                 }
                 return Ok(());
             }
@@ -227,6 +240,7 @@ impl Scope<'_> {
         let mut fields = Vec::new();
         for _ in 0..constructor.arity {
             let Value::FunctionType {
+                quantity,
                 parameter_type,
                 result,
             } = constructor_type
@@ -238,6 +252,7 @@ impl Scope<'_> {
             fields.push(Column {
                 value,
                 value_type: *parameter_type,
+                quantity: quantity.times(column.quantity),
             });
         }
         let (result_family, result_indices) =
@@ -289,7 +304,11 @@ impl Scope<'_> {
             let count = slots.len();
             let mut specialized_columns: Vec<_> = slots
                 .into_iter()
-                .map(|(value, value_type)| Column { value, value_type })
+                .map(|(value, value_type)| Column {
+                    value,
+                    value_type,
+                    quantity: Quantity::Many,
+                })
                 .collect();
             specialized_columns.extend_from_slice(&columns[1..]);
             let specialized: Vec<Vec<&Pattern>> = earlier

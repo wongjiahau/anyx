@@ -258,6 +258,7 @@ fn visit_global_references<'term>(
         Term::FunctionType {
             parameter_type,
             result,
+            ..
         } => {
             visit_global_references(parameter_type, false, visit);
             visit_global_references(result, positive, visit);
@@ -424,6 +425,7 @@ fn visit_occurrences(
         Term::FunctionType {
             parameter_type,
             result,
+            ..
         } => {
             visit_occurrences(parameter_type, data, depth, visit);
             visit_occurrences(result, data, depth + 1, visit);

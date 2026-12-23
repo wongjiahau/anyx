@@ -169,6 +169,7 @@ fn mentions_local(term: &Term, index: Index) -> bool {
         Term::FunctionType {
             parameter_type,
             result,
+            ..
         } => mentions_local(parameter_type, index) || mentions_local(result, Index(index.0 + 1)),
         Term::Function { body } => mentions_local(body, Index(index.0 + 1)),
         Term::Apply {

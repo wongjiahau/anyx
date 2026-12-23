@@ -1362,6 +1362,7 @@ fn clone_binding(binding: &lowering::Binding) -> lowering::Binding {
 
 fn clone_parameter(parameter: &lowering::Parameter) -> lowering::Parameter {
     lowering::Parameter {
+        quantity: parameter.quantity,
         binding: clone_binding(&parameter.binding),
         annotation: Box::new(clone_term(&parameter.annotation)),
     }
@@ -1418,6 +1419,7 @@ fn names_local(term: &Term, depth: usize, outer: &dyn Fn(usize) -> bool) -> bool
         Term::FunctionType {
             parameter_type,
             result,
+            ..
         } => go(parameter_type, depth) || go(result, depth + 1),
         Term::Function { body } => go(body, depth + 1),
         Term::List(items) | Term::Fields(items) => items.iter().any(|item| go(item, depth)),

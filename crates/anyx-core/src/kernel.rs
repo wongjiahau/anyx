@@ -1,5 +1,6 @@
 //! Kernel terms and the values used to evaluate them.
 
+pub use crate::lowering::Quantity;
 use crate::lowering::{self, BindingIdentifier, GlobalKind, OverloadIdentifier};
 use std::fmt;
 
@@ -78,10 +79,20 @@ pub enum Declaration {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Signature {
     pub name: String,
+    /// How often each parameter is used, in order. One past the end is
+    /// `Many`, so a signature that marks none leaves this empty.
+    pub quantities: Vec<Quantity>,
     /// Each annotation is in scope of the preceding parameters.
     pub parameter_types: Vec<Term>,
     /// The result and the declaration body are in scope of all parameters.
     pub result: Term,
+}
+
+impl Signature {
+    /// How often the parameter at `position` is used.
+    pub fn quantity(&self, position: usize) -> Quantity {
+        self.quantities.get(position).copied().unwrap_or_default()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -91,6 +102,7 @@ pub enum Term {
     Local(Index),
     Global(Global),
     FunctionType {
+        quantity: Quantity,
         parameter_type: Box<Term>,
         result: Box<Term>,
     },
@@ -231,6 +243,7 @@ pub enum Value {
     Type,
     Kind,
     FunctionType {
+        quantity: Quantity,
         parameter_type: Box<Value>,
         result: Closure,
     },
@@ -300,6 +313,7 @@ pub fn built_in_declarations() -> Vec<Declaration> {
     let primitive = |name: &str| Declaration::Primitive {
         signature: Signature {
             name: name.to_owned(),
+            quantities: Vec::new(),
             parameter_types: Vec::new(),
             result: Term::Type,
         },
@@ -308,6 +322,7 @@ pub fn built_in_declarations() -> Vec<Declaration> {
     let arithmetic = ARITHMETIC.map(|name| Declaration::Served {
         signature: Signature {
             name: name.to_owned(),
+            quantities: Vec::new(),
             parameter_types: vec![natural(), natural()],
             result: natural(),
         },
@@ -319,6 +334,7 @@ pub fn built_in_declarations() -> Vec<Declaration> {
         Declaration::Data {
             signature: Signature {
                 name: LIST.to_owned(),
+                quantities: Vec::new(),
                 parameter_types: vec![Term::Type],
                 result: Term::Type,
             },
@@ -326,6 +342,7 @@ pub fn built_in_declarations() -> Vec<Declaration> {
                 // `empty list of (item : Type) : List of (item)`
                 Signature {
                     name: EMPTY_LIST.to_owned(),
+                    quantities: Vec::new(),
                     parameter_types: vec![Term::Type],
                     result: list_of(Term::Local(Index(0))),
                 },
@@ -333,6 +350,7 @@ pub fn built_in_declarations() -> Vec<Declaration> {
                 //  then (rest : List of (item)) : List of (item)`
                 Signature {
                     name: LIST_CELL.to_owned(),
+                    quantities: Vec::new(),
                     parameter_types: vec![
                         Term::Type,
                         Term::Local(Index(0)),
@@ -352,12 +370,14 @@ pub fn built_in_declarations() -> Vec<Declaration> {
     declarations.push(Declaration::Data {
         signature: Signature {
             name: BOOLEAN.to_owned(),
+            quantities: Vec::new(),
             parameter_types: Vec::new(),
             result: Term::Type,
         },
         constructors: [TRUE, FALSE]
             .map(|name| Signature {
                 name: name.to_owned(),
+                quantities: Vec::new(),
                 parameter_types: Vec::new(),
                 result: boolean(),
             })
@@ -368,6 +388,7 @@ pub fn built_in_declarations() -> Vec<Declaration> {
     declarations.push(Declaration::Served {
         signature: Signature {
             name: TEXT_EQUALITY.to_owned(),
+            quantities: Vec::new(),
             parameter_types: vec![text(), text()],
             result: boolean(),
         },
@@ -397,17 +418,20 @@ pub fn natural_declaration() -> Declaration {
     Declaration::Data {
         signature: Signature {
             name: NATURAL.to_owned(),
+            quantities: Vec::new(),
             parameter_types: Vec::new(),
             result: Term::Type,
         },
         constructors: vec![
             Signature {
                 name: ZERO.to_owned(),
+                quantities: Vec::new(),
                 parameter_types: Vec::new(),
                 result: natural(),
             },
             Signature {
                 name: SUCCESSOR.to_owned(),
+                quantities: Vec::new(),
                 parameter_types: vec![natural()],
                 result: natural(),
             },
@@ -646,12 +670,15 @@ struct Scope {
 impl Scope {
     fn signature(&mut self, signature: &lowering::Signature) -> Result<Signature, UnboundLocal> {
         let mut parameter_types = Vec::new();
+        let mut quantities = Vec::new();
         for parameter in &signature.parameters {
+            quantities.push(parameter.quantity);
             parameter_types.push(self.term(&parameter.annotation)?);
             self.bindings.push(parameter.binding.identifier);
         }
         Ok(Signature {
             name: signature.name.clone(),
+            quantities,
             parameter_types,
             result: self.term(&signature.result)?,
         })
@@ -674,6 +701,7 @@ impl Scope {
                 kind: *kind,
             }),
             lowering::Term::FunctionType { parameter, result } => Term::FunctionType {
+                quantity: parameter.quantity,
                 parameter_type: Box::new(self.term(&parameter.annotation)?),
                 result: self.under_binding(parameter.binding.identifier, result)?,
             },

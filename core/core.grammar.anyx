@@ -175,7 +175,15 @@ head argument ⁽ONE OF [
 
 ## `(n : Natural)` is the call `_ : _` with the binder and its type. Only a
 ## field's slot has a default: `(n : Natural = 0)`.
-parameter ⁽ANYFIX CALL [
+## `(ONCE file : File)` is used exactly once by what runs, and
+## `(ERASED n : Natural)` never: only types and other erased places name it.
+parameter ⁽ONE OF [
+  once ⁽ANYFIX CALL [WORD "ONCE", parameter ⁽typed binder],
+  erased ⁽ANYFIX CALL [WORD "ERASED", parameter ⁽typed binder],
+  plain ⁽typed binder,
+],
+
+typed binder ⁽ANYFIX CALL [
   binder, WORD ":", type ⁽expression,
   default ⁽OPTIONAL [WORD "=", value ⁽expression],
 ],
@@ -207,9 +215,6 @@ expression ⁽ONE OF [
     WORD "BE", value ⁽expression,
     WORD "IN", body ⁽expression,
   ] FORMAT [BREAK BEFORE WORD "IN"],
-  ## `(red : Colour)`: `red`, checked against `Colour`, where nothing else
-  ## says which overload of `red` is meant.
-  ascription ⁽ANYFIX CALL [value ⁽expression, WORD ":", type ⁽expression],
   ## `UNQUOTE (condition)`, only in a macro's template: what the use of the
   ## macro wrote in that slot.
   unquote ⁽ANYFIX CALL [WORD "UNQUOTE", binder],
@@ -220,7 +225,7 @@ expression ⁽ONE OF [
     NAME [
       MATCHING REGEX "_",
       MATCHING REGEX "(?:^| )[A-Z][A-Z0-9]*(?: |$)",
-      NOT MATCHING REGEX "^(?:MATCH|UNQUOTE|RECORD|LET|LAMBDA|USING|GET)(?: |$)",
+      NOT MATCHING REGEX "^(?:MATCH|UNQUOTE|RECORD|LET|LAMBDA|USING|GET|ONCE|ERASED)(?: |$)",
     ],
     ARGUMENTS ⁽ONE OR MORE ⁽expression,
   ],
@@ -231,6 +236,12 @@ expression ⁽ONE OF [
   ],
   ## A name alone: a variable, a constant, `Type`.
   name ⁽ANYFIX CALL [NAME [NO KEYWORD, MATCHING REGEX "^[^_]+$", NOT MATCHING REGEX "(?:^| )(?::|->)(?: |$)"], NO ARGUMENTS],
+  ## `(red : Colour)`: `red`, checked against `Colour`, where nothing else
+  ## says which overload of `red` is meant.
+  ## It comes after `call`, which never has a `:`: a reader tries each choice
+  ## in order, and would read the start of every call in a chain,
+  ## `(a) then b₎ then c`, as a value before finding no `:`.
+  ascription ⁽ANYFIX CALL [value ⁽expression, WORD ":", type ⁽expression],
   ## `(| access : Access |)`, only inside a parameter's type: a parameter the
   ## checker works out from that argument's type at each call, so a call
   ## never writes it.

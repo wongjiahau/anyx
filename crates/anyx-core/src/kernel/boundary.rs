@@ -194,6 +194,7 @@ fn named_data(term: &Term) -> Vec<&str> {
         Term::FunctionType {
             parameter_type,
             result,
+            ..
         } => {
             let mut names = named_data(parameter_type);
             names.extend(named_data(result));
@@ -215,6 +216,7 @@ pub(super) fn mentioned<'term>(term: &'term Term, server: &HashSet<&str>) -> Opt
         Term::FunctionType {
             parameter_type,
             result,
+            ..
         } => mentioned(parameter_type, server).or_else(|| mentioned(result, server)),
         Term::Function { body } => mentioned(body, server),
         Term::Apply {
@@ -270,6 +272,7 @@ fn closed(term: &Term) -> bool {
         Term::FunctionType {
             parameter_type,
             result,
+            ..
         } => closed(parameter_type) && closed(result),
         Term::List(items) | Term::Fields(items) => items.iter().all(closed),
         Term::Function { .. } | Term::Match { .. } | Term::RecordType(_) | Term::Record { .. } => {
