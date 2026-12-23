@@ -16,7 +16,7 @@ cc main.c arithmetic.s
 ```
 main : Function of (0) words = ⁽LAMBDA machine =
   ⁽(machine) then set (x0) to 1 since (obvious)₎
-    then point (x1) at "Hello, world!\n"₎
+    then point (x1) at "Hello, world!\n" since (obvious)₎
     then set (x2) to 14 since (obvious)₎
     then write x2 bytes from x1 to file x0 since (obvious)₎
     then set (x0) to 0 since (obvious)₎
@@ -67,6 +67,50 @@ Lsum_below_1:
   ret
 ```
 
+## Pattern matching
+
+A sum type is a state too: `one of (states) told by (x0)` is one of several
+states, and `x0` holds the number of the one it is. A layout gives each kind
+its state, so what `x2` holds depends on the tag:
+
+```
+holding (shape : Shape) : State = ⁽MATCH shape WITH [
+  WHEN square THEN
+    ((called with 3 words) with (the number 0) in (x0)) with (junk) in (x2),
+  WHEN rectangle THEN (called with 3 words) with (the number 1) in (x0),
+],
+```
+
+`then match` runs an arm for the kind it is. The arms are the core's own
+`MATCH`, so a missing one is an error, and each starts in its kind's state:
+
+```
+then match (shapes) numbered by (LAMBDA it = number of (it)) reaching (returned)
+  by (LAMBDA shape = ⁽MATCH shape WITH [
+    WHEN square THEN ⁽LAMBDA it =
+      ⁽(it) then put the (product) of (x1) and (x1) into (x0) since (obvious)₎
+        then return since (obvious),
+    WHEN rectangle THEN ⁽LAMBDA it =
+      ⁽(it) then put the (product) of (x1) and (x2) into (x0) since (obvious)₎
+        then return since (obvious),
+  ]) since (obvious)
+```
+
+```
+  cmp x0, #0
+  b.ne Larea_5
+  mul x0, x1, x1
+  ret
+Larea_5:
+  mul x0, x1, x2
+  ret
+```
+
+Reading `x2` for a square is refused. The last kind isn't compared with: the
+only way into such a state, `then become`, has proof that the tag holds one
+of the numbers. An arm may go to a label from outside the match, so a loop
+can match each time around, as `collatz steps` does.
+
 ## How it works
 
 - **The machine is a value.** `Machine in (state)` is the machine stopped at
@@ -93,7 +137,9 @@ Lsum_below_1:
   instruction is one definition: its type and its text.
 - `structured.anyx`: `while` and `if`, with nothing to trust.
 - `examples/hello.anyx`: a whole program.
-- `examples/arithmetic.anyx`: four functions. CI runs both on a Mac.
+- `examples/arithmetic.anyx`: four functions.
+- `examples/matching.anyx`: a sum type, and a loop that matches. CI runs all
+  three on a Mac.
 
 ## What is trusted
 
@@ -112,6 +158,9 @@ made up proof.
 - Only a number that is set is known; what is calculated from it is any
   word. So an index isn't proved to be in bounds, and the checker knows
   `sum below` is safe to run, not that its answer is right (step 89).
+- A match compares with one kind after another, never by a table of jumps,
+  and its tag stays in a register. The numbers of the kinds are written by
+  hand, and checked.
 - `write` may write fewer bytes, or fail; its answer in `x0` is only a word.
 - On macOS it calls the system directly, whose numbers Apple doesn't promise
   to keep.

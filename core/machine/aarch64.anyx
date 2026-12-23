@@ -53,7 +53,12 @@ PUBLIC DATA State WITH [
   (registers : Registers) with stack (stack : Stack),
   # The program has gone back to its caller, so nothing after it runs.
   returned,
+  # In one of `states`, whose number, counting from 0, is in `tag`. So what a
+  # register holds depends on what `tag` does, as a sum type's payload does.
+  one of (states : States) told by (tag : Register),
 ],
+
+PUBLIC DATA States WITH [no others, (first : State) or (rest : States)],
 
 ## What `register` holds in `registers`.
 what (register : Register) holds among (registers : Registers) : Contents
@@ -91,6 +96,7 @@ PUBLIC (state : State) with (new : Contents) in (register : Register) : State
     WHEN (registers) with stack (stack) THEN
       ((registers) once (register) holds (new)) with stack (stack),
     WHEN returned THEN returned,
+    WHEN one of (states) told by (tag) THEN state,
   ],
 
 ## `state` once what `register` holds is also on top of the stack.
@@ -98,6 +104,7 @@ PUBLIC (state : State) with (register : Register) pushed : State = ⁽MATCH stat
   WHEN (registers) with stack (stack) THEN
     (registers) with stack ((what (register) holds among (registers)) on top of (stack)),
   WHEN returned THEN returned,
+  WHEN one of (states) told by (tag) THEN state,
 ],
 
 ## `state` once the top of the stack is taken off, into `register`.
@@ -109,11 +116,13 @@ PUBLIC (state : State) with the top popped into (register : Register) : State
         ((registers) once (register) holds (top)) with stack (rest),
     ],
     WHEN returned THEN returned,
+    WHEN one of (states) told by (tag) THEN state,
   ],
 
 PUBLIC what (register : Register) holds in (state : State) : Contents = ⁽MATCH state WITH [
   WHEN (registers) with stack (stack) THEN what (register) holds among (registers),
   WHEN returned THEN junk,
+  WHEN one of (states) told by (tag) THEN junk,
 ],
 
 PUBLIC (register : Register) holds something in (state : State) : Boolean
@@ -153,6 +162,7 @@ PUBLIC something is on the stack in (state : State) : Boolean = ⁽MATCH state W
     WHEN (top) on top of (rest) THEN true,
   ],
   WHEN returned THEN false,
+  WHEN one of (states) told by (tag) THEN false,
 ],
 
 PUBLIC nothing is on the stack in (state : State) : Boolean = ⁽MATCH state WITH [
@@ -161,6 +171,7 @@ PUBLIC nothing is on the stack in (state : State) : Boolean = ⁽MATCH state WIT
     WHEN (top) on top of (rest) THEN false,
   ],
   WHEN returned THEN false,
+  WHEN one of (states) told by (tag) THEN false,
 ],
 
 ## The state a function starts in: its arguments in the first registers, as
@@ -176,6 +187,61 @@ PUBLIC called with (count : Natural) words : State = (registers
   (word if (8 <= (count)))) with stack (empty stack),
 
 word if (passed : Boolean) : Contents = ⁽IF passed THEN word ELSE junk,
+
+## Whether which state the machine is in is known, so it can be changed.
+PUBLIC (state : State) is known : Boolean = ⁽MATCH state WITH [
+  WHEN (registers) with stack (stack) THEN true,
+  WHEN returned THEN true,
+  WHEN one of (states) told by (tag) THEN false,
+],
+
+state (number : Natural) among (states : States) : State = ⁽MATCH states WITH [
+  WHEN no others THEN returned,
+  WHEN (first) or (rest) THEN ⁽MATCH number WITH [
+    WHEN zero THEN first,
+    WHEN successor of (before) THEN state (before) among (rest),
+  ],
+],
+
+## The state `choice` is in when its tag is `number`. When it has none, its
+## tag never is, so any state will do.
+PUBLIC case (number : Natural) of (choice : State) : State = ⁽MATCH choice WITH [
+  WHEN (registers) with stack (stack) THEN returned,
+  WHEN returned THEN returned,
+  WHEN one of (states) told by (tag) THEN state (number) among (states),
+],
+
+tag of (choice : State) : Register = ⁽MATCH choice WITH [
+  WHEN (registers) with stack (stack) THEN x0,
+  WHEN returned THEN x0,
+  WHEN one of (states) told by (tag) THEN tag,
+],
+
+(contents : Contents) is the number (wanted : Natural) : Boolean = ⁽MATCH contents WITH [
+  WHEN junk THEN false,
+  WHEN word THEN false,
+  WHEN the number (number) THEN (number <= wanted) and (wanted <= number),
+  WHEN address of (count) bytes THEN false,
+],
+
+## In that state the tag does hold `number`.
+PUBLIC (choice : State) tells case (number : Natural) : Boolean
+  = (what (tag of (choice)) holds in (case (number) of (choice))) is the number (number),
+
+## `state` is the one `choice` is in when its tag is some number.
+PUBLIC DATA (state : State) is a case of (choice : State) : Type WITH [
+  it is case (number : Natural) of (choice : State)
+    since (ERASED proof : Proof that ((choice) tells case (number)))
+    : (case (number) of (choice)) is a case of (choice),
+],
+
+## The states of a sum type: one for each of `kinds`, as `layout` says.
+PUBLIC each of (kinds : List of ((| kind : Type |))) as (layout : ((it : kind) -> State)) : States
+  = ⁽MATCH kinds WITH [
+    WHEN empty list of (type) THEN no others,
+    WHEN list of (type) starting (first) then (rest) THEN
+      (layout (first)) or (each of (rest) as (layout)),
+  ],
 
 ## Proof that `claim` is true. `obvious` proves whatever the checker can
 ## work out, and an instruction asks for one of each thing it needs.
@@ -219,13 +285,20 @@ PUBLIC (ONCE machine : Machine in ((| ERASED state : State |)))
   : Machine in ((state) with (word) in (register))
   = (machine) taken to be in ((state) with (word) in (register)),
 
+## `register` holds nothing to rely on any more.
+PUBLIC (ONCE machine : Machine in ((| ERASED state : State |)))
+  then forget what is in (register : Register)
+  since (ERASED proof : Proof that ((state) is known))
+  : Machine in ((state) with (junk) in (register))
+  = (machine) taken to be in ((state) with (junk) in (register)),
+
 ## Instructions. Each says what it reads must hold a word, and what state it
 ## leaves.
 
 ## 16 bits is what one `mov` can hold.
 PUBLIC (ONCE machine : Machine in ((| ERASED state : State |)))
   then set (to : Register) to (number : Natural)
-  since (ERASED proof : Proof that (number <= 65535))
+  since (ERASED proof : Proof that ((number <= 65535) and ((state) is known)))
   : Machine in ((state) with (the number (number)) in (to))
   = (machine) writing "mov _, _" [register (to), number (number)] into ((state) with (the number (number)) in (to)),
 
@@ -294,6 +367,7 @@ PUBLIC (ONCE machine : Machine in ((| ERASED state : State |)))
 ## Text. The bytes are kept beside the program, where nothing can change them.
 PUBLIC SERVER (ONCE machine : Machine in ((| ERASED state : State |)))
   then point (to : Register) at (text : Text)
+  since (ERASED proof : Proof that ((state) is known))
   : Machine in ((state) with (address of (bytes in (text)) bytes) in (to)),
 
 ## Asking the operating system to write: `x0` says to which open file, 1
@@ -313,6 +387,11 @@ PUBLIC (ONCE machine : Machine in ((| ERASED state : State |)))
   then go to (label : Label expecting (state)) leaving (ERASED after : State)
   : Machine in (after)
   = (machine) writing "b _" [place (state) (label)] into (after),
+
+## Nothing after a return runs either, so what follows it may ask for any state.
+PUBLIC (ONCE machine : Machine in (returned))
+  then have returned leaving (ERASED after : State)
+  : Machine in (after) = (machine) taken to be in (after),
 
 ## Comparing two words as numbers from zero.
 PUBLIC DATA Comparison WITH [
@@ -347,3 +426,80 @@ PUBLIC SERVER (ONCE machine : Machine in ((| ERASED before : State |)))
   then repeat up to (ERASED after : State)
   (ONCE body : ((again : Label expecting (before)) -> Program from (before) to (after)))
   : Machine in (after),
+
+## Going on only when `register` holds `number`, which is then known.
+PUBLIC (ONCE machine : Machine in ((| ERASED state : State |)))
+  then go to (label : Label expecting (state))
+  unless (register : Register) is (number : Natural)
+  since (ERASED proof : Proof that ((number <= 4095) and ((register) holds a word in (state))))
+  : Machine in ((state) with (the number (number)) in (register))
+  = ((machine) writing "cmp _, _" [register (register), number (number)] into (state))
+    writing "b.ne _" [place (state) (label)] into ((state) with (the number (number)) in (register)),
+
+## Sum types.
+
+## The machine is in one of the states of `choice`, and no longer known to be
+## in this one. It takes no instruction: the tag is already there to tell.
+PUBLIC (ONCE machine : Machine in ((| ERASED state : State |)))
+  then become (ERASED choice : State) since (ERASED fits : (state) is a case of (choice))
+  : Machine in (choice) = (machine) taken to be in (choice),
+
+## Whether `kinds` have the numbers of all of `states`, from `start` up.
+(kinds : List of ((| kind : Type |))) from (start : Natural)
+  as (numbering : ((it : kind) -> Natural)) are all of (states : States) : Boolean
+  = ⁽MATCH kinds WITH [
+    WHEN empty list of (type) THEN ⁽MATCH states WITH [
+      WHEN no others THEN true,
+      WHEN (first) or (rest) THEN false,
+    ],
+    WHEN list of (type) starting (kind) then (kinds left) THEN ⁽MATCH states WITH [
+      WHEN no others THEN false,
+      WHEN (first) or (rest) THEN
+        ((the number (numbering (kind))) is the number (start))
+          and ((kinds left) from (successor of (start)) as (numbering) are all of (rest)),
+    ],
+  ],
+
+PUBLIC (kinds : List of ((| kind : Type |))) as (numbering : ((it : kind) -> Natural))
+  are the cases of (choice : State) : Boolean = ⁽MATCH choice WITH [
+    WHEN (registers) with stack (stack) THEN false,
+    WHEN returned THEN false,
+    WHEN one of (states) told by (tag) THEN ⁽MATCH states WITH [
+      WHEN no others THEN false,
+      WHEN (first) or (rest) THEN (kinds) from 0 as (numbering) are all of (states),
+    ],
+  ],
+
+## Compare the tag with the number of each kind but the last. When it is none
+## of theirs it is the last one's, as `_ then match _` has proof that there
+## are no others.
+(ONCE machine : Machine in ((| choice : State |)))
+  as one of (rest : List of ((| kind : Type |))) or else (first : kind)
+  reaching (ERASED after : State) numbered by (numbering : ((it : kind) -> Natural))
+  by (arms : ((it : kind) -> Program from (case (numbering (it)) of (choice)) to (after)))
+  : Machine in (after) = ⁽MATCH rest WITH [
+    WHEN empty list of (type) THEN
+      arms (first) ((machine) taken to be in (case (numbering (first)) of (choice))),
+    WHEN list of (type) starting (next) then (others) THEN
+      (machine) then block up to (after) (LAMBDA done = ⁽LAMBDA start =
+        ⁽((start) then block up to (choice) (LAMBDA other = ⁽LAMBDA asked =
+          ⁽(arms (first) (((asked)
+            writing "cmp _, _" [register (tag of (choice)), number (numbering (first))] into (choice))
+            writing "b.ne _" [place (choice) (other)] into (case (numbering (first)) of (choice))))
+            then go to (done) leaving (choice)))
+          as one of (others) or else (next) reaching (after) numbered by (numbering) by (arms)),
+  ],
+
+## Run the one of `arms` for the kind the tag tells, in the state it tells.
+## An arm for each kind is what a `MATCH` on it has: `LAMBDA kind = ⁽MATCH
+## kind WITH [...]`, so a missing one is an error, as anywhere.
+PUBLIC (ONCE machine : Machine in ((| choice : State |)))
+  then match (kinds : List of ((| kind : Type |))) numbered by (numbering : ((it : kind) -> Natural))
+  reaching (ERASED after : State)
+  by (arms : ((it : kind) -> Program from (case (numbering (it)) of (choice)) to (after)))
+  since (ERASED proof : Proof that ((kinds) as (numbering) are the cases of (choice)))
+  : Machine in (after) = ⁽MATCH kinds WITH [
+    WHEN empty list of (type) THEN (machine) taken to be in (after),
+    WHEN list of (type) starting (first) then (rest) THEN
+      (machine) as one of (rest) or else (first) reaching (after) numbered by (numbering) by (arms),
+  ],

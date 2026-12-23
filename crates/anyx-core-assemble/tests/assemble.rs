@@ -10,6 +10,7 @@ use std::{
 };
 
 const STRUCTURED: &str = include_str!("../../../core/machine/structured.anyx");
+const MATCHING: &str = include_str!("../../../core/machine/examples/matching.anyx");
 const HELLO: &str = include_str!("../../../core/machine/examples/hello.anyx");
 const ARITHMETIC: &str = include_str!("../../../core/machine/examples/arithmetic.anyx");
 
@@ -242,7 +243,7 @@ fn writing(steps: &str) -> String {
 
 #[test]
 fn only_bytes_that_are_there_are_written() {
-    let hello = "then point (x1) at \"Hello, world!\\n\"₎";
+    let hello = "then point (x1) at \"Hello, world!\\n\" since (obvious)₎";
     body(
         0,
         &writing(&format!("{hello} then set (x2) to 14 since (obvious)₎")),
@@ -283,7 +284,7 @@ fn a_text_is_counted_and_written_in_bytes() {
     // Two characters of three bytes each, a quote and a backslash.
     let steps = |count| {
         writing(&format!(
-            "then point (x1) at \"你好\\\"\\\\\"₎ then set (x2) to {count} since (obvious)₎"
+            "then point (x1) at \"你好\\\"\\\\\" since (obvious)₎ then set (x2) to {count} since (obvious)₎"
         ))
     };
     let written = body(0, &steps(8));
@@ -305,6 +306,97 @@ fn a_known_number_is_forgotten_before_a_loop() {
            do (LAMBDA inside = ⁽(inside) then add 1 to (x1) since (obvious))₎
            then return since (obvious)",
         "(the number 0)",
+    );
+}
+
+/// The matching example with one part changed, which must be refused.
+#[track_caller]
+fn refuses_matching(from: &str, to: &str, expected: &str) {
+    assert_eq!(MATCHING.matches(from).count(), 1, "{from}");
+    match written_on(&MATCHING.replace(from, to), MACHINE, Platform::MacOs) {
+        Ok(functions) => panic!("accepted:\n{}", file(&functions, Platform::MacOs)),
+        Err(message) => assert!(message.contains(expected), "{message}"),
+    }
+}
+
+#[test]
+fn a_match_leaves_a_comparison_for_each_kind_but_the_last() {
+    let functions =
+        written_on(MATCHING, MACHINE, Platform::MacOs).unwrap_or_else(|error| panic!("{error}"));
+    let area = &functions[0].assembly;
+    let (_, matched) = area.split_once("Larea_1:\n").expect("the match");
+    assert_eq!(
+        matched,
+        "  cmp x0, #0
+  b.ne Larea_5
+  mul x0, x1, x1
+  ret
+Larea_5:
+  mul x0, x1, x2
+  ret
+Larea_4:
+"
+    );
+}
+
+#[test]
+fn an_arm_reads_only_what_its_kind_holds() {
+    // A square has no second side.
+    refuses_matching(
+        "(product) of (x1) and (x1) into (x0)",
+        "(product) of (x1) and (x2) into (x0)",
+        FALSE_PROOF,
+    );
+}
+
+#[test]
+fn a_match_has_an_arm_for_each_kind() {
+    refuses_matching(
+        "      WHEN rectangle THEN ⁽LAMBDA it =
+        ⁽(it) then put the (product) of (x1) and (x2) into (x0) since (obvious)₎
+          then return since (obvious),
+",
+        "",
+        "rectangle",
+    );
+    // Nor can a kind be left out of those compared.
+    refuses_matching(
+        "then match (shapes)",
+        "then match ([square] : List of (Shape))",
+        FALSE_PROOF,
+    );
+    // Two kinds of one number couldn't be told apart.
+    refuses_matching(
+        "WHEN rectangle THEN 1,",
+        "WHEN rectangle THEN 0,",
+        FALSE_PROOF,
+    );
+}
+
+#[test]
+fn a_tag_tells_the_truth() {
+    // `x0` holds 0 there, which says it is a square.
+    refuses_matching(
+        "then become (a shape) since (it is case 0 of",
+        "then become (a shape) since (it is case 1 of",
+        "is expected",
+    );
+    // A state whose tag holds another number than its own is no case.
+    refuses_matching(
+        "WHEN square THEN
+    ((called with 3 words) with (the number 0)",
+        "WHEN square THEN
+    ((called with 3 words) with (the number 1)",
+        FALSE_PROOF,
+    );
+}
+
+#[test]
+fn what_is_one_of_several_states_is_matched_first() {
+    refuses_matching(
+        "⁽(here) then choose a move₎",
+        "⁽(here) then choose a move₎ then set (x4) to 1 since (obvious)₎",
+        FALSE_PROOF,
     );
 }
 
@@ -336,6 +428,28 @@ int main(void) {
     check("greatest_common_divisor", a, b, greatest_common_divisor(a, b), gcd(a, b));
   }
   return wrong;
+}
+"#;
+
+const MATCHING_CALLS: &str = r#"
+#include <stdint.h>
+#include <stdio.h>
+typedef uint64_t word;
+word area(word, word, word);
+word collatz_steps(word);
+static word steps(word n) {
+  word count = 0;
+  for (; n > 1; count++) n = n % 2 ? 3 * n + 1 : n / 2;
+  return count;
+}
+int main(void) {
+  for (word n = 0; n < 10000; n++)
+    if (collatz_steps(n) != steps(n)) { printf("collatz_steps(%d)\n", (int)n); return 1; }
+  if (area(0, 5, 9) != 25 || area(1, 5, 9) != 45 || area(2, 5, 9) != 0) {
+    printf("area\n");
+    return 1;
+  }
+  return 0;
 }
 "#;
 
@@ -374,12 +488,17 @@ fn run(name: &str, source: &str, calls: Option<&str>) -> Output {
     ignore = "needs an AArch64 computer"
 )]
 fn the_examples_answer_as_c_does() {
-    let ran = run("arithmetic", ARITHMETIC, Some(CALLS));
-    assert!(
-        ran.status.success(),
-        "{}",
-        String::from_utf8_lossy(&ran.stdout)
-    );
+    for (name, source, calls) in [
+        ("arithmetic", ARITHMETIC, CALLS),
+        ("matching", MATCHING, MATCHING_CALLS),
+    ] {
+        let ran = run(name, source, Some(calls));
+        assert!(
+            ran.status.success(),
+            "{}",
+            String::from_utf8_lossy(&ran.stdout)
+        );
+    }
 }
 
 #[test]

@@ -22,7 +22,7 @@ const WRITING: &str = "_ writing _ _ into _";
 const BLOCK: &str = "_ then block up to _ _";
 const REPEAT: &str = "_ then repeat up to _ _";
 const TAKEN: &str = "_ taken to be in _";
-const POINT: &str = "_ then point _ at _";
+const POINT: &str = "_ then point _ at _ since _";
 const WRITE: &str = "_ then write x2 bytes from x1 to file x0 since _";
 const FUNCTION: &str = "Function of _ words";
 /// How many arguments the C calling convention passes in registers.
@@ -80,6 +80,7 @@ pub fn assemble(
             platform,
             labels: 0,
             text: String::new(),
+            unreachable: false,
             data: Vec::new(),
         };
         writer
@@ -227,6 +228,9 @@ struct Writer<'a> {
     platform: Platform,
     labels: usize,
     text: String,
+    /// Whether what comes next can't be reached: it follows a return or a
+    /// jump, with no label since. It is left out.
+    unreachable: bool,
     /// The texts it points at.
     data: Vec<String>,
 }
@@ -280,7 +284,7 @@ impl Writer<'_> {
                 }
                 (BLOCK, [_, before, _, body]) => (before, Step::Block(body)),
                 (REPEAT, [_, before, _, body]) => (before, Step::Repeat(body)),
-                (POINT, [_, before, Term::Global(register), Term::Text(text)]) => (
+                (POINT, [_, before, Term::Global(register), Term::Text(text), _]) => (
                     before,
                     Step::Point {
                         register: &register.name,
@@ -298,6 +302,7 @@ impl Writer<'_> {
             match step {
                 Step::Instruction { text, operands } => self.instruction(text, operands, locals)?,
                 Step::Point { register, text } => self.point(register, text),
+                Step::Write if self.unreachable => {}
                 Step::Write => {
                     // The call's number goes where each system looks for it.
                     let call = match self.platform {
@@ -354,7 +359,10 @@ impl Writer<'_> {
         if operands.next().is_some() {
             return Err(format!("`{text}` has fewer slots than operands"));
         }
-        let _ = writeln!(self.text, "  {line}");
+        if !self.unreachable {
+            let _ = writeln!(self.text, "  {line}");
+        }
+        self.unreachable |= matches!(text, "ret" | "b _");
         Ok(())
     }
 
@@ -372,6 +380,9 @@ impl Writer<'_> {
 
     /// The address of `text`, in two parts: its page, then where in it.
     fn point(&mut self, register: &str, text: &str) {
+        if self.unreachable {
+            return;
+        }
         self.data.push(text.to_owned());
         let name = self.data_name(self.data.len());
         let _ = match self.platform {
@@ -425,6 +436,7 @@ impl Writer<'_> {
     }
 
     fn place(&mut self, label: usize) {
+        self.unreachable = false;
         let label = self.label_text(label);
         let _ = writeln!(self.text, "{label}:");
     }
