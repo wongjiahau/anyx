@@ -20,7 +20,7 @@ static REGEX_4: std::sync::LazyLock<regex::Regex> =
     std::sync::LazyLock::new(|| regex::Regex::new("^[^_]+$").expect("the generator checked it"));
 
 static REGEX_5: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-    regex::Regex::new("^(?:MATCH|UNQUOTE|RECORD|LET|LAMBDA|USING|GET)(?: |$)")
+    regex::Regex::new("^(?:MATCH|UNQUOTE|RECORD|LET|LAMBDA|USING|GET|ONCE|ERASED)(?: |$)")
         .expect("the generator checked it")
 });
 
@@ -214,15 +214,22 @@ pub enum HeadArgument {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Parameter {
+pub enum Parameter {
+    Once { parameter: TypedBinder, span: Span },
+    Erased { parameter: TypedBinder, span: Span },
+    Plain(TypedBinder),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TypedBinder {
     pub binder: Binder,
     pub r#type: Box<Expression>,
-    pub default: Option<ParameterDefault>,
+    pub default: Option<TypedBinderDefault>,
     pub span: Span,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct ParameterDefault {
+pub struct TypedBinderDefault {
     pub value: Box<Expression>,
     pub span: Span,
 }
@@ -268,11 +275,6 @@ pub enum Expression {
         body: Box<Expression>,
         span: Span,
     },
-    Ascription {
-        value: Box<Expression>,
-        r#type: Box<Expression>,
-        span: Span,
-    },
     Unquote {
         binder: Binder,
         span: Span,
@@ -290,6 +292,11 @@ pub enum Expression {
     Name {
         name: CallName,
         arguments: Vec<Node>,
+        span: Span,
+    },
+    Ascription {
+        value: Box<Expression>,
+        r#type: Box<Expression>,
         span: Span,
     },
     Implicit(Spanned<Parameter>),
@@ -417,8 +424,17 @@ impl HeadArgument {
         match self {
             HeadArgument::DefaultedType { span, .. } => *span,
             HeadArgument::Doc(value) => value.span,
-            HeadArgument::Parameter(value) => value.span,
+            HeadArgument::Parameter(value) => value.span(),
             HeadArgument::TypeAlone(value) => value.span(),
+        }
+    }
+}
+
+impl Parameter {
+    pub fn span(&self) -> Span {
+        match self {
+            Parameter::Once { span, .. } | Parameter::Erased { span, .. } => *span,
+            Parameter::Plain(value) => value.span,
         }
     }
 }
@@ -433,11 +449,11 @@ impl Expression {
             | Expression::Match { span, .. }
             | Expression::RecordType { span, .. }
             | Expression::Let { span, .. }
-            | Expression::Ascription { span, .. }
             | Expression::Unquote { span, .. }
             | Expression::MacroUse { span, .. }
             | Expression::Call { span, .. }
             | Expression::Name { span, .. }
+            | Expression::Ascription { span, .. }
             | Expression::Hole(span) => *span,
             Expression::Implicit(value) => value.span,
             Expression::Number(value) => value.span,
@@ -695,13 +711,27 @@ impl support::Errors for HeadArgument {
 
 impl support::Errors for Parameter {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
+        match self {
+            Parameter::Once { parameter, .. } => {
+                support::Errors::errors(parameter, found);
+            }
+            Parameter::Erased { parameter, .. } => {
+                support::Errors::errors(parameter, found);
+            }
+            Parameter::Plain(value) => support::Errors::errors(value, found),
+        }
+    }
+}
+
+impl support::Errors for TypedBinder {
+    fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
         support::Errors::errors(&self.binder, found);
         support::Errors::errors(&self.r#type, found);
         support::Errors::errors(&self.default, found);
     }
 }
 
-impl support::Errors for ParameterDefault {
+impl support::Errors for TypedBinderDefault {
     fn errors<'a>(&'a self, found: &mut std::vec::Vec<&'a support::DecodeError>) {
         support::Errors::errors(&self.value, found);
     }
@@ -749,10 +779,6 @@ impl support::Errors for Expression {
                 support::Errors::errors(value, found);
                 support::Errors::errors(body, found);
             }
-            Expression::Ascription { value, r#type, .. } => {
-                support::Errors::errors(value, found);
-                support::Errors::errors(r#type, found);
-            }
             Expression::Unquote { binder, .. } => {
                 support::Errors::errors(binder, found);
             }
@@ -773,6 +799,10 @@ impl support::Errors for Expression {
             } => {
                 support::Errors::errors(name, found);
                 support::Errors::errors(arguments, found);
+            }
+            Expression::Ascription { value, r#type, .. } => {
+                support::Errors::errors(value, found);
+                support::Errors::errors(r#type, found);
             }
             Expression::Implicit(value) => support::Errors::errors(value, found),
             Expression::Hole(value) => support::Errors::errors(value, found),
@@ -1256,8 +1286,38 @@ fn decode_head_argument_defaulted_type(node: &Node) -> Result<HeadArgument, Deco
 }
 
 pub fn decode_parameter(node: &Node) -> Result<Parameter, DecodeError> {
+    decode_parameter_once(node)
+        .or_else(|error| error.or(decode_parameter_erased(node)))
+        .or_else(|error| error.or(decode_typed_binder(node).map(Parameter::Plain)))
+}
+
+fn decode_parameter_once(node: &Node) -> Result<Parameter, DecodeError> {
+    let mut parts = support::call(node, "the call `ONCE _`")?;
+    let decoded = Parameter::Once {
+        parameter: parts
+            .word("ONCE")?
+            .one(decode_typed_binder, "a typed binder")?,
+        span: node.span,
+    };
+    parts.finish()?;
+    Ok(decoded)
+}
+
+fn decode_parameter_erased(node: &Node) -> Result<Parameter, DecodeError> {
+    let mut parts = support::call(node, "the call `ERASED _`")?;
+    let decoded = Parameter::Erased {
+        parameter: parts
+            .word("ERASED")?
+            .one(decode_typed_binder, "a typed binder")?,
+        span: node.span,
+    };
+    parts.finish()?;
+    Ok(decoded)
+}
+
+pub fn decode_typed_binder(node: &Node) -> Result<TypedBinder, DecodeError> {
     let mut parts = support::call(node, "the call `_ : _`")?;
-    let decoded = Parameter {
+    let decoded = TypedBinder {
         binder: parts.one(decode_binder, "a binder")?,
         r#type: parts.word(":")?.one(
             |node| decode_expression(node).map(Box::new),
@@ -1273,7 +1333,7 @@ pub fn decode_parameter(node: &Node) -> Result<Parameter, DecodeError> {
                     |node| decode_expression(node).map(Box::new),
                     "an expression",
                 )?;
-                ParameterDefault {
+                TypedBinderDefault {
                     value: found_value,
                     span: parts.span_since(start),
                 }
@@ -1308,11 +1368,11 @@ pub fn decode_expression(node: &Node) -> Result<Expression, DecodeError> {
         .or_else(|error| error.or(decode_expression_match(node)))
         .or_else(|error| error.or(decode_expression_record_type(node)))
         .or_else(|error| error.or(decode_expression_let(node)))
-        .or_else(|error| error.or(decode_expression_ascription(node)))
         .or_else(|error| error.or(decode_expression_unquote(node)))
         .or_else(|error| error.or(decode_expression_macro_use(node)))
         .or_else(|error| error.or(decode_expression_call(node)))
         .or_else(|error| error.or(decode_expression_name(node)))
+        .or_else(|error| error.or(decode_expression_ascription(node)))
         .or_else(|error| error.or(decode_expression_implicit(node).map(Expression::Implicit)))
         .or_else(|error| error.or(support::underscore(node).map(Expression::Hole)))
         .or_else(|error| {
@@ -1457,23 +1517,6 @@ fn decode_expression_let(node: &Node) -> Result<Expression, DecodeError> {
     Ok(decoded)
 }
 
-fn decode_expression_ascription(node: &Node) -> Result<Expression, DecodeError> {
-    let mut parts = support::call(node, "the call `_ : _`")?;
-    let decoded = Expression::Ascription {
-        value: parts.one(
-            |node| decode_expression(node).map(Box::new),
-            "an expression",
-        )?,
-        r#type: parts.word(":")?.one(
-            |node| decode_expression(node).map(Box::new),
-            "an expression",
-        )?,
-        span: node.span,
-    };
-    parts.finish()?;
-    Ok(decoded)
-}
-
 fn decode_expression_unquote(node: &Node) -> Result<Expression, DecodeError> {
     let mut parts = support::call(node, "the call `UNQUOTE _`")?;
     let decoded = Expression::Unquote {
@@ -1488,7 +1531,7 @@ fn decode_expression_macro_use(node: &Node) -> Result<Expression, DecodeError> {
     let (name, arguments) = support::any_call(
         node,
         |name| REGEX_1.is_match(name) && REGEX_2.is_match(name) && !REGEX_5.is_match(name),
-        "a call whose name matches the regex `_`, matches the regex `(?:^| )[A-Z][A-Z0-9]*(?: |$)` and doesn't match the regex `^(?:MATCH|UNQUOTE|RECORD|LET|LAMBDA|USING|GET)(?: |$)`",
+        "a call whose name matches the regex `_`, matches the regex `(?:^| )[A-Z][A-Z0-9]*(?: |$)` and doesn't match the regex `^(?:MATCH|UNQUOTE|RECORD|LET|LAMBDA|USING|GET|ONCE|ERASED)(?: |$)`",
     )?;
     let mut arguments = support::arguments(node, arguments);
     let decoded = Expression::MacroUse {
@@ -1536,6 +1579,23 @@ fn decode_expression_name(node: &Node) -> Result<Expression, DecodeError> {
         arguments: arguments.to_vec(),
         span: node.span,
     })
+}
+
+fn decode_expression_ascription(node: &Node) -> Result<Expression, DecodeError> {
+    let mut parts = support::call(node, "the call `_ : _`")?;
+    let decoded = Expression::Ascription {
+        value: parts.one(
+            |node| decode_expression(node).map(Box::new),
+            "an expression",
+        )?,
+        r#type: parts.word(":")?.one(
+            |node| decode_expression(node).map(Box::new),
+            "an expression",
+        )?,
+        span: node.span,
+    };
+    parts.finish()?;
+    Ok(decoded)
 }
 
 fn decode_expression_implicit(node: &Node) -> Result<Spanned<Parameter>, DecodeError> {

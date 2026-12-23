@@ -5,7 +5,7 @@
 //! and defaults.
 
 use super::super::evaluation::{RecordLayout, RecordSlot as Slot};
-use super::super::{Environment, Pattern, RecordEntry, RecordField, Value};
+use super::super::{Environment, Pattern, Quantity, RecordEntry, RecordField, Value};
 use super::{CheckingError, Scope, StatedProblem};
 
 /// How a field is written in a message: its name, `between _ and _`, or
@@ -23,7 +23,7 @@ impl Scope<'_> {
     /// only when they are. Such a default is checked here if it fits every
     /// value, and otherwise against each record that leaves its field out.
     pub(super) fn record_universe(&self, fields: &[RecordField]) -> Result<Value, CheckingError> {
-        let mut scope = self.clone();
+        let mut scope = self.erased();
         let mut universe = Value::Type;
         let mut slots = 0;
         for field in fields {
@@ -35,7 +35,7 @@ impl Scope<'_> {
                     universe = Value::Kind;
                 }
                 let slot_type = scope.definitions.evaluate(slot_type, &scope.environment)?;
-                scope.push_parameter(slot_type);
+                scope.push_parameter(slot_type, Quantity::Many);
             }
             if let Some(defaults) = &field.default {
                 if defaults.len() != field.types.len() {
@@ -48,9 +48,8 @@ impl Scope<'_> {
                 {
                     let dependent = names_slot_before(slot_type, slots + position);
                     let slot_type = before_field.definitions.evaluate(slot_type, &typing)?;
-                    let checked = scope
-                        .definitions
-                        .try_candidate(|| before_field.check_value(default, &slot_type));
+                    let checked =
+                        scope.try_candidate(|| before_field.check_value(default, &slot_type));
                     if !dependent {
                         checked?;
                     }
@@ -98,7 +97,7 @@ impl Scope<'_> {
         let mut typing = environment.clone();
         for (slot_type, value) in slot_types.into_iter().zip(values) {
             let slot_type = self.definitions.evaluate(slot_type, &typing)?;
-            self.check_value(value, &slot_type)?;
+            self.check_argument(value, &slot_type, Quantity::Many)?;
             typing.push(self.definitions.evaluate(value, &self.environment)?);
         }
         Ok(())
@@ -135,7 +134,7 @@ impl Scope<'_> {
                 }
                 if shared {
                     let mut candidate_typing = typing.clone();
-                    let result = self.definitions.try_candidate(|| {
+                    let result = self.try_candidate(|| {
                         self.check_record_entry(entry, field, &mut candidate_typing)
                     });
                     if result.is_err() {
@@ -169,8 +168,9 @@ impl Scope<'_> {
                         let value = self.definitions.evaluate(default, &before)?;
                         let written = self.definitions.read_back(&value, depth)?;
                         if self
-                            .definitions
-                            .try_candidate(|| self.check_value(&written, &slot_type))
+                            .try_candidate(|| {
+                                self.check_argument(&written, &slot_type, Quantity::Many)
+                            })
                             .is_err()
                         {
                             let expected = self.definitions.read_back(&slot_type, depth)?;
@@ -247,7 +247,8 @@ impl Scope<'_> {
         for (position, entry) in entries.iter().enumerate() {
             let mut types = Vec::new();
             for (value, written) in entry.values.iter().enumerate() {
-                let written_type = self.synthesize_value(written)?;
+                let written_type =
+                    self.scaled(Quantity::Many, || self.synthesize_value(written))?;
                 let read = self.definitions.read_back(&written_type, depth)?;
                 // Past the slots before it, which it doesn't name.
                 types.push(
@@ -291,7 +292,7 @@ impl Scope<'_> {
         }
         for (slot_type, written) in field.types.iter().zip(&entry.values) {
             let slot_type = self.definitions.evaluate(slot_type, typing)?;
-            self.check_value(written, &slot_type)?;
+            self.check_argument(written, &slot_type, Quantity::Many)?;
             typing.push(self.definitions.evaluate(written, &self.environment)?);
         }
         Ok(())

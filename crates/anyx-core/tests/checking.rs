@@ -1,7 +1,7 @@
 use anyx_core::{
     kernel::{
         CheckingError, Declaration, DeclarationCheckingError, Document, FunctionCheckingError,
-        Index, Term, TypeChecker,
+        Index, Quantity, Term, TypeChecker,
     },
     lowering::lower_document,
     parser::parse_document,
@@ -29,8 +29,10 @@ fn checks_a_hole_against_a_dependent_function_type() {
 #[test]
 fn rejects_using_a_value_where_a_type_is_required() {
     let function_type = Term::FunctionType {
+        quantity: Quantity::Many,
         parameter_type: Box::new(Term::Type),
         result: Box::new(Term::FunctionType {
+            quantity: Quantity::Many,
             parameter_type: Box::new(Term::Local(Index(0))),
             result: Box::new(Term::Local(Index(0))),
         }),
@@ -850,6 +852,7 @@ fn separates_type_from_kind_and_checks_the_universe_of_both_function_type_parts(
     ] {
         assert_eq!(
             checker.synthesize(&Term::FunctionType {
+                quantity: Quantity::Many,
                 parameter_type: Box::new(parameter_type),
                 result: Box::new(result),
             }),

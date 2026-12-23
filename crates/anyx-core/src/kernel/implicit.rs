@@ -32,9 +32,11 @@ pub(super) fn reindex(
             Term::Local(Index(rename(*index - cutoff)? + cutoff))
         }
         Term::FunctionType {
+            quantity,
             parameter_type,
             result,
         } => Term::FunctionType {
+            quantity: *quantity,
             parameter_type: Box::new(shift(parameter_type, by, cutoff)?),
             result: Box::new(shift(result, by, cutoff + 1)?),
         },
@@ -171,15 +173,18 @@ fn walk(
         }
         (
             Term::FunctionType {
+                quantity,
                 parameter_type,
                 result,
             },
             Term::FunctionType {
+                quantity: target_quantity,
                 parameter_type: target_parameter,
                 result: target_result,
             },
         ) => {
-            walk(parameter_type, target_parameter, count, under, solved)
+            quantity == target_quantity
+                && walk(parameter_type, target_parameter, count, under, solved)
                 && walk(result, target_result, count, under + 1, solved)
         }
         (Term::List(items), Term::List(target_items)) => {

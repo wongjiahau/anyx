@@ -2373,6 +2373,7 @@ fn closed(term: &Term) -> bool {
         Term::FunctionType {
             parameter_type,
             result,
+            ..
         } => closed(parameter_type) && closed(result),
         Term::Annotated { term, r#type } => closed(term) && closed(r#type),
         Term::Function { .. } | Term::Match { .. } => false,

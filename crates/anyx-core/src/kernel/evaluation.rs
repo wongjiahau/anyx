@@ -257,9 +257,11 @@ impl Definitions {
             Term::Text(text) => Value::Text(text.clone()),
             Term::Global(global) => self.evaluate_global(global, Vec::new())?,
             Term::FunctionType {
+                quantity,
                 parameter_type,
                 result,
             } => Value::FunctionType {
+                quantity: *quantity,
                 parameter_type: Box::new(self.evaluate(parameter_type, environment)?),
                 result: Closure {
                     environment: environment.to_vec(),
@@ -363,6 +365,12 @@ impl Definitions {
             return result
                 .map(Value::Natural)
                 .ok_or(EvaluationError::NaturalOverflow);
+        }
+        if global.kind == GlobalKind::Function
+            && global.name == super::TEXT_BYTES
+            && let [Value::Text(text)] = arguments.as_slice()
+        {
+            return Ok(Value::Natural(text.len() as u128));
         }
         // A comparison of two literals; with an unknown argument it waits.
         let holds = match arguments.as_slice() {
@@ -731,9 +739,11 @@ impl Definitions {
             Value::Type => Term::Type,
             Value::Kind => Term::Kind,
             Value::FunctionType {
+                quantity,
                 parameter_type,
                 result,
             } => Term::FunctionType {
+                quantity: *quantity,
                 parameter_type: Box::new(self.read_back(parameter_type, depth)?),
                 result: self.read_back_closure(result, depth)?,
             },

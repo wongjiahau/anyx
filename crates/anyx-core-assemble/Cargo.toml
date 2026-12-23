@@ -1,0 +1,11 @@
+[package]
+name = "anyx-core-assemble"
+version.workspace = true
+edition.workspace = true
+description = "Writes a machine program in the anyx core as AArch64 assembly"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+anyx-core = { path = "../anyx-core", version = "0.1.0" }

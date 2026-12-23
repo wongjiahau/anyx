@@ -1,0 +1,116 @@
+## Pattern matching: a sum type held in registers, and a loop that matches
+## on one each time around.
+
+USE "../aarch64.anyx",
+
+## `x0` tells which shape it is, `x1` and `x2` hold its sides. A square has
+## only one, so while it is one nothing can read `x2`.
+DATA Shape WITH [square, rectangle],
+
+number of (shape : Shape) : Natural = ⁽MATCH shape WITH [
+  WHEN square THEN 0,
+  WHEN rectangle THEN 1,
+],
+
+holding (shape : Shape) : State = ⁽MATCH shape WITH [
+  WHEN square THEN
+    ((called with 3 words) with (the number 0) in (x0)) with (junk) in (x2),
+  WHEN rectangle THEN (called with 3 words) with (the number 1) in (x0),
+],
+
+shapes : List of (Shape) = [square, rectangle],
+
+a shape : State = one of (each of (shapes) as (LAMBDA it = holding (it))) told by (x0),
+
+## Its area, from the number of its kind and its sides. C can pass any
+## number, so one that is no shape's has the area 0.
+area : Function of (3) words = ⁽LAMBDA machine =
+  ⁽(machine) then block up to (a shape) (LAMBDA known = ⁽LAMBDA start =
+    ⁽(start) then block up to (called with 3 words) (LAMBDA no square = ⁽LAMBDA asked =
+      ⁽(asked) then go to (no square) unless (x0) is 0 since (obvious)₎
+        then forget what is in (x2) since (obvious)₎
+        then become (a shape) since (it is case 0 of (a shape) since (obvious))₎
+        then go to (known) leaving (called with 3 words))₎
+      then block up to (called with 3 words) (LAMBDA no shape = ⁽LAMBDA asked =
+        ⁽(asked) then go to (no shape) unless (x0) is 1 since (obvious)₎
+          then become (a shape) since (it is case 1 of (a shape) since (obvious))₎
+          then go to (known) leaving (called with 3 words))₎
+      then set (x0) to 0 since (obvious)₎
+      then return since (obvious)₎
+      then have returned leaving (a shape))₎
+  then match (shapes) numbered by (LAMBDA it = number of (it)) reaching (returned)
+    by (LAMBDA shape = ⁽MATCH shape WITH [
+      WHEN square THEN ⁽LAMBDA it =
+        ⁽(it) then put the (product) of (x1) and (x1) into (x0) since (obvious)₎
+          then return since (obvious),
+      WHEN rectangle THEN ⁽LAMBDA it =
+        ⁽(it) then put the (product) of (x1) and (x2) into (x0) since (obvious)₎
+          then return since (obvious),
+    ]) since (obvious),
+
+## A loop that matches each time around. `x1` is where Collatz's walk is, and
+## `x0` tells what to do there: stop at 1, halve an even number, or make an
+## odd one three times as large and add 1. `x2` counts the steps.
+DATA Move WITH [stop, halve, climb],
+
+number of (move : Move) : Natural = ⁽MATCH move WITH [
+  WHEN stop THEN 0,
+  WHEN halve THEN 1,
+  WHEN climb THEN 2,
+],
+
+walking : State = called with 3 words,
+
+moves : List of (Move) = [stop, halve, climb],
+
+a move : State = one of (each of (moves) as
+  (LAMBDA it = ⁽(walking) with (the number (number of (it))) in (x0))) told by (x0),
+
+## Which move to make from `x1`. It uses `x3`, and leaves nothing in it.
+(ONCE machine : Machine in (walking)) then choose a move : Machine in (a move)
+  = (machine) then block up to (a move) (LAMBDA chosen = ⁽LAMBDA start =
+    ⁽(start) then block up to ((walking) with (word) in (x3)) (LAMBDA more = ⁽LAMBDA asked =
+      ⁽(asked) then set (x3) to 1 since (obvious)₎
+        then forget which word is in (x3) since (obvious)₎
+        then go to (more) if (x1) (is more than) (x3) since (obvious)₎
+        then set (x0) to 0 since (obvious)₎
+        then forget what is in (x3) since (obvious)₎
+        then become (a move) since (it is case 0 of (a move) since (obvious))₎
+        then go to (chosen) leaving ((walking) with (word) in (x3)))₎
+      then put the (bits in both) of (x1) and (x3) into (x3) since (obvious)₎
+      then block up to ((walking) with (word) in (x3)) (LAMBDA odd = ⁽LAMBDA asked =
+        ⁽(asked) then go to (odd) unless (x3) is 0 since (obvious)₎
+          then set (x0) to 1 since (obvious)₎
+          then forget what is in (x3) since (obvious)₎
+          then become (a move) since (it is case 1 of (a move) since (obvious))₎
+          then go to (chosen) leaving ((walking) with (word) in (x3)))₎
+      then set (x0) to 2 since (obvious)₎
+      then forget what is in (x3) since (obvious)₎
+      then become (a move) since (it is case 2 of (a move) since (obvious))),
+
+## How many steps the walk from `x0` takes to reach 1.
+collatz steps : Function of (1) words = ⁽LAMBDA machine =
+  ⁽(machine) then copy (x0) into (x1) since (obvious)₎
+    then set (x2) to 0 since (obvious)₎
+    then forget which word is in (x2) since (obvious)₎
+    then repeat up to (returned) (LAMBDA again = ⁽LAMBDA here =
+      ⁽(here) then choose a move₎
+        then match (moves) numbered by (LAMBDA it = number of (it))
+        reaching (returned) by (LAMBDA move = ⁽MATCH move WITH [
+          WHEN stop THEN ⁽LAMBDA it =
+            ⁽(it) then copy (x2) into (x0) since (obvious)₎
+              then return since (obvious),
+          WHEN halve THEN ⁽LAMBDA it =
+            ⁽(it) then set (x0) to 2 since (obvious)₎
+              then put the (quotient) of (x1) and (x0) into (x1) since (obvious)₎
+              then add 1 to (x2) since (obvious)₎
+              then forget which word is in (x0) since (obvious)₎
+              then go to (again) leaving (returned),
+          WHEN climb THEN ⁽LAMBDA it =
+            ⁽(it) then set (x0) to 3 since (obvious)₎
+              then put the (product) of (x1) and (x0) into (x1) since (obvious)₎
+              then add 1 to (x1) since (obvious)₎
+              then add 1 to (x2) since (obvious)₎
+              then forget which word is in (x0) since (obvious)₎
+              then go to (again) leaving (returned),
+        ]) since (obvious)),

@@ -43,6 +43,22 @@ jobs:
       - name: Test all crates and features
         run: cargo test --workspace --all-features --locked
 
+  machine:
+    name: Run machine programs on Apple silicon
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install stable Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
+      - name: Assemble, link and call the examples
+        run: cargo test -p anyx-core-assemble --locked
+
   demo:
     name: Build WebAssembly demo
     runs-on: ubuntu-latest

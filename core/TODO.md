@@ -43,6 +43,33 @@ Then, as the trial asks for them: variant names written in the schema
 (step 55), completion and hover from a schema in the language server, and
 TypeScript types for a config.
 
+Beside it, an experiment, machine code (`machine/README.md`):
+
+86. (done) Quantities, `ONCE` and `ERASED`, in the kernel.
+    - Count uses while checking, in `kernel/usage.rs`, so the counts can't
+      disagree with the types. What only a type says is checked without
+      counting.
+    - An implicit argument isn't checked where it is used, so each local it
+      names counts as used any number of times.
+    - `MATCH` on something `ERASED` is refused, even with one case.
+    - The generators don't yet leave out what is `ERASED`.
+87. (done) A typed assembly language for AArch64 as a library: registers and
+    the stack in the machine's type, blocks, repeats and jumps, and `while`
+    and `if` as ordinary functions.
+    - A chain of calls was read and checked twice at each call, doubling the
+      time with each; both are now once.
+    - Hello, world: a register may hold a known number or the address of so
+      many bytes, and writing them to a file needs both. `bytes in _` on a
+      `Text` is built into the kernel for it.
+    - Sum types: a state that is one of several, told by a tag, and `then
+      match`, whose arms are the core's `MATCH`. It is trusted only to skip
+      comparing with the last kind.
+88. Memory behind a pointer that can be written: a `ONCE` permission to read and write an
+    address, so freeing it uses the permission up.
+89. What a calculated word is, not only one that is set: so an index is
+    proved to be in bounds, and arithmetic on known numbers is known.
+90. Calls between programs, with `x19` and up kept for the caller.
+
 Parked until config is in real use:
 
 - The protocol: `SERVER` and `CALLABLE` stay as they are, step 61 waits,

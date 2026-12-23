@@ -1,0 +1,50 @@
+## Functions compiled to machine code, called from C as `sum_below(n)`.
+
+USE "../aarch64.anyx",
+USE "../structured.anyx",
+
+## `0 + 1 + ... + (n - 1)`, with the count in `x1` and the total in `x2`.
+sum below : Function of (1) words = ⁽LAMBDA machine =
+  ⁽(machine) then set (x1) to 0 since (obvious)₎
+    then set (x2) to 0 since (obvious)₎
+    then forget which word is in (x1) since (obvious)₎
+    then forget which word is in (x2) since (obvious)₎
+    then while (LAMBDA done = ⁽LAMBDA before =
+      ⁽(before) then go to (done) if (x1) (is at least) (x0) since (obvious))
+      do (LAMBDA inside =
+        ⁽(inside) then put the (sum) of (x2) and (x1) into (x2) since (obvious)₎
+          then add 1 to (x1) since (obvious))₎
+    then copy (x2) into (x0) since (obvious)₎
+    then return since (obvious),
+
+larger : Function of (2) words = ⁽LAMBDA machine =
+  ⁽(machine) then reach (called with (2) words)
+      if (LAMBDA no = ⁽LAMBDA before =
+        ⁽(before) then go to (no) if (x0) (is at least) (x1) since (obvious))
+      by (LAMBDA smaller = ⁽(smaller) then copy (x1) into (x0) since (obvious))
+      otherwise by (LAMBDA it = it)₎
+    then return since (obvious),
+
+## `x0 * x0 + x1 * x1`, keeping the first square on the stack.
+sum of squares : Function of (2) words = ⁽LAMBDA machine =
+  ⁽(machine) then put the (product) of (x0) and (x0) into (x0) since (obvious)₎
+    then push (x0) since (obvious)₎
+    then put the (product) of (x1) and (x1) into (x0) since (obvious)₎
+    then pop into (x1) since (obvious)₎
+    then put the (sum) of (x0) and (x1) into (x0) since (obvious)₎
+    then return since (obvious),
+
+## Euclid's algorithm. Dividing by zero gives zero, but the loop stops first.
+greatest common divisor : Function of (2) words = ⁽LAMBDA machine =
+  ⁽(machine) then set (x2) to 0 since (obvious)₎
+    then set (x3) to 0 since (obvious)₎
+    then forget which word is in (x3) since (obvious)₎
+    then while (LAMBDA done = ⁽LAMBDA before =
+      ⁽(before) then go to (done) if (x1) (equals) (x2) since (obvious))
+      do (LAMBDA inside =
+        ⁽(inside) then put the (quotient) of (x0) and (x1) into (x3) since (obvious)₎
+          then put the (product) of (x3) and (x1) into (x3) since (obvious)₎
+          then put the (difference) of (x0) and (x3) into (x3) since (obvious)₎
+          then copy (x1) into (x0) since (obvious)₎
+          then copy (x3) into (x1) since (obvious))₎
+    then return since (obvious),

@@ -68,8 +68,23 @@ pub struct Signature {
 
 #[derive(Debug, PartialEq)]
 pub struct Parameter {
+    /// How often what runs may use it.
+    pub quantity: Quantity,
     pub binding: Binding,
     pub annotation: Box<Term>,
+}
+
+/// How often what runs uses a parameter, as in quantitative type theory.
+/// What only a type says doesn't run, so it doesn't count.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Quantity {
+    /// `ERASED`: never, so it needn't exist when the program runs.
+    Erased,
+    /// `ONCE`: exactly once.
+    Once,
+    /// Any number of times, when nothing is written.
+    #[default]
+    Many,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -643,6 +658,25 @@ impl parser::Definition {
     }
 }
 
+impl parser::Parameter {
+    /// How often it may be used, as marked.
+    pub fn quantity(&self) -> Quantity {
+        match self {
+            Self::Once { .. } => Quantity::Once,
+            Self::Erased { .. } => Quantity::Erased,
+            Self::Plain(_) => Quantity::Many,
+        }
+    }
+
+    /// Its binder and its type, without the mark.
+    pub fn typed(&self) -> &parser::TypedBinder {
+        match self {
+            Self::Once { parameter, .. } | Self::Erased { parameter, .. } => parameter,
+            Self::Plain(parameter) => parameter,
+        }
+    }
+}
+
 impl parser::Equation {
     /// The fields of the record type this names, if it names one.
     pub fn record_fields(&self) -> Option<&parser::Spanned<Vec<parser::Field>>> {
@@ -810,16 +844,21 @@ pub(crate) struct Slot<'a> {
     pub binder_span: Span,
     pub r#type: &'a parser::Expression,
     pub default: Option<&'a parser::Expression>,
+    /// Where it is marked `ONCE` or `ERASED`, which only a parameter may be.
+    pub marked: Option<Span>,
     pub span: Span,
 }
 
 impl<'a> Slot<'a> {
     pub(crate) fn of(parameter: &'a parser::Parameter) -> Self {
+        let marked = (parameter.quantity() != Quantity::Many).then(|| parameter.span());
+        let parameter = parameter.typed();
         Slot {
             binder: std::borrow::Cow::Borrowed(&parameter.binder.name.value),
             binder_span: parameter.binder.name.span,
             r#type: &parameter.r#type,
             default: parameter.default.as_ref().map(|default| &*default.value),
+            marked,
             span: parameter.span,
         }
     }
@@ -864,6 +903,7 @@ pub(crate) fn field_parts(field: &parser::Field) -> (Option<HeadName<'_>>, Vec<S
                         binder_span: name.span,
                         r#type,
                         default,
+                        marked: None,
                         span,
                     });
                 }
@@ -890,7 +930,7 @@ impl<'source> Resolver<'source> {
         }
         for function in kernel::ARITHMETIC
             .into_iter()
-            .chain([kernel::TEXT_EQUALITY])
+            .chain([kernel::TEXT_EQUALITY, kernel::TEXT_BYTES])
         {
             self.globals.insert(function, GlobalKind::Function);
         }
@@ -1250,13 +1290,16 @@ impl<'source> Resolver<'source> {
         parameter: &'source parser::Parameter,
         scope_start: usize,
     ) -> Result<Parameter, LoweringError> {
-        if let Some(default) = &parameter.default {
+        if let Some(default) = &parameter.typed().default {
             return Err(LoweringError {
                 span: default.span,
                 message: "only a record field's slot has a default".to_owned(),
             });
         }
-        self.slot(&Slot::of(parameter), scope_start)
+        Ok(Parameter {
+            quantity: parameter.quantity(),
+            ..self.slot(&Slot::of(parameter), scope_start)?
+        })
     }
 
     /// A parameter, or a field's slot, whose default its field lowers.
@@ -1274,6 +1317,7 @@ impl<'source> Resolver<'source> {
         };
         let binding = self.named_binding(binder, slot.binder_span, scope_start)?;
         Ok(Parameter {
+            quantity: Quantity::Many,
             binding,
             annotation,
         })
@@ -1731,6 +1775,18 @@ impl<'source> Resolver<'source> {
             };
             let mut parameters = Vec::new();
             for slot in &slots {
+                if let Some(span) = slot.marked {
+                    return Err(LoweringError {
+                        span,
+                        message: "a record's field can't be marked `ONCE` or `ERASED`; use a constructor of a `DATA` instead".to_owned(),
+                    });
+                }
+                if let Some(span) = slot.marked {
+                    return Err(LoweringError {
+                        span,
+                        message: "a record's field can't be marked `ONCE` or `ERASED`: use a constructor of a `DATA`, whose fields can".to_owned(),
+                    });
+                }
                 parameters.push(self.slot(slot, scope_start)?);
             }
             lowered.push(RecordTypeField {
@@ -2128,7 +2184,7 @@ pub(crate) fn overload_name(head: &parser::Head, result: Option<&str>) -> String
         .map(|word| match word {
             "_" => match parameters
                 .next()
-                .and_then(|parameter| type_text(&parameter.r#type))
+                .and_then(|parameter| type_text(&parameter.typed().r#type))
             {
                 Some(text) => format!("({text})"),
                 None => "_".to_owned(),
@@ -2202,7 +2258,7 @@ fn implicit_positions(parameters: &[&parser::Parameter]) -> Option<Vec<bool>> {
     for parameter in parameters {
         positions.extend(std::iter::repeat_n(
             true,
-            count_implicits(&parameter.r#type),
+            count_implicits(&parameter.typed().r#type),
         ));
         positions.push(false);
     }
@@ -2233,7 +2289,7 @@ fn count_implicits(expression: &parser::Expression) -> usize {
         parser::Expression::Call { arguments, .. } => arguments.iter().map(count_implicits).sum(),
         parser::Expression::FunctionType {
             parameter, result, ..
-        } => count_implicits(&parameter.r#type) + count_implicits(result),
+        } => count_implicits(&parameter.typed().r#type) + count_implicits(result),
         parser::Expression::Ascription { value, r#type, .. } => {
             count_implicits(value) + count_implicits(r#type)
         }

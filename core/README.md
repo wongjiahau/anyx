@@ -31,7 +31,8 @@ share one namespace, so `red` may come from two files and still be told
 apart by type. Every file also uses the prelude, `crates/anyx-core/prelude.anyx`:
 `Boolean`, `Nothing`, `Never`, `Optional _`, `Instant` and `Duration`, with
 `30 seconds` and `duration { 1 hours, 30 minutes }` for durations. `_ + _` and `_ * _` on
-`Natural` are built into the kernel.
+`Natural` are built into the kernel, and so is `bytes in _`, the length of a
+`Text` in UTF-8.
 
 ## Docs
 
@@ -63,6 +64,30 @@ a : Optional (Text) = serve (sign in) with (anonymous),
 
 An argument with no type of its own, such as `[]`, says it with an
 ascription: `count ([] : List of (Text))`.
+
+## Quantities
+
+A parameter may say how often what runs uses it, as in quantitative type
+theory (QTT):
+
+```
+close (ONCE file : File) : Closed = ...,
+(first : item) before (ERASED n : Natural) in (rest : Vector of (item) length (n)) : ...,
+```
+
+- `ONCE`: exactly once, in every case of a `MATCH`. So a file can't be used
+  after it is closed, nor left open.
+- `ERASED`: never. Only types, and other erased places, name it, so it
+  needn't exist when the program runs.
+- Unmarked: any number of times.
+
+What is given to an unmarked parameter may be used again, so nothing `ONCE`
+goes there. Taking a `ONCE` value apart gives `ONCE` parts, where the
+constructor marks them so. A type never runs, so nothing in one counts. The
+mark is part of a function's type: `(ONCE it : File) -> Closed` and
+`(it : File) -> Closed` differ. A record's fields can't be marked.
+
+`machine/` uses both to write machine code; see its README.
 
 ## Macros
 

@@ -1,7 +1,7 @@
 use anyx_core::{
     kernel::{
         Case, CheckingError, Declaration, Document, EvaluationError, Global, Index, Level, Neutral,
-        Pattern, Term, TypeChecker, Value, convertible, normalize, read_back,
+        Pattern, Quantity, Term, TypeChecker, Value, convertible, normalize, read_back,
     },
     lowering::{GlobalKind, lower_document},
     parser::parse_document,
@@ -31,10 +31,12 @@ fn reads_back_captured_variables_under_new_binders() {
     assert_eq!(convertible(&term, &function(local(0)), 1), Ok(false));
 
     let function_type = Term::FunctionType {
+        quantity: Quantity::Many,
         parameter_type: Box::new(local(0)),
         result: Box::new(apply(function(local(0)), vec![local(0)])),
     };
     let expected = Term::FunctionType {
+        quantity: Quantity::Many,
         parameter_type: Box::new(local(0)),
         result: Box::new(local(0)),
     };

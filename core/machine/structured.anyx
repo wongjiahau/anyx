@@ -1,0 +1,29 @@
+## `while` and `if`, which the machine doesn't have. They are ordinary
+## functions over blocks and jumps, with nothing to trust: a mistake here
+## can only be a program the checker accepts and that does something else.
+## Evaluating a program runs them, so none is left in what it compiles to.
+
+USE "aarch64.anyx",
+
+## A question asked of the machine in `state`: it goes to `no` when the
+## answer is no, and carries on when it is yes.
+PUBLIC Question in (state : State) : Type
+  = ⁽(no : Label expecting (state)) -> Program from (state) to (state),
+
+## `state` is what stays true each time around the loop.
+PUBLIC (ONCE machine : Machine in ((| ERASED state : State |)))
+  then while (ONCE question : Question in (state)) do (ONCE body : Program from (state) to (state))
+  : Machine in (state)
+  = (machine) then block up to (state) (LAMBDA done = ⁽LAMBDA outside =
+    ⁽(outside) then repeat up to (state) (LAMBDA again = ⁽LAMBDA inside =
+      ⁽(body (question (done) (inside))) then go to (again) leaving (state))),
+
+## Both ways end in the same state, `after`.
+PUBLIC (ONCE machine : Machine in ((| ERASED before : State |)))
+  then reach (ERASED after : State) if (ONCE question : Question in (before))
+  by (ONCE yes : Program from (before) to (after))
+  otherwise by (ONCE no : Program from (before) to (after))
+  : Machine in (after)
+  = (machine) then block up to (after) (LAMBDA done = ⁽LAMBDA start =
+    ⁽no ((start) then block up to (before) (LAMBDA otherwise = ⁽LAMBDA asked =
+      ⁽(yes (question (otherwise) (asked))) then go to (done) leaving (before)))),

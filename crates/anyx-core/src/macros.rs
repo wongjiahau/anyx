@@ -101,7 +101,7 @@ fn unquoted(expression: &Expression) -> Vec<&parser::Binder> {
             Expression::Unquote { binder, .. } => found.push(binder),
             Expression::FunctionType {
                 parameter, result, ..
-            } => pending.extend([&*parameter.r#type, &**result]),
+            } => pending.extend([&*parameter.typed().r#type, &**result]),
             Expression::Match { subject, cases, .. } => {
                 pending.push(subject);
                 pending.extend(cases.value.iter().map(|case| &case.result));
@@ -122,7 +122,7 @@ fn unquoted(expression: &Expression) -> Vec<&parser::Binder> {
             Expression::MacroUse { arguments, .. } | Expression::Call { arguments, .. } => {
                 pending.extend(arguments);
             }
-            Expression::Implicit(parameter) => pending.push(&parameter.value.r#type),
+            Expression::Implicit(parameter) => pending.push(&parameter.value.typed().r#type),
             Expression::List(items) => pending.extend(&items.value),
             Expression::RecordValue(entries) => {
                 pending.extend(entries.value.iter().map(|entry| match entry {

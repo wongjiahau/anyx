@@ -8,6 +8,8 @@ mod index_unification;
 mod match_checking;
 #[path = "record_checking.rs"]
 mod record_checking;
+#[path = "usage.rs"]
+mod usage;
 use match_checking::DataFamilies;
 
 use super::data_checking::{
@@ -16,7 +18,8 @@ use super::data_checking::{
 use super::evaluation::{Definitions, fresh_local, reverse_position};
 use super::termination::{call_groups, check_termination};
 use super::{
-    Declaration, Document, Environment, EvaluationError, Global, Index, Signature, Term, Value,
+    Declaration, Document, Environment, EvaluationError, Global, Index, Quantity, Signature, Term,
+    Value,
 };
 use crate::lowering::GlobalKind;
 use std::collections::{HashMap, HashSet};
@@ -63,6 +66,14 @@ pub struct StatedProblem {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CheckingError {
+    /// A local declared `ONCE` or `ERASED` is used some other number of
+    /// times. `position` counts from the outermost local in scope, so a
+    /// declaration's own parameters come first.
+    UsedTooOftenOrNever {
+        position: usize,
+        declared: Quantity,
+        used: Quantity,
+    },
     UnboundLocal(Index),
     UnknownGlobal(Global),
     FunctionNeedsExpectedType,
@@ -156,6 +167,32 @@ impl fmt::Display for CheckingError {
                 formatter,
                 "an anonymous function needs an expected function type"
             ),
+            Self::UsedTooOftenOrNever {
+                position,
+                declared,
+                used,
+            } => {
+                let marked = match declared {
+                    Quantity::Erased => "ERASED",
+                    Quantity::Once => "ONCE",
+                    Quantity::Many => "",
+                };
+                write!(
+                    formatter,
+                    "a value marked `{marked}`, number {} of those in scope here, is ",
+                    position + 1
+                )?;
+                match (declared, used) {
+                    (Quantity::Erased, _) => {
+                        write!(formatter, "used by what runs, not only by a type")
+                    }
+                    (_, Quantity::Erased) => write!(formatter, "never used"),
+                    _ => write!(
+                        formatter,
+                        "used more than once, only in some cases of a `MATCH`, or where it may be used again"
+                    ),
+                }
+            }
             Self::ExpectedFunctionType => write!(formatter, "expected a function type"),
             Self::TypeMismatch => write!(formatter, "expression does not have the expected type"),
             Self::At { error, .. } => error.fmt(formatter),
@@ -785,6 +822,8 @@ impl TypeChecker {
             definitions: &self.definitions,
             data_families: &self.data_families,
             local_types: Vec::new(),
+            local_quantities: Vec::new(),
+            usage: Some(usage::Counts::default()),
             environment: Vec::new(),
             refinements: Vec::new(),
             blocked_indices: Vec::new(),
@@ -794,8 +833,9 @@ impl TypeChecker {
 
 fn closed_function_type(signature: &Signature) -> Term {
     let mut result = signature.result.clone();
-    for parameter_type in signature.parameter_types.iter().rev() {
+    for (position, parameter_type) in signature.parameter_types.iter().enumerate().rev() {
         result = Term::FunctionType {
+            quantity: signature.quantity(position),
             parameter_type: Box::new(parameter_type.clone()),
             result: Box::new(result),
         };
@@ -809,6 +849,10 @@ struct Scope<'globals> {
     definitions: &'globals Definitions,
     data_families: &'globals DataFamilies,
     local_types: Vec<Value>,
+    /// How often each local may be used, beside its type.
+    local_quantities: Vec<Quantity>,
+    /// How often each has been so far, or `None` for what doesn't run.
+    usage: Option<usage::Counts>,
     environment: Environment,
     // Semantic levels include constructor fields that have no source binder.
     refinements: Environment,
@@ -816,15 +860,15 @@ struct Scope<'globals> {
 }
 
 impl Scope<'_> {
-    fn under_parameter(&self, parameter_type: Value) -> (Self, Value) {
+    fn under_parameter(&self, parameter_type: Value, quantity: Quantity) -> (Self, Value) {
         let mut scope = self.clone();
-        let parameter = scope.push_parameter(parameter_type);
+        let parameter = scope.push_parameter(parameter_type, quantity);
         (scope, parameter)
     }
 
-    fn push_parameter(&mut self, parameter_type: Value) -> Value {
+    fn push_parameter(&mut self, parameter_type: Value, quantity: Quantity) -> Value {
         let parameter = self.fresh_value();
-        self.bind_parameter(parameter_type, parameter.clone());
+        self.bind_parameter(parameter_type, parameter.clone(), quantity);
         parameter
     }
 
@@ -834,7 +878,11 @@ impl Scope<'_> {
         value
     }
 
-    fn bind_parameter(&mut self, parameter_type: Value, value: Value) {
+    fn bind_parameter(&mut self, parameter_type: Value, value: Value, quantity: Quantity) {
+        self.local_quantities.push(quantity);
+        if let Some(usage) = &self.usage {
+            usage.borrow_mut().push(Quantity::Erased);
+        }
         self.local_types.push(parameter_type);
         self.environment.push(value);
     }
@@ -847,7 +895,7 @@ impl Scope<'_> {
         signature: &Signature,
         small_fields: Option<&HashSet<usize>>,
     ) -> Result<(), CheckingError> {
-        let mut scope = self.clone();
+        let mut scope = self.erased();
         for (position, parameter_type) in signature.parameter_types.iter().enumerate() {
             let universe = scope.type_universe(parameter_type)?;
             if small_fields.is_some_and(|parameters| !parameters.contains(&position))
@@ -858,7 +906,7 @@ impl Scope<'_> {
             let parameter_type = scope
                 .definitions
                 .evaluate(parameter_type, &scope.environment)?;
-            scope.push_parameter(parameter_type);
+            scope.push_parameter(parameter_type, Quantity::Many);
         }
         if signature.result != Term::Kind {
             scope.type_universe(&signature.result)?;
@@ -867,7 +915,7 @@ impl Scope<'_> {
     }
 
     fn returns_a_value(&self, signature: &Signature) -> Result<bool, DeclarationCheckingError> {
-        let mut scope = self.clone();
+        let mut scope = self.erased();
         let failed = |error| DeclarationCheckingError::Signature {
             name: signature.name.clone(),
             error,
@@ -877,7 +925,7 @@ impl Scope<'_> {
                 .definitions
                 .evaluate(parameter_type, &scope.environment)
                 .map_err(|error| failed(error.into()))?;
-            scope.push_parameter(parameter_type);
+            scope.push_parameter(parameter_type, Quantity::Many);
         }
         if signature.result == Term::Kind {
             return Ok(false);
@@ -943,6 +991,7 @@ impl Scope<'_> {
         while let Value::FunctionType {
             parameter_type,
             result,
+            ..
         } = function_type
         {
             types.push(self.ground(&parameter_type, level)?);
@@ -1057,6 +1106,9 @@ impl Scope<'_> {
     }
 
     fn type_universe(&self, term: &Term) -> Result<Value, CheckingError> {
+        if self.usage.is_some() {
+            return self.erased().type_universe(term);
+        }
         if let Term::Match { subject, cases } = term {
             // An inline type-valued match has the same fixed universe as before.
             self.check_match(subject, cases, &Value::Type)?;
@@ -1074,17 +1126,23 @@ impl Scope<'_> {
                 .check_value(term, expected)
                 .map_err(|error| error.at(*span));
         }
+        if matches!(expected, Value::Type) && self.usage.is_some() {
+            return self.erased().check_value(term, expected);
+        }
         let expected = self.refine(expected)?;
         if let Term::Function { body } = term {
             let Value::FunctionType {
+                quantity,
                 parameter_type,
                 result,
             } = &expected
             else {
                 return Err(CheckingError::ExpectedFunctionType);
             };
-            let (scope, parameter) = self.under_parameter(parameter_type.as_ref().clone());
-            return scope.check_value(body, &self.definitions.instantiate(result, parameter)?);
+            let (scope, parameter) =
+                self.under_parameter(parameter_type.as_ref().clone(), *quantity);
+            scope.check_value(body, &self.definitions.instantiate(result, parameter)?)?;
+            return scope.leave(self.local_types.len());
         }
 
         if let Term::Match { subject, cases } = term {
@@ -1118,7 +1176,7 @@ impl Scope<'_> {
                 return Err(CheckingError::TypeMismatch);
             }
             for element in elements {
-                self.check_value(element, item)?;
+                self.check_argument(element, item, Quantity::Many)?;
             }
             return Ok(());
         }
@@ -1151,14 +1209,26 @@ impl Scope<'_> {
             arguments,
         } = term
         {
-            let picked = self.pick_overload(*id, name, candidates, arguments, Some(&expected))?;
+            let picked =
+                self.erased()
+                    .pick_overload(*id, name, candidates, arguments, Some(&expected))?;
             return self.check_value(&picked, &expected);
         }
 
         let actual = self.synthesize_value(term)?;
+        self.check_same_type(term, &actual, &expected)
+    }
+
+    /// `term` has type `actual`, which must be the type expected.
+    fn check_same_type(
+        &self,
+        term: &Term,
+        actual: &Value,
+        expected: &Value,
+    ) -> Result<(), CheckingError> {
         let depth = self.refinements.len();
-        let found = self.definitions.read_back(&actual, depth)?;
-        let expected = self.definitions.read_back(&expected, depth)?;
+        let found = self.definitions.read_back(actual, depth)?;
+        let expected = self.definitions.read_back(expected, depth)?;
         if found == expected {
             return Ok(());
         }
@@ -1175,12 +1245,15 @@ impl Scope<'_> {
 
     /// Work out a run of implicit arguments, the start of `arguments`, by
     /// matching the type of the parameter after them against the type of
-    /// its argument, and record each by its id.
+    /// its argument, and record each by its id. An argument whose type is
+    /// all there is to check gives that type, so it is found only once:
+    /// finding it again at each call of a chain, `(a) then b₎ then c`,
+    /// would take twice as long for each call added.
     fn solve_implicits(
         &self,
         function_type: &Value,
         arguments: &[Term],
-    ) -> Result<(), CheckingError> {
+    ) -> Result<Option<Value>, CheckingError> {
         let count = arguments
             .iter()
             .take_while(|argument| matches!(argument, Term::Implicit { .. }))
@@ -1198,17 +1271,42 @@ impl Scope<'_> {
                 .definitions
                 .instantiate(&result, super::evaluation::fresh_local(depth + position))?;
         }
-        let Value::FunctionType { parameter_type, .. } = function_type else {
+        let Value::FunctionType {
+            quantity,
+            parameter_type,
+            ..
+        } = function_type
+        else {
             return Err(CheckingError::ExpectedFunctionType);
         };
+        let mut found = None;
         let pattern = self.definitions.read_back(&parameter_type, depth + count)?;
-        let actual = match self.lambda_type(explicit, &parameter_type, count)? {
+        let actual = match self
+            .erased()
+            .lambda_type(explicit, &parameter_type, count)?
+        {
             Some(actual) => actual,
             None => {
-                let actual = self
-                    .synthesize_value(explicit)
-                    .map_err(|_| CheckingError::ImplicitNotFound)?;
-                let actual = self.definitions.read_back(&actual, depth)?;
+                let only_its_type = matches!(
+                    explicit,
+                    Term::Apply { .. } | Term::Local(_) | Term::Global(_)
+                );
+                let synthesized = if only_its_type && quantity != Quantity::Erased {
+                    self.scaled(quantity, || self.synthesize_value(explicit))
+                } else {
+                    self.erased().synthesize_value(explicit)
+                };
+                let synthesized = synthesized.map_err(|error| match error.unlocated() {
+                    CheckingError::FunctionNeedsExpectedType
+                    | CheckingError::MatchNeedsExpectedType
+                    | CheckingError::RecordNeedsType
+                    | CheckingError::UnsupportedTerm => CheckingError::ImplicitNotFound,
+                    _ => error,
+                })?;
+                let actual = self.definitions.read_back(&synthesized, depth)?;
+                if only_its_type {
+                    found = Some(synthesized);
+                }
                 super::implicit::shift(&actual, isize::try_from(count).unwrap_or(0), 0)
                     .ok_or(CheckingError::ImplicitNotFound)?
             }
@@ -1246,7 +1344,7 @@ impl Scope<'_> {
                 .ok_or(CheckingError::ImplicitNotFound)?;
             self.definitions.3.insert(*id, value);
         }
-        Ok(())
+        Ok(found)
     }
 
     /// The type of `explicit`, when it is a `LAMBDA` given for a parameter
@@ -1266,8 +1364,14 @@ impl Scope<'_> {
         while let Term::Located { term, .. } = explicit {
             explicit = term;
         }
-        let (Term::Function { body }, Value::FunctionType { parameter_type, .. }) =
-            (explicit, parameter_type)
+        let (
+            Term::Function { body },
+            Value::FunctionType {
+                quantity,
+                parameter_type,
+                ..
+            },
+        ) = (explicit, parameter_type)
         else {
             return Ok(None);
         };
@@ -1279,7 +1383,7 @@ impl Scope<'_> {
         if super::implicit::shift(&domain, -count_shift, 0).is_none() {
             return Err(CheckingError::ImplicitNotFound);
         }
-        let (scope, _) = self.under_parameter(parameter_type.as_ref().clone());
+        let (scope, _) = self.under_parameter(parameter_type.as_ref().clone(), *quantity);
         let result = scope
             .synthesize_value(body)
             .map_err(|_| CheckingError::ImplicitNotFound)?;
@@ -1288,6 +1392,7 @@ impl Scope<'_> {
         let result = super::implicit::shift(&result, count_shift, 1)
             .ok_or(CheckingError::ImplicitNotFound)?;
         Ok(Some(Term::FunctionType {
+            quantity: *quantity,
             parameter_type: Box::new(domain),
             result: Box::new(result),
         }))
@@ -1303,6 +1408,7 @@ impl Scope<'_> {
             Term::Local(index) => {
                 let position = reverse_position(self.local_types.len(), index.0)
                     .ok_or(CheckingError::UnboundLocal(*index))?;
+                self.use_local(position);
                 self.refine(&self.local_types[position])
             }
             Term::Global(global) => {
@@ -1317,11 +1423,13 @@ impl Scope<'_> {
             Term::FunctionType {
                 parameter_type,
                 result,
+                ..
             } => {
                 let parameter_universe = self.type_universe(parameter_type)?;
-                let (scope, _) = self.under_parameter(
+                let (scope, _) = self.erased().under_parameter(
                     self.definitions
                         .evaluate(parameter_type, &self.environment)?,
+                    Quantity::Many,
                 );
                 let result_universe = scope.type_universe(result)?;
                 if matches!(parameter_universe, Value::Kind) {
@@ -1336,6 +1444,7 @@ impl Scope<'_> {
                 arguments,
             } => {
                 let mut function_type = self.synthesize_value(function)?;
+                let mut found = None;
                 for (position, argument) in arguments.iter().enumerate() {
                     // Implicit arguments start here: work out each from the
                     // type of the argument after them.
@@ -1343,16 +1452,27 @@ impl Scope<'_> {
                         && (position == 0
                             || !matches!(arguments[position - 1], Term::Implicit { .. }))
                     {
-                        self.solve_implicits(&function_type, &arguments[position..])?;
+                        found = self.solve_implicits(&function_type, &arguments[position..])?;
                     }
                     let Value::FunctionType {
+                        quantity,
                         parameter_type,
                         result,
                     } = function_type
                     else {
                         return Err(CheckingError::ExpectedFunctionType);
                     };
-                    self.check_value(argument, &parameter_type)?;
+                    // Its type is known when it was needed for the implicits.
+                    match (argument, found.take()) {
+                        (Term::Implicit { .. }, still_ahead) => {
+                            found = still_ahead;
+                            self.check_argument(argument, &parameter_type, quantity)?;
+                        }
+                        (_, Some(actual)) => {
+                            self.check_same_type(argument, &actual, &parameter_type)?;
+                        }
+                        (_, None) => self.check_argument(argument, &parameter_type, quantity)?,
+                    }
                     function_type = self.definitions.instantiate(
                         &result,
                         self.definitions.evaluate(argument, &self.environment)?,
@@ -1367,7 +1487,9 @@ impl Scope<'_> {
                 candidates,
                 arguments,
             } => {
-                let picked = self.pick_overload(*id, name, candidates, arguments, None)?;
+                let picked = self
+                    .erased()
+                    .pick_overload(*id, name, candidates, arguments, None)?;
                 self.synthesize_value(&picked)
             }
             Term::List(_) => Err(CheckingError::UnsupportedTerm),
