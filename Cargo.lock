@@ -42,6 +42,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "anyx-core-assemble"
+version = "0.1.0"
+dependencies = [
+ "anyx-core",
+]
+
+[[package]]
 name = "anyx-core-generate"
 version = "0.1.0"
 dependencies = [
